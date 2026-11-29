@@ -2494,6 +2494,44 @@ test("the muscle map draws again when it is shown at the size it had before it w
   await expect.poll(draws).toBeGreaterThan(before);
 });
 
+// D-061: the 3D view is made once per tab; coming back to Gym moves the same canvas into the new card and draws it there.
+test("the muscle map draws again after leaving Gym and coming back, on the same WebGL context, and its chips still repaint it", async ({ signedInPage: page }) => {
+  await page.addInitScript(() => {
+    const add = (name: string) => {
+      const data = document.documentElement.dataset;
+      data[name] = String(Number(data[name] ?? 0) + 1);
+    };
+    const draw = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      add("draws");
+      draw.apply(this, args);
+    };
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      if (type === "webgl2") add("contexts");
+      return (getContext as (...a: unknown[]) => RenderingContext | null).call(this, type, ...rest);
+    } as typeof getContext;
+  });
+  const count = (name: "draws" | "contexts") => page.evaluate((n) => Number(document.documentElement.dataset[n] ?? 0), name);
+  await openGym(page);
+  await expect(page.getByRole("tab", { name: "Front" })).toBeVisible(); // the model is up
+
+  const nav = page.getByRole("navigation", { name: "Main Navigation" });
+  await nav.getByRole("link", { name: "Wishlist" }).click();
+  await expect(page).toHaveURL(/\/wishlist$/);
+  const before = await count("draws");
+  await nav.getByRole("link", { name: "Gym" }).click();
+  await expect(page).toHaveURL(/\/gym$/);
+  await expect(page.getByRole("tab", { name: "Front" })).toBeVisible();
+  await expect.poll(() => count("draws")).toBeGreaterThan(before);
+  await expect(page.locator(".muscle-canvas canvas")).toHaveCount(1);
+  expect(await count("contexts")).toBe(1);
+
+  const drawn = await count("draws");
+  await page.getByRole("region", { name: /^Muscle map/ }).getByRole("button", { name: "Biceps", exact: true }).click();
+  await expect.poll(() => count("draws")).toBeGreaterThan(drawn);
+});
+
 // GYMC-05: plate sets chart in plates until 1 plate has a weight, then in kg; the weight is saved per exercise, with Undo.
 test("a signed-in user sets the weight of 1 plate, and the chart turns to kg, with Undo, also after a reload", async ({ signedInPage: page }) => {
   const today = toISODate();
