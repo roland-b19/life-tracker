@@ -6,6 +6,7 @@ import {
   addTodoSchema,
   deleteTodoSchema,
   restoreTodoSchema,
+  pushEndpointSchema,
   pushSubscriptionSchema,
   toggleTodoSchema,
   updateTodoSchema,
@@ -128,6 +129,6 @@ export async function deletePushSubscriptionAction(endpoint: string) {
   assertPushEnabled();
   return respond(async () => {
     const userId = await requireUser();
-    return { deleted: await removePushSubscription(userId, pushSubscriptionSchema.shape.endpoint.parse(endpoint)) };
+    return { deleted: await removePushSubscription(userId, pushEndpointSchema.parse(endpoint)) };
   });
 }

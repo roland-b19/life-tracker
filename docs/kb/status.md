@@ -33,6 +33,8 @@ last_verified: 2026-11-29
 | Workflow update: each session does only its own model's work; every other step, a skill's agents included, goes to a subagent with the table's model and effort (`CLAUDE.md`, Model and effort) | done 2026-11-29 |
 | Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
 | Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065), two PRs: #188 (the muscle map: first-visit longest task 271 → 50–54 ms, none on a second visit) and #196 (`/gym` RSC payload 360,798 B → 116,058 B, about 31 KB gzip less initial JavaScript on each data page) | done 2026-11-29 |
+| Merge on green: GitHub auto-merge merges a PR once `checks` passes (D-072) | done 2026-11-29 |
+| Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | done 2026-11-29 (PR #197; migration 0034 ran on live 2026-11-29) |
 
 ## In progress
 None.
@@ -42,14 +44,11 @@ None.
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
-Known, tracked: two specs each timed out once in local four-worker runs while other sessions loaded the Mac (load 17–19, 2026-11-29): `gym.spec.ts:131` (start a workout, log a set, finish; `andSettle`'s wait for an answer) and the `/health` weight spec "a weight delete refused when signed out keeps the weigh-in on screen" (the signed-out toast). The owner chose to track them, not fix them with the CI change (D-060); never add retries or time waits for them.
-
-Known, waiting on upstream: `npm audit` and Dependabot report a moderate `esbuild` advisory (GHSA-67mh-4wv8-2f99) in a dev-only package that comes through `drizzle-kit` and is never in the published app. The only fix npm offers is a breaking downgrade of `drizzle-kit`, so the owner chose to wait (2026-11-28).
+Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite is timing-sensitive. One proven cause is fixed: a click on a button the server rendered before React hydrated it was lost, so `andSettle` now waits for hydration first (2026-11-29). The two specs that timed out once (load 17–19: the Gym start-log-finish spec and the `/health` weight spec "a weight delete refused when signed out keeps the weigh-in on screen") did not fail again in over 100 runs. At a load near 90 a few others still time out in `waitForResponse` on a click right after an earlier write, with the page hydrated (`health.spec.ts:358`, `tasks.spec.ts:104`, `gym.spec.ts:1461`, and once each other specs); their cause is not found. CI has not shown them. Never add retries or time waits for them.
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
 - Gym: a check, a rework and its charts.
-- Units of measure (Gym, Shopping).
 - Animations.
 - New features.
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
@@ -61,4 +60,4 @@ None.
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
-Data migrations the owner runs on live: none waiting (0033 ran on live on 2026-11-29).
+Data migrations the owner runs on live: none pending. 0033 and 0034 ran on live on 2026-11-29.

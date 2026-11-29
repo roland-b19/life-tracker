@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -694,13 +694,28 @@ export async function clearBoughtShoppingItems(userId: string, itemIds: string[]
 /**
  * Undoes a delete or a clear: puts the user's items back on the list. An item whose name and unit are on the list
  * again (added since) merges into that row instead (D-053), which takes its category; a sum past the cap refuses the
- * whole Undo. A history row (the last clear's) stops being history, and its category and unit are added to the user's
- * lists again when a rename or delete took them away meanwhile. Answers the rows now on the list and how many merged.
+ * whole Undo. Only the last clear's history rows come back (the ones stamped with the newest `clearedAt` among the
+ * user's history rows); an id of an older clear is skipped, like an id that is not found. A history row stops being
+ * history, and its category and unit are added to the user's lists again when a rename or delete took them away
+ * meanwhile. Answers the rows now on the list and how many merged.
  */
 export async function restoreShoppingItems(userId: string, itemIds: string[]) {
   return db.transaction(async (tx) => {
     await lockShopping(tx, userId);
-    const rows = await tx.select().from(shoppingItems).where(and(eq(shoppingItems.userId, userId), inArray(shoppingItems.id, itemIds)));
+    const [{ lastClear }] = await tx
+      .select({ lastClear: max(shoppingItems.clearedAt) })
+      .from(shoppingItems)
+      .where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.isHistory, true)));
+    const rows = await tx
+      .select()
+      .from(shoppingItems)
+      .where(
+        and(
+          eq(shoppingItems.userId, userId),
+          inArray(shoppingItems.id, itemIds),
+          or(eq(shoppingItems.isHistory, false), lastClear ? eq(shoppingItems.clearedAt, lastClear) : undefined),
+        ),
+      );
     const live = await tx.select().from(shoppingItems).where(onList(userId));
     const byKey = new Map(live.map((r) => [itemKey(r), r]));
     const items = new Map<string, typeof shoppingItems.$inferSelect>();

@@ -70,9 +70,24 @@ export const updateTodoSchema = z.object({
 
 export const deleteTodoSchema = z.object({ id: uuid });
 
+// The browsers' push services: Chrome, Edge, Firefox and Safari. The push sender (Azure) calls the saved address, so
+// only these hosts, exactly or as a dot-suffix (never "fcm.googleapis.com.attacker.com" or "evilfcm.googleapis.com").
+const PUSH_HOSTS = ["fcm.googleapis.com"];
+const PUSH_HOST_SUFFIXES = [".notify.windows.com", ".push.services.mozilla.com", ".push.apple.com"];
+// Never throws: a refine still runs after the url check fails, and that check reports the malformed address.
+const isPushService = (endpoint: string) => {
+  if (!URL.canParse(endpoint)) return true;
+  const { hostname } = new URL(endpoint);
+  return PUSH_HOSTS.includes(hostname) || PUSH_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
+};
+
+// Any https address, at most 500 characters. Deleting takes this, so an owner can always remove an older stored row.
+export const pushEndpointSchema = z.url({ protocol: /^https$/ }).max(500);
+
 export const pushSubscriptionSchema = z.object({
-  // https only: the push sender (Azure) will call this address, so it must not be http or any other scheme.
-  endpoint: z.url({ protocol: /^https$/ }).max(500),
+  // https only, and only a browser's push service: the push sender (Azure) will call this address, so it must not be
+  // http, any other scheme or a host of someone else's.
+  endpoint: pushEndpointSchema.refine(isPushService, "Reminders are not available in this browser"),
   p256dhKey: z.string().trim().min(1).max(255),
   authKey: z.string().trim().min(1).max(255),
 });

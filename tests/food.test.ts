@@ -577,6 +577,23 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await getShoppingList(userA)).map((i) => i.id)).toEqual([]);
     });
 
+    it("brings back history rows only from the last clear, and still a delete's row", async () => {
+      const [first, gone] = await boughtRows(userA, 2);
+      succeeded(await clearBoughtItemsAction({ itemIds: [first] }));
+      // The two clears must differ in their stamp, which a test run can finish inside one millisecond.
+      await admin.query("UPDATE shopping_items SET cleared_at = cleared_at - interval '1 hour' WHERE id = $1", [first]);
+      const [second] = await boughtRows(userA, 1);
+      succeeded(await clearBoughtItemsAction({ itemIds: [second] }));
+      succeeded(await deleteShoppingItemAction(gone));
+      // The first clear is not the last one: its id is skipped like an id that is not found.
+      expect(await restoreShoppingItemsAction({ itemIds: [first] })).toEqual(refused("Item not found."));
+      expect((await getShoppingList(userA)).map((i) => i.id)).toEqual([]);
+      expect(await restoreShoppingItemsAction({ itemIds: [first, second, gone] })).toMatchObject({ success: true });
+      expect((await getShoppingList(userA)).map((i) => i.id).sort()).toEqual([second, gone].sort());
+      // The first clear's row was not touched.
+      expect((await admin.query("SELECT is_history FROM shopping_items WHERE id = $1", [first])).rows[0].is_history).toBe(true);
+    });
+
     it("renames and unit moves leave history rows as they were; Undo of the last clear after a rename brings the category and unit back [HSHOP-10]", async () => {
       succeeded(await addShoppingCategoryAction({ name: "cat-x" }));
       succeeded(await addShoppingCategoryAction({ kind: "unit", name: "u-x" }));
