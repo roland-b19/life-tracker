@@ -16,13 +16,225 @@ interface MapApi {
   rotateBy(dx: number, dy: number): void;
 }
 
-type GltfScene = import("three").Group;
-// The model is parsed once per visit: opening the tab again (or the page) reuses the geometry instead of loading it again.
-// The service worker (public/sw.js) keeps the file itself on the device. A failed load is not kept, so the next try retries.
-let modelPromise: Promise<GltfScene> | null = null;
-async function loadModel(): Promise<GltfScene> {
-  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
-  return (await new GLTFLoader().loadAsync("/models/muscles.glb")).scene;
+interface Stage {
+  api: MapApi;
+  /** Moves the canvas into `el` and draws it there; the function returned takes it out again. */
+  attach(el: HTMLElement, pick: (g: MuscleGroupKey, additive: boolean) => void): () => void;
+}
+
+// One 3D view per tab (D-061): made the first time a map nears the screen and kept for the next visits, which only move
+// its canvas into their card, so a visit does not parse, upload and light the model again. The service worker
+// (public/sw.js) keeps the file itself on the device. A failed setup is not kept, so the next visit retries; a lost
+// WebGL context drops the view once no card shows it, and the next visit makes a new one.
+let stagePromise: Promise<Stage> | null = null;
+
+// Ends the current task, so the setup's steps (parsing the model, making the WebGL context, setting up the scene) run as
+// separate short tasks and the page can answer a tap between them.
+const nextTask = () => new Promise<void>((done) => setTimeout(done, 0));
+
+async function buildStage(): Promise<Stage> {
+  const THREE = await import("three");
+  const [{ OrbitControls }, { GLTFLoader }] = await Promise.all([
+    import("three/examples/jsm/controls/OrbitControls.js"),
+    import("three/examples/jsm/loaders/GLTFLoader.js"),
+  ]);
+  const model = (await new GLTFLoader().loadAsync("/models/muscles-v2.glb")).scene;
+  await nextTask();
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  const canvas = renderer.domElement;
+  await nextTask();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 1.4);
+  key.position.set(2, 3, 4);
+  scene.add(key);
+  const back = new THREE.DirectionalLight(0xffffff, 0.8);
+  back.position.set(-2, 2, -4);
+  scene.add(back);
+  scene.add(model);
+  // A draw of the whole model is costly where WebGL runs in software (a weak device, a headless browser), and the
+  // page's main thread can wait for it. So it draws only while a card shows the canvas, and attach (camera, size,
+  // colors) draws once, when it is done, not at each of its steps.
+  let drawing = false;
+  const render = () => {
+    if (drawing) renderer.render(scene, camera);
+  };
+  const controls = new OrbitControls(camera, canvas);
+  controls.enablePan = false;
+  controls.addEventListener("change", render);
+  const touch = window.matchMedia("(pointer: coarse)");
+  const applyPointer = () => {
+    controls.enabled = !touch.matches;
+    canvas.style.touchAction = touch.matches ? "pan-y" : "none";
+  };
+  applyPointer();
+  touch.addEventListener("change", applyPointer);
+
+  const box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  const height = box.getSize(new THREE.Vector3()).y;
+  const dist = (height / 2 / Math.tan((camera.fov * Math.PI) / 360)) * 1.1;
+  controls.target.copy(center);
+  controls.minDistance = dist * 0.35;
+  controls.maxDistance = dist * 1.6;
+
+  // One material per muscle group and one for the muscles of no group, so a new selection sets a few materials, not
+  // one per mesh.
+  type Material = InstanceType<typeof THREE.MeshStandardMaterial>;
+  const mats = new Map<MuscleGroupKey | null, Material>();
+  const pickable: InstanceType<typeof THREE.Mesh>[] = [];
+  model.traverse((o) => {
+    const mesh = o as InstanceType<typeof THREE.Mesh>;
+    if (!mesh.isMesh) return;
+    const group = MESH_GROUP[mesh.name] ?? null;
+    let mat = mats.get(group);
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({
+        color: group ? GROUP_COLOR[group] : "#8b919b",
+        roughness: 0.55,
+        metalness: 0,
+        transparent: true,
+      });
+      mats.set(group, mat);
+    }
+    mesh.material = mat;
+    if (group) pickable.push(mesh);
+  });
+
+  const paint = (sel: MuscleGroupKey[]) => {
+    const some = sel.length > 0;
+    for (const [group, mat] of mats) {
+      const on = group !== null && (!some || sel.includes(group));
+      mat.opacity = group === null ? (some ? 0.05 : 0.3) : on ? 1 : 0.12;
+      mat.emissive.set(on && some ? GROUP_COLOR[group!] : "#000000");
+      mat.emissiveIntensity = on && some ? 0.25 : 0;
+      mat.depthWrite = on;
+    }
+    render();
+  };
+
+  // Front/Back is an absolute reset: the camera jumps to the original front or back pose (same
+  // height, distance and target as on load), whatever the user dragged or zoomed.
+  const setView = (v: "front" | "back") => {
+    const to = { az: v === "front" ? 0 : Math.PI, polar: Math.PI / 2, radius: dist };
+    controls.target.copy(center);
+    camera.position.set(
+      center.x + to.radius * Math.sin(to.polar) * Math.sin(to.az),
+      center.y + to.radius * Math.cos(to.polar),
+      center.z + to.radius * Math.sin(to.polar) * Math.cos(to.az),
+    );
+    controls.update();
+  };
+
+  // The move button turns the model like OrbitControls does: a full turn per canvas height of travel.
+  const rotateBy = (dx: number, dy: number) => {
+    const off = camera.position.clone().sub(controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    const k = (2 * Math.PI) / (canvas.clientHeight || 1);
+    sph.theta -= dx * k;
+    sph.phi = Math.min(Math.PI - 0.01, Math.max(0.01, sph.phi - dy * k));
+    camera.position.copy(controls.target).add(off.setFromSpherical(sph));
+    camera.lookAt(controls.target);
+    controls.update();
+    render();
+  };
+
+  let lost = false;
+  const dispose = () => {
+    touch.removeEventListener("change", applyPointer);
+    controls.dispose();
+    for (const mat of mats.values()) mat.dispose();
+    model.traverse((o) => (o as InstanceType<typeof THREE.Mesh>).geometry?.dispose());
+    renderer.dispose();
+  };
+  canvas.addEventListener(
+    "webglcontextlost",
+    () => {
+      lost = true;
+      stagePromise = null;
+      if (!canvas.parentElement) dispose();
+    },
+    { once: true },
+  );
+
+  // Shaders compile in the background where the browser can (KHR_parallel_shader_compile), so the first draw does not
+  // wait for them on the main thread. Elsewhere they compile now (compileAsync would log a warning there).
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(scene, camera);
+  else renderer.compile(scene, camera);
+
+  const ray = new THREE.Raycaster();
+  const attach = (el: HTMLElement, pick: (g: MuscleGroupKey, additive: boolean) => void) => {
+    el.appendChild(canvas);
+
+    // The observer also calls it with the size the canvas has already (its first call): that draws nothing. A hidden
+    // canvas (0x0) forgets the size, as a browser may drop its drawing buffer: shown again, it is drawn again.
+    let size = "";
+    const resize = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (!w || !h) {
+        size = "";
+        return;
+      }
+      if (size === `${w}x${h}`) return;
+      size = `${w}x${h}`;
+      // Setting a canvas's size clears its drawing buffer even when the size is the same, and the browser then waits
+      // for the GPU: a card shown again at the canvas's last size only draws.
+      const now = renderer.getSize(new THREE.Vector2());
+      if (now.x !== w || now.y !== h) {
+        renderer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      render();
+    };
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+
+    // A click (not a drag) picks the muscle under the pointer; clicking elsewhere clears the selection.
+    let down: [number, number] | null = null;
+    const onDown = (e: PointerEvent) => {
+      down = [e.clientX, e.clientY];
+    };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+      const r = canvas.getBoundingClientRect();
+      ray.setFromCamera(
+        new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1),
+        camera,
+      );
+      const hit = ray.intersectObjects(pickable, false)[0];
+      const g = hit && MESH_GROUP[hit.object.name];
+      if (g) pick(g, e.shiftKey || e.ctrlKey || e.metaKey); // empty space changes nothing
+    };
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointerup", onUp);
+
+    // The screen may have changed since the last visit (another monitor, a zoom).
+    const ratio = Math.min(window.devicePixelRatio, 2);
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+    setView("front");
+    resize();
+    drawing = true;
+    // The first draw of a canvas moved into a new card waits for the GPU, so it runs as its own task.
+    const first = setTimeout(render, 0);
+
+    return () => {
+      clearTimeout(first);
+      ro.disconnect();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointerup", onUp);
+      if (canvas.parentElement !== el) return; // another card has it already
+      drawing = false;
+      canvas.remove();
+      if (lost) dispose();
+    };
+  };
+
+  return { api: { setSelected: paint, setView, rotateBy }, attach };
 }
 
 /** Interactive 3D muscle model. Click a muscle to select its group (Shift or Ctrl adds more); the chips next to it do the same without WebGL. */
@@ -57,206 +269,42 @@ function MuscleMap({
   }, [selected, onSelect]);
 
   useEffect(() => {
-    let disposed = false;
-    let cleanup = () => {};
-
-    (async () => {
+    const el = host.current;
+    if (!el) return;
+    let gone = false;
+    let detach = () => {};
+    const start = async () => {
       try {
-        const THREE = await import("three");
-        const { OrbitControls } =
-          await import("three/examples/jsm/controls/OrbitControls.js");
-        const el = host.current;
-        if (disposed || !el) return;
-
-        const renderer = new THREE.WebGLRenderer({
-          antialias: true,
-          alpha: true,
-        });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-        el.appendChild(renderer.domElement);
-
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
-        const key = new THREE.DirectionalLight(0xffffff, 1.4);
-        key.position.set(2, 3, 4);
-        scene.add(key);
-        const back = new THREE.DirectionalLight(0xffffff, 0.8);
-        back.position.set(-2, 2, -4);
-        scene.add(back);
-        // A draw of the whole model is costly where WebGL runs in software (a weak device, a headless browser), and the
-        // page's main thread can wait for it. So the setup at the end of this effect (camera, size, colors) draws once,
-        // when it is done, not at each of its steps.
-        let drawing = false;
-        const render = () => {
-          if (drawing) renderer.render(scene, camera);
-        };
-        const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enablePan = false;
-        controls.addEventListener("change", render);
-        const touch = window.matchMedia("(pointer: coarse)");
-        const applyPointer = () => {
-          controls.enabled = !touch.matches;
-          renderer.domElement.style.touchAction = touch.matches ? "pan-y" : "none";
-        };
-        applyPointer();
-        touch.addEventListener("change", applyPointer);
-
-        modelPromise ??= loadModel().catch((e) => {
-          modelPromise = null;
+        stagePromise ??= buildStage().catch((e) => {
+          stagePromise = null;
           throw e;
         });
-        // A copy of the cached scene: the geometry is shared, the materials and the scene graph are this view's own.
-        const model = (await modelPromise).clone(true);
-        if (disposed) {
-          renderer.dispose();
-          return;
-        }
-        scene.add(model);
-
-        const box = new THREE.Box3().setFromObject(model);
-        const center = box.getCenter(new THREE.Vector3());
-        const height = box.getSize(new THREE.Vector3()).y;
-        const dist =
-          (height / 2 / Math.tan((camera.fov * Math.PI) / 360)) * 1.1;
-        controls.target.copy(center);
-        controls.minDistance = dist * 0.35;
-        controls.maxDistance = dist * 1.6;
-
-        const parts: {
-          mesh: InstanceType<typeof THREE.Mesh>;
-          group: MuscleGroupKey | null;
-          mat: InstanceType<typeof THREE.MeshStandardMaterial>;
-        }[] = [];
-        model.traverse((o) => {
-          const mesh = o as InstanceType<typeof THREE.Mesh>;
-          if (!mesh.isMesh) return;
-          const group = MESH_GROUP[mesh.name] ?? null;
-          const mat = new THREE.MeshStandardMaterial({
-            color: group ? GROUP_COLOR[group] : "#8b919b",
-            roughness: 0.55,
-            metalness: 0,
-            transparent: true,
-          });
-          mesh.material = mat;
-          parts.push({ mesh, group, mat });
-        });
-
-        const paint = (sel: MuscleGroupKey[]) => {
-          const some = sel.length > 0;
-          for (const p of parts) {
-            const on = p.group !== null && (!some || sel.includes(p.group));
-            p.mat.opacity =
-              p.group === null ? (some ? 0.05 : 0.3) : on ? 1 : 0.12;
-            p.mat.emissive.set(on && some ? GROUP_COLOR[p.group!] : "#000000");
-            p.mat.emissiveIntensity = on && some ? 0.25 : 0;
-            p.mat.depthWrite = on;
-          }
-          render();
-        };
-
-        // Front/Back is an absolute reset: the camera jumps to the original front or back pose (same
-        // height, distance and target as on load), whatever the user dragged or zoomed.
-        const setView = (v: "front" | "back") => {
-          const to = { az: v === "front" ? 0 : Math.PI, polar: Math.PI / 2, radius: dist };
-          controls.target.copy(center);
-          camera.position.set(
-            center.x + to.radius * Math.sin(to.polar) * Math.sin(to.az),
-            center.y + to.radius * Math.cos(to.polar),
-            center.z + to.radius * Math.sin(to.polar) * Math.cos(to.az),
-          );
-          controls.update();
-        };
-
-        // The move button turns the model like OrbitControls does: a full turn per canvas height of travel.
-        const rotateBy = (dx: number, dy: number) => {
-          const off = camera.position.clone().sub(controls.target);
-          const sph = new THREE.Spherical().setFromVector3(off);
-          const k = (2 * Math.PI) / (renderer.domElement.clientHeight || 1);
-          sph.theta -= dx * k;
-          sph.phi = Math.min(Math.PI - 0.01, Math.max(0.01, sph.phi - dy * k));
-          camera.position.copy(controls.target).add(off.setFromSpherical(sph));
-          camera.lookAt(controls.target);
-          controls.update();
-          render();
-        };
-
-        // The observer also calls it with the size the canvas has already (its first call): that draws nothing. A hidden
-        // canvas (0x0) forgets the size, as a browser may drop its drawing buffer: shown again, it is drawn again.
-        let size = "";
-        const resize = () => {
-          const w = el.clientWidth;
-          const h = el.clientHeight;
-          if (!w || !h) {
-            size = "";
-            return;
-          }
-          if (size === `${w}x${h}`) return;
-          size = `${w}x${h}`;
-          renderer.setSize(w, h);
-          camera.aspect = w / h;
-          camera.updateProjectionMatrix();
-          render();
-        };
-        const ro = new ResizeObserver(resize);
-        ro.observe(el);
-
-        // A click (not a drag) picks the muscle under the pointer; clicking elsewhere clears the selection.
-        const ray = new THREE.Raycaster();
-        let down: [number, number] | null = null;
-        const canvas = renderer.domElement;
-        const onDown = (e: PointerEvent) => {
-          down = [e.clientX, e.clientY];
-        };
-        const onUp = (e: PointerEvent) => {
-          if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5)
-            return;
-          const r = canvas.getBoundingClientRect();
-          ray.setFromCamera(
-            new THREE.Vector2(
-              ((e.clientX - r.left) / r.width) * 2 - 1,
-              -((e.clientY - r.top) / r.height) * 2 + 1,
-            ),
-            camera,
-          );
-          const hit = ray.intersectObjects(
-            parts.filter((p) => p.group).map((p) => p.mesh),
-            false,
-          )[0];
-          const g = hit && MESH_GROUP[hit.object.name];
-          if (g) onSelectRef.current(g, e.shiftKey || e.ctrlKey || e.metaKey); // empty space changes nothing
-        };
-        canvas.addEventListener("pointerdown", onDown);
-        canvas.addEventListener("pointerup", onUp);
-
-        api.current = { setSelected: paint, setView, rotateBy };
-        camera.position.set(center.x, center.y, center.z + dist);
-        setView("front");
-        resize();
-        paint(selectedRef.current);
-        drawing = true;
-        render();
+        const stage = await stagePromise;
+        if (gone) return;
+        stage.api.setSelected(selectedRef.current);
+        detach = stage.attach(el, (g, additive) => onSelectRef.current(g, additive));
+        api.current = stage.api;
         setStatus("ready");
-
-        cleanup = () => {
-          touch.removeEventListener("change", applyPointer);
-          ro.disconnect();
-          canvas.removeEventListener("pointerdown", onDown);
-          canvas.removeEventListener("pointerup", onUp);
-          controls.dispose();
-          for (const p of parts) p.mat.dispose(); // the geometry stays: it is cached for the next view
-          renderer.dispose();
-          canvas.remove();
-        };
       } catch {
-        if (!disposed) setStatus("error");
+        if (!gone) setStatus("error");
       }
-    })();
+    };
+    // The setup starts once the card is within a screen's height of the screen, not with the page (D-061).
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        near.disconnect();
+        void start();
+      },
+      { rootMargin: "100% 0px" },
+    );
+    near.observe(el);
 
     return () => {
-      disposed = true;
+      gone = true;
+      near.disconnect();
       api.current = null;
-      cleanup();
+      detach();
     };
   }, []);
 
