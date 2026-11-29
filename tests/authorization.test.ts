@@ -36,6 +36,7 @@ describe("weight authorization", () => {
     // `health` is public on purpose: it answers {status:"ok"} and reads no data (tests/health.test.ts).
     expect(routeFiles).toEqual([
       "auth/[...nextauth]/route.ts",
+      "export/route.ts",
       "health/route.ts",
     ]);
   });

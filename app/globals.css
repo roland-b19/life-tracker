@@ -1704,6 +1704,9 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   text-decoration: none;
 }
 
+/* A download link of the Export card: the text stays small, the hit area reaches 44pt without making the row taller. */
+.export-link { padding-block: 0.7rem; margin-block: -0.7rem; padding-inline: 0.5rem; margin-inline: -0.5rem; }
+
 .list-box:has(> .wishlist-entries) { container-type: inline-size; }
 
 .item-actions {

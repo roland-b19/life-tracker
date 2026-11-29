@@ -406,4 +406,30 @@ test("a sign-in through the form names this device after the browser", async ({ 
       await expect(deviceRows(landed).first()).toContainText("This device");
     },
   );
+
+// D-087: the Export card sits under Appearance and its links download the signed-in user's data.
+test("the Export card downloads all data as JSON and each area as a CSV, named for the file and today", async ({ signedInPage: page }) => {
+  await openSettings(page);
+  const card = page.getByRole("region", { name: "Export", exact: true });
+  await expect(card).toBeVisible();
+  const cards = await page.locator("main section[aria-labelledby]").evaluateAll((sections) => sections.map((s) => s.getAttribute("aria-labelledby")));
+  expect(cards.slice(0, 2)).toEqual(["appearance-title", "export-title"]);
+
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Bucharest" });
+  const files = [
+    { name: "All data (JSON)", file: "all", ext: "json" },
+    { name: "Meals (CSV)", file: "meals", ext: "csv" },
+    { name: "Weight (CSV)", file: "weight", ext: "csv" },
+    { name: "Water and steps (CSV)", file: "metrics", ext: "csv" },
+    { name: "Gym sets (CSV)", file: "gym", ext: "csv" },
+    { name: "Tasks (CSV)", file: "tasks", ext: "csv" },
+    { name: "Shopping (CSV)", file: "shopping", ext: "csv" },
+    { name: "Wishlist (CSV)", file: "wishlist", ext: "csv" },
+  ];
+  await expect(card.getByRole("link")).toHaveCount(files.length);
+  for (const { name, file, ext } of files) {
+    const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("link", { name: `Download ${name}` }).click()]);
+    expect(download.suggestedFilename()).toBe(`life-tracker-${file}-${today}.${ext}`);
+  }
+  await expect(page).toHaveURL(/\/settings$/);
 });
