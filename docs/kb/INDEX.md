@@ -3,12 +3,12 @@
 A personal life-tracking app (wishlist, tasks, gym, food and health) built and used by one person: the owner. It started as a university Azure course project and now runs live for personal use on Vercel + Neon.
 
 ## Current state
-Live and in daily use. The workflow setup (knowledge base, skills, checks, branch protection) is installed, at the version of 2026-11-27 (D-049); code cleanup is done; every server action answers `{ success, error }` (D-010); browser specs (`npm run e2e`: Wishlist, weight card, Tasks, Gym, Health Today and Shopping, categories card, Settings) are in. The new color palette (D-020 to D-032) is done. The owner's whole-app aesthetics run has had one round (D-033); no other is in progress. The functional audit's fixes (D-034 to D-047) are done and in `main`, the last edges included (PR #181). Toasts (D-066) are done: no message for what the screen shows, one Undo toast with no timer, warnings that stay. Details: [status](status.md).
+Live and in daily use. The workflow setup (knowledge base, skills, checks, branch protection) is installed, at the version of 2026-11-27 (D-049); code cleanup is done; every server action answers `{ success, error }` (D-010); browser specs (`npm run e2e`: Wishlist, weight card, Tasks, Gym, Health Today and Shopping, categories card, Settings) are in. The new color palette (D-020 to D-032) is done. The owner's whole-app aesthetics run has had one round (D-033); no other is in progress. The functional audit's fixes (D-034 to D-047) are done and in `main`, the last edges included (PR #181). CI runs parallel jobs and four end-to-end shards (D-060). Toasts (D-066) are done: no message for what the screen shows, one Undo toast with no timer, warnings that stay. Details: [status](status.md).
 
 ## Pages
 - [domain](domain.md) — what the product is, who uses it, the rules and the time zone it assumes
 - [architecture](architecture.md) — parts, request flow, auth, data model, flags, push, deploy variants, tests
-- decisions (D-NNN), with reasons and rejected alternatives, one page per area: [general](decisions/general.md), [feedback](decisions/feedback.md) (toasts, Undo, errors)
+- decisions (D-NNN), with reasons and rejected alternatives, one page per area: [general](decisions/general.md), [CI](decisions/ci.md), [feedback](decisions/feedback.md) (toasts, Undo, errors)
 - [conventions](conventions.md) — working agreement, the one way to do each job, checks, gotchas
 - [status](status.md) — roadmap, tracked migrations, open questions
 - [design system](../design/design-system.html) — every visual rule (tokens, components, states, spacing, opacity, motion) with light and dark examples; the latest look reference (`docs/design/OLD-*` files are history); `docs/design/design-rules-general.html` is the same rules made project-agnostic for new projects (a snapshot, not kept in sync)
