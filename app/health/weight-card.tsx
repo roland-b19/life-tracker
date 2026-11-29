@@ -31,7 +31,7 @@ export function WeightCard({ today, initial }: { today: string; initial: WeightE
   const current = entries.find((e) => e.date === today) ?? null;
   const [kilograms, setKilograms] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   // A Delete acts once per tap burst (D-043); Save gets the same from FormModal.
   const once = useOnce();
@@ -90,29 +90,16 @@ export function WeightCard({ today, initial }: { today: string; initial: WeightE
     // This opening's weigh-in: the form opened again meanwhile has its own.
     const shown = opened.current;
     // The screen can be behind the database (another device): the server creates the day or changes the row it already
-    // has. The id is the form opening's, so a repeat of the same add after a lost answer adds nothing (D-040) and says it
-    // was already saved, without an Undo.
+    // has. The id is the form opening's, so a repeat of the same add after a lost answer adds nothing (D-040) and a note
+    // says it was already saved.
     const res = await saveWeightAction({ id, date: today, kilograms: value }).catch(() => null);
     if (!res?.success) return refused(res?.error ?? "Failed to save weight");
     const { entry, previous, repeated } = res;
     if (stillOpen()) setOpen(false);
     upsert(entry);
     if (repeated) return showToast({ message: "Already saved", type: "success", touches: touches(entry) });
-    if (!previous) {
-      showToast({
-        message: `Added ${kg(value)} kg`,
-        type: "success",
-        touches: touches(entry),
-        onUndo: undoWith(showToast, async () => {
-          setEntries((list) => list.filter((e) => e.id !== entry.id));
-          const gone = await deleteWeightAction(entry.id).catch(() => null);
-          // A weigh-in already deleted on another device stays off the screen; any other refusal puts it back.
-          if (!gone?.success && gone?.error !== WEIGHT_ENTRY_GONE) upsert(entry);
-          return gone;
-        }, (back) => (back && !back.success ? back.error : "Failed to undo")),
-      });
-      return;
-    }
+    // A new weigh-in shows on the card, and its Delete undoes it (D-050).
+    if (!previous) return changed(touches(entry));
     const before = shown?.date === previous.date ? shown : previous;
     showToast({
       message: `Weight set to ${kg(value)} kg`,

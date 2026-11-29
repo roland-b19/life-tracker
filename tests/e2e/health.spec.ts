@@ -54,8 +54,9 @@ async function addMeal(page: Page) {
   await form.getByLabel("Fat (g)").fill("12");
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
-  await expect(page.getByText("Added meal (450 kcal)")).toBeVisible();
   await expect(page.getByText(MEAL_NUMBERS, { exact: true })).toBeVisible();
+  // The new row shows the meal, so no toast does (D-050).
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 }
 
 // The quantity sits on the line under the name, so the row is the one whose Edit button names the item.
@@ -70,8 +71,9 @@ async function addShoppingItem(page: Page, name: string, amount: number, categor
   if (category) await form.getByRole("combobox", { name: "Category" }).selectOption(category);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added "${name}"`)).toBeVisible();
   await expect(itemLine(page, name, amount)).toBeVisible();
+  // The new row shows the add, so no toast does (D-050).
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 }
 
 // Tests tagged @a11y run on every project (desktop and phone width, dark and light); the rest run on desktop only, because only the
@@ -96,28 +98,18 @@ test("the Today and Shopping tabs have no serious violations, also with a form o
   await expectNoSeriousViolations(page);
 });
 
-test("a signed-in user logs and deletes a meal, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user logs a meal, which its Delete takes back, with Undo of the delete, also after a reload", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
 
   const nutrition = page.getByRole("region", { name: "Nutrition" });
   const meal = page.getByText(MEAL_NUMBERS, { exact: true });
   const empty = page.getByText("No meals logged today.");
 
-  // Log a meal: the row, the toast and the Nutrition card (the goals are the defaults).
+  // Log a meal: the row and the Nutrition card (the goals are the defaults), with no toast. It is still there after a
+  // reload, so the database has it.
   await expect(empty).toBeVisible();
   await addMeal(page);
   await expect(nutrition).toContainText(/Calories\s*450\s*\/ 3\.350 kcal/);
-
-  // Undo the log: the meal is gone, also after a reload.
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
-  await expect(empty).toBeVisible();
-  await expect(nutrition).toContainText(/Calories\s*0\s*\/ 3\.350 kcal/);
-  await openHealth(page, "Today");
-  await expect(empty).toBeVisible();
-
-  // Log it again: it is still there after a reload, so the database has it.
-  await addMeal(page);
-  await dismissToast(page, "Added meal (450 kcal)");
   await openHealth(page, "Today");
   await expect(meal).toBeVisible();
 
@@ -187,24 +179,28 @@ test("a signed-in user adds water, sets water and steps with their goals, with U
   await expect(water).toContainText("0 / 3.000 ml");
   await expect(steps).toContainText("0 / 10.000");
 
-  // A quick tap adds at once; Undo takes exactly that back, also after a reload.
+  // A quick tap adds at once, with no toast (D-050); the water form takes it back, also after a reload.
+  const waterForm = page.getByRole("dialog", { name: "Edit water" });
   await andSettle(page, () => water.getByRole("button", { name: "+250 ml" }).click());
-  await expect(page.getByText("Added 250 ml")).toBeVisible();
   await expect(water).toContainText("250 / 3.000 ml");
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  await expect(waterForm.getByLabel("Water today (ml)")).toHaveValue("250");
+  await waterForm.getByLabel("Water today (ml)").fill("0");
+  await andSettle(page, () => waterForm.getByRole("button", { name: "Save" }).click());
+  await expect(waterForm).toBeHidden();
   await expect(water).toContainText("0 / 3.000 ml");
   await openHealth(page, "Today");
   await expect(water).toContainText("0 / 3.000 ml");
 
   // Tap again: 250 is what the database holds after a reload.
   await andSettle(page, () => water.getByRole("button", { name: "+250 ml" }).click());
-  await dismissToast(page, "Added 250 ml");
+  await expect(water).toContainText("250 / 3.000 ml");
   await openHealth(page, "Today");
   await expect(water).toContainText("250 / 3.000 ml");
 
   // Set the total and the goal: one write sends both (XR-09).
   await water.getByRole("button", { name: "Edit water and goal" }).click();
-  const waterForm = page.getByRole("dialog", { name: "Edit water" });
   await expect(waterForm.getByLabel("Water today (ml)")).toHaveValue("250");
   await waterForm.getByLabel("Water today (ml)").fill("1200");
   await waterForm.getByLabel("Daily goal (ml)").fill("2500");
@@ -249,7 +245,7 @@ test("a signed-in user adds water, sets water and steps with their goals, with U
   await expect(steps).toContainText("8.000 / 12.000");
 });
 
-test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, each undone on screen, also after a reload", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
 
   const name = itemName();
@@ -261,7 +257,6 @@ test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, w
   // Add: the row with its amount and unit.
   await expect(page.getByText("Your shopping list is empty.")).toBeVisible();
   await addShoppingItem(page, name, 2);
-  await dismissToast(page, `Added "${name}"`);
   await openHealth(page, "Shopping");
   await expect(itemLine(page, name, 2)).toBeVisible();
 
@@ -280,14 +275,17 @@ test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, w
   await openHealth(page, "Shopping");
   await expect(itemLine(page, name, 2)).toBeVisible();
 
-  // Tick, then Undo the tick; tick again and it is still bought after a reload.
+  // Tick, with no toast (D-050), and the box unticks it; tick again and it is still bought after a reload. Shift ends
+  // each tap burst (D-043): these taps on the same box are meant.
   await andSettle(page, () => tick(name).click());
-  await expect(page.getByText(`Bought "${name}"`)).toBeVisible();
   await expect(untick(name)).toBeVisible();
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => untick(name).click());
   await expect(tick(name)).toBeVisible();
+  await page.keyboard.press("Shift");
   await andSettle(page, () => tick(name).click());
-  await dismissToast(page, `Bought "${name}"`);
+  await expect(untick(name)).toBeVisible();
   await openHealth(page, "Shopping");
   await expect(untick(name)).toBeVisible();
 
@@ -344,7 +342,7 @@ test("a double tap on a shopping item's Delete or its box acts once [HSHOP-01, H
   await page.keyboard.press("Shift");
   const tickAt = center(await tick(second).boundingBox());
   expect(await burst(page, tickAt)).toBe(1);
-  await expect(page.getByText(`Bought "${second}"`)).toBeVisible();
+  await expect(list.getByRole("button", { name: `Mark ${second} as not bought`, exact: true })).toBeVisible();
   await expect(tick(third)).toBeVisible();
   expect(Math.abs(center(await tick(third).boundingBox()).y - tickAt.y)).toBeLessThan(10);
 
@@ -355,7 +353,9 @@ test("a double tap on a shopping item's Delete or its box acts once [HSHOP-01, H
   await expect(tick(third)).toBeVisible();
 });
 
-test("Undo of a tick puts the item back in its place, also after a reload [HSHOP-06]", async ({ signedInPage: page }) => {
+// The box undoes a tick (D-050); the server stamps every change of the box, so an unticked item goes last among the
+// unbought.
+test("the box unticks an item, which goes last among the unbought, also after a reload [HSHOP-06]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   // Untouched rows show by name, so these two show in this order.
   const base = itemName();
@@ -367,10 +367,14 @@ test("Undo of a tick puts the item back in its place, also after a reload [HSHOP
   await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: `Mark ${first} as bought`, exact: true }).click());
   await expect(rows).toHaveText([new RegExp(second), new RegExp(first)]);
-  await andSettle(page, () => undoIn(page, `Bought "${first}"`).click());
-  await expect(rows).toHaveText([new RegExp(first), new RegExp(second)]);
+  await page.keyboard.press("Shift");
+  const unticked = page.getByRole("button", { name: `Mark ${first} as bought`, exact: true });
+  await andSettle(page, () => page.getByRole("button", { name: `Mark ${first} as not bought`, exact: true }).click());
+  await expect(unticked).toBeVisible();
+  await expect(rows).toHaveText([new RegExp(second), new RegExp(first)]);
   await openHealth(page, "Shopping");
-  await expect(rows).toHaveText([new RegExp(first), new RegExp(second)]);
+  await expect(unticked).toBeVisible();
+  await expect(rows).toHaveText([new RegExp(second), new RegExp(first)]);
 });
 
 // An add of a name and unit already on the list adds the amount to that row, which takes the new category (D-042).
@@ -466,9 +470,7 @@ test("the shopping item form opened again while its save is out waits with what 
   await openHealth(page, "Shopping");
   const [name, other, renamed] = [itemName(), itemName(), itemName()];
   await addShoppingItem(page, name, 2);
-  await dismissToast(page, `Added "${name}"`);
   await addShoppingItem(page, other, 1);
-  await dismissToast(page, `Added "${other}"`);
   const form = page.getByRole("dialog", { name: "Edit shopping item" });
   const field = form.getByLabel("Name");
   const writes = countWrites(page, `"name":"${renamed}"`);
@@ -504,7 +506,6 @@ test("the shopping item form opened again after an add still waits with what it 
   await openHealth(page, "Shopping");
   const [name, renamed, added] = [itemName(), itemName(), itemName()];
   await addShoppingItem(page, name, 2);
-  await dismissToast(page, `Added "${name}"`);
   const form = page.getByRole("dialog", { name: "Edit shopping item" });
   const field = form.getByLabel("Name");
   const release = await holdWrites(page, `"name":"${renamed}"`);
@@ -531,22 +532,20 @@ test("the shopping item form opened again after an add still waits with what it 
   await andSettle(page, async () => release(), `"name":"${added}"`);
   await expect(form).toBeHidden();
   await expect(page.getByText(`Saved "${renamed}"`, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Added "${added}"`, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Edit ${added}`, exact: true })).toBeVisible();
   await expect(itemLine(page, renamed, 2)).toBeVisible();
   const user = await signedInUserId(page);
   const { rows } = await asOwner((db) => db.query("SELECT name FROM shopping_items WHERE user_id = $1 AND cleared_at IS NULL ORDER BY name", [user]));
   expect(rows.map((r) => r.name)).toEqual([renamed, added].sort());
 });
 
-// A category delete's toast touches the items it moved (D-040): editing one of them takes that toast's Undo, which would
-// otherwise move the edited item back. The page's clock stands still from the delete on, so its toast does not run out.
-test("editing an item that a category delete moved takes the delete's Undo [TOUCHES]", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// A category delete's Undo would move the items it moved back: editing one of them shows the edit's toast, which
+// replaces the delete's (D-050), so that Undo is gone.
+test("editing an item that a category delete moved replaces the delete's Undo toast [TOUCHES]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   const name = itemName();
   await addShoppingItem(page, name, 2, "meat");
   await page.keyboard.press("Shift");
-  await pauseClock(page);
   const removed = 'Removed "meat"; its items are in Other';
   await andSettle(page, () => page.getByRole("button", { name: "Delete category meat", exact: true }).click());
   await expect(undoIn(page, removed)).toBeVisible();
@@ -556,8 +555,8 @@ test("editing an item that a category delete moved takes the delete's Undo [TOUC
   const form = page.getByRole("dialog", { name: "Edit shopping item" });
   await form.getByLabel("Amount").fill("3");
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
-  await expect(page.getByText(`Saved "${name}"`, { exact: true })).toBeVisible();
-  await expectToastWithoutUndo(page, removed);
+  await expect(undoIn(page, `Saved "${name}"`)).toBeVisible();
+  await expect(toast(page, removed)).toHaveCount(0);
 });
 
 // The add form makes its id when it opens and keeps it, so Save again after a lost answer sends the same add, which the
@@ -568,7 +567,6 @@ test("Save again after a lost answer adds the item once, also when the add merge
   await openHealth(page, "Shopping");
   const name = itemName();
   await addShoppingItem(page, name, 1);
-  await dismissToast(page, `Added "${name}"`);
   await loseAnswerOnce(page, `"name":"${name}"`);
 
   await page.getByRole("button", { name: "Add item" }).click();
@@ -679,7 +677,6 @@ test("Undo of a weight edit another device changed since is refused and keeps th
     await openHealth(other, "Today");
     await saveWeight(page, "81");
     const undo = undoIn(page, "Weight set to");
-    await undo.hover(); // the toast stays while the mouse is on it
     await saveWeight(other, "85");
     expect((await asOwner((db) => db.query("SELECT kilograms FROM weight_entries WHERE user_id = $1", [user]))).rows).toEqual([{ kilograms: "85.00" }]);
     await andSettle(page, () => undo.click());
@@ -756,22 +753,6 @@ test("a weight delete refused when signed out keeps the weigh-in on screen and s
   expect((await asOwner((db) => db.query("SELECT kilograms FROM weight_entries WHERE user_id = $1", [user]))).rows).toEqual([{ kilograms: "80.00" }]);
 });
 
-test("Undo of a weigh-in add refused when signed out keeps the weigh-in on screen and says why [D-040]", async ({ signedInPage: page }) => {
-  const user = await signedInUserId(page);
-  await openHealth(page, "Today");
-  await weightCard(page).getByRole("button", { name: "Edit today's weight" }).click();
-  const form = page.getByRole("dialog", { name: "Edit weight" });
-  await form.getByLabel("Weight today (kg)").fill("77");
-  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
-  const undo = undoIn(page, "Added 77 kg");
-  await undo.hover(); // the toast stays while the mouse is on it
-  await signOutHere(page);
-  await andSettle(page, () => undo.click());
-  await expect(page.getByText(SIGNED_OUT, { exact: true })).toBeVisible();
-  await expect(weightCard(page)).toContainText("7-day average · 77 kg");
-  expect((await asOwner((db) => db.query("SELECT kilograms FROM weight_entries WHERE user_id = $1", [user]))).rows).toEqual([{ kilograms: "77.00" }]);
-});
-
 // A merging add takes the add's id, so the row it replaced is gone (D-042). This adds `name` on the page, then the same
 // item in another browser, which merges into it: the page, which hears nothing of that write, still shows the old row.
 async function mergeAwayElsewhere(page: Page, browser: Browser, name: string) {
@@ -822,24 +803,22 @@ for (const [write, act] of Object.entries(STALE_WRITES)) {
   });
 }
 
-// Clear bought deletes for good what was taken off the list before it, so an older delete's toast loses its Undo. The
-// page's clock stands still from the delete on, so its toast does not run out.
-test("Clear bought takes the Undo of an older delete's toast [TOUCHES]", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// Clear bought deletes for good what was taken off the list before it, so an older delete's Undo must not outlive the
+// next write: the tick before Clear bought takes that toast away (D-050), and Clear bought's own toast follows.
+test("a tick takes an older delete's Undo toast away before Clear bought [TOUCHES]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   const base = itemName();
   const [gone, bought] = [`${base} a`, `${base} b`];
   for (const n of [gone, bought]) await addShoppingItem(page, n, 1);
   await page.keyboard.press("Shift");
-  await pauseClock(page);
   await andSettle(page, () => page.getByRole("button", { name: `Delete ${gone}`, exact: true }).click());
   await expect(undoIn(page, `Removed "${gone}"`)).toBeVisible();
   await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: `Mark ${bought} as bought`, exact: true }).click());
+  await expect(toast(page, `Removed "${gone}"`)).toHaveCount(0);
   await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: "Clear bought" }).click());
-  await expect(page.getByText("Cleared 1 bought item")).toBeVisible();
-  await expectToastWithoutUndo(page, `Removed "${gone}"`);
+  await expect(undoIn(page, "Cleared 1 bought item")).toBeVisible();
 });
 
 // Two clicks in one task reach the handler before the page re-renders, so only the guard (D-043) stops the second clear.
@@ -912,36 +891,14 @@ test("the meal form keeps Save off until a value survives rounding, says calorie
   await field("Protein (g)").fill("30,5");
   await andSettle(page, () => save.click());
   await expect(form).toBeHidden();
-  await expect(page.getByText("Added meal (1.500 kcal)")).toBeVisible();
   await expect(page.getByText("1.500 kcal · P 30,5", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Nutrition" })).toContainText(/Calories\s*1\.500\s*\/ 3\.350 kcal/);
   await expect(page.getByRole("button", { name: deleteMeal("1.500") })).toBeVisible();
 });
 
-// Each Undo toast names the rows it touches (D-040): a newer toast about the same meal takes the older toast's Undo away,
-// so that Undo never writes over the newer change; a toast about another row keeps its Undo. The page's clock stands
-// still from the meal on, so no toast runs out.
-test("a newer toast about the same meal takes the older toast's Undo; the water toast keeps its own [TOUCHES]", async ({ signedInPage: page }) => {
-  await page.clock.install();
-  await openHealth(page, "Today");
-  await pauseClock(page);
-  await addMeal(page);
-  await expect(undoIn(page, "Added meal (450 kcal)")).toBeVisible();
-  // Shift ends the last tap burst (D-043); this test is about the toasts, not the guard.
-  await page.keyboard.press("Shift");
-  await andSettle(page, () => page.getByRole("region", { name: "Water" }).getByRole("button", { name: "+250 ml" }).click());
-  await expect(undoIn(page, "Added 250 ml")).toBeVisible();
-  await page.keyboard.press("Shift");
-  await andSettle(page, () => page.getByRole("button", { name: deleteMeal("450") }).click());
-  await expect(undoIn(page, 'Removed "Meal"')).toBeVisible();
-  await expectToastWithoutUndo(page, "Added meal (450 kcal)");
-  await expect(undoIn(page, "Added 250 ml")).toBeVisible();
-});
-
 test("a double tap on the meal Save or on a water add writes once [D-043]", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
   await addMeal(page);
-  await dismissToast(page, "Added meal (450 kcal)");
 
   // The first meal's Delete is lined up under Save of the next meal's form, so a second tap that got through would
   // delete it. The page cannot scroll while the form is open, so it is lined up first, and the form then opens without
@@ -963,7 +920,6 @@ test("a double tap on the meal Save or on a water add writes once [D-043]", asyn
   await openForm.dispatchEvent("click");
   await form.getByLabel("Calories (kcal)").fill("300");
   expect(await burst(page, spot)).toBe(1);
-  await expect(page.getByText("Added meal (300 kcal)")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Both meals are there, and their Delete buttons say which is which (HTODAY-12).
   await expect(under).toHaveCount(1);
@@ -1089,7 +1045,6 @@ test("the meal form opened again while its add is out waits with what it sent, a
   await expect(calories).toBeDisabled();
   await andSettle(page, () => release(), marker);
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added meal (${kcal} kcal)`)).toBeVisible();
   // A second add would go out right after this answer, before its refresh.
   await refreshesDone(page);
   expect(writes).toHaveLength(1);

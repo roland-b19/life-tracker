@@ -154,7 +154,7 @@ export function FoodClient({
   // While a water form's save is unanswered the water taps wait: they send the total on screen, which that save is
   // about to change. Only disables the taps; the guard is `once` (D-047).
   const [waterSaving, setWaterSaving] = useState(false);
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   // A tap that writes acts once per tap burst (D-043): one water write at a time, one delete per meal, one chat message
   // at a time. Forms get the same from FormModal.
   const once = useOnce();
@@ -298,14 +298,10 @@ export function FoodClient({
     ];
     sent.forEach(([value, set]) => set((now) => (now === value ? "" : now)));
     if (stillOpen()) setIsMealModalOpen(false);
-    // A Save again after a lost answer finds the meal the first one logged (D-040): it says so, without an Undo.
-    if (res.repeated) return showToast({ message: "Already saved", type: "success", touches: mealKeys([meal]) });
-    showToast({
-      message: `Added meal (${formatNumber(meal.calories)} kcal)`,
-      type: "success",
-      touches: mealKeys([meal]),
-      onUndo: undoLogged([meal]),
-    });
+    // The new row shows the meal, and its Delete undoes it (D-050); a Save again after a lost answer finds the meal the
+    // first one logged (D-040), and a note says so.
+    if (res.repeated) showToast({ message: "Already saved", type: "success", touches: mealKeys([meal]) });
+    else changed(mealKeys([meal]));
   }
 
   const setMetric = (key: "waterMl" | "steps", value: number) =>
@@ -339,38 +335,23 @@ export function FoodClient({
     if (change.goal !== undefined) putGoals({ [key]: change.goal.to });
   };
 
-  // A tap sets the day's new total at once and shows its toast; a refused save puts the old total back. The total it
-  // showed and the new one are sent, not the amount added, so a repeat or a stale screen changes nothing (D-040).
+  // A tap sets the day's new total at once, which shows it with no toast, and the water form undoes it (D-050); a refused
+  // save puts the old total back. The total it showed and the new one are sent, not the amount added, so a repeat or a
+  // stale screen changes nothing (D-040).
   function addWater(tap: number) {
     const previous = summary.metrics.waterMl;
     const total = Math.min(previous + tap, MAX_WATER_ML);
     if (total === previous) {
-      showToast({ message: `Water is already at the ${formatNumber(MAX_WATER_ML)} ml limit`, type: "warning" });
+      showToast({ message: `Water is already at the ${formatNumber(MAX_WATER_ML)} ml limit` });
       return;
     }
     setMetric("waterMl", total);
+    changed(metricKeys("water", { amount: { from: previous, to: total } }));
     const saved = writeMetric("water", { amount: { from: previous, to: total } });
     void saved.then((res) => {
       if (res?.success) return;
       setSummary((prev) => (prev.metrics.waterMl === total ? { ...prev, metrics: { ...prev.metrics, waterMl: previous } } : prev));
       showToast({ message: res?.error ?? "Failed to add water", type: "warning" });
-    });
-    showToast({
-      message: `Added ${formatNumber(total - previous)} ml`,
-      type: "success",
-      touches: metricKeys("water", { amount: { from: previous, to: total } }),
-      saved,
-      onUndo: undoWith(
-        showToast,
-        async () => {
-          setMetric("waterMl", previous);
-          const back = await writeMetric("water", { amount: { from: total, to: previous } });
-          if (back?.success) showSaved("water", back);
-          else setMetric("waterMl", total);
-          return back;
-        },
-        (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
-      ),
     });
     return saved;
   }

@@ -654,11 +654,11 @@ export async function revertShoppingCategory(userId: string, input: RevertShoppi
   });
 }
 
-/** Ticks or unticks an item. Undo sends the time the box had before (`checkedAt`), so the row goes back to its place. */
-export async function toggleShoppingItem(userId: string, itemId: string, isBought: boolean, checkedAt?: Date | null) {
+/** Ticks or unticks an item; when the box changed orders the list. */
+export async function toggleShoppingItem(userId: string, itemId: string, isBought: boolean) {
   const [updated] = await db
     .update(shoppingItems)
-    .set({ isBought, checkedAt: checkedAt === undefined ? new Date() : checkedAt })
+    .set({ isBought, checkedAt: new Date() })
     .where(and(eq(shoppingItems.id, itemId), onList(userId)))
     .returning();
 
