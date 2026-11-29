@@ -51,4 +51,4 @@ The owner wants to see how the Daily list went over the last days, like the char
 - To go back: the old code ignores both; dropping them (`drop table todo_day_stats; alter table todos drop column deleted_on;`) is a manual step only if the feature is abandoned, and it loses the marked tasks' past ticks only if those rows are also deleted.
 
 ## Approval
-Status: draft
+Status: approved 2026-11-29
