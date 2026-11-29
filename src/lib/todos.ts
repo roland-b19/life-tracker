@@ -1,11 +1,13 @@
-import { and, eq, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
-import { pushSubscriptions, todos } from "@/db/schema";
+import { pushSubscriptions, todoCompletions, todos } from "@/db/schema";
 import { ensureCategory } from "./categories";
 import { APP_TZ, appDay, toISODate } from "./format-date";
 import { compareTodos } from "./todo-order";
 import {
   AddTodoInput,
+  MAX_COMPLETIONS,
+  TodoCompletion,
   PushSubscriptionInput,
   RestoreTodoInput,
   TodoSpace,
@@ -21,6 +23,8 @@ export interface TodoItem {
   isRecurring: boolean;
   recurrencePattern: string;
   dueDate: string;
+  /** The first due date of a task that was carried over (D-052); null while it never was. */
+  originalDueDate: string | null;
   reminderTime: string | null;
   isCompleted: boolean;
   /** When the box last changed on the day asked for (ticked or unticked); null if it never did that day. */
@@ -92,6 +96,7 @@ export async function getDailyTodos(
       .update(todos)
       .set({
         dueDate: today,
+        originalDueDate: sql`coalesce(${todos.originalDueDate}, ${todos.dueDate})`, // keeps the first date through every carry-over (D-052)
         isCarriedOver: true,
         placedAt: sql`${new Date().toISOString()}::timestamptz - (${ranked.rank} - 1) * interval '1 millisecond'`,
       })
@@ -172,28 +177,41 @@ export async function addTodo(userId: string, input: AddTodoInput & { id?: strin
   return { todo: own ? { ...own, space: own.space as TodoSpace } : null, repeated: Boolean(own) };
 }
 
-/** Puts a deleted task back as it was. An id that is already taken is left alone and returns null. */
+/**
+ * Puts a deleted task back as it was, with the days it was ticked (D-052). An id that is already taken is left alone and
+ * returns null, and then no day is stored: the days only ever go to the task this call inserted for this user.
+ */
 export async function restoreTodo(userId: string, input: RestoreTodoInput): Promise<TodoItem | null> {
-  const [restored] = await db
-    .insert(todos)
-    .values({
-      id: input.id,
-      userId,
-      space: input.space,
-      title: input.title,
-      isRecurring: input.isRecurring,
-      recurrencePattern: patternFor(input.isRecurring, input.recurrencePattern),
-      dueDate: input.dueDate,
-      reminderTime: input.reminderTime ?? null,
-      isCompleted: input.isCompleted,
-      completedAt: input.completedAt ?? (input.isCompleted ? new Date() : null),
-      isCarriedOver: input.isCarriedOver,
-      category: categoryFor(input.isRecurring, input.category),
-      createdAt: input.createdAt,
-      placedAt: input.placedAt ?? input.createdAt,
-    })
-    .onConflictDoNothing()
-    .returning();
+  const restored = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(todos)
+      .values({
+        id: input.id,
+        userId,
+        space: input.space,
+        title: input.title,
+        isRecurring: input.isRecurring,
+        recurrencePattern: patternFor(input.isRecurring, input.recurrencePattern),
+        dueDate: input.dueDate,
+        originalDueDate: input.originalDueDate ?? null,
+        reminderTime: input.reminderTime ?? null,
+        isCompleted: input.isCompleted,
+        completedAt: input.completedAt ?? (input.isCompleted ? new Date() : null),
+        isCarriedOver: input.isCarriedOver,
+        category: categoryFor(input.isRecurring, input.category),
+        createdAt: input.createdAt,
+        placedAt: input.placedAt ?? input.createdAt,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (row && input.completions?.length) {
+      await tx
+        .insert(todoCompletions)
+        .values(input.completions.map((c) => ({ todoId: row.id, userId, day: c.day, completedAt: c.completedAt })))
+        .onConflictDoNothing();
+    }
+    return row;
+  });
   if (!restored) return null;
 
   const space = restored.space as TodoSpace;
@@ -201,7 +219,12 @@ export async function restoreTodo(userId: string, input: RestoreTodoInput): Prom
   return { ...restored, space };
 }
 
-export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "day">): Promise<boolean> {
+/**
+ * Ticks or unticks a task. The tick counts for `day`, the server's today (D-052): a tick adds that day to
+ * `todo_completions`, an untick removes it, both in the same transaction as the task's own flag. A one-off task ticked
+ * within D-036's day of slack counts for today as well.
+ */
+export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "day">, day = toISODate()): Promise<boolean> {
   const [existing] = await db
     .select()
     .from(todos)
@@ -211,16 +234,25 @@ export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "d
     return false;
   }
 
+  const now = new Date(); // when the box last changed: orders the list
   // A repeating task is ticked for today only: isDoneOn reads the tick as open again from tomorrow.
-  await db
-    .update(todos)
-    .set({
-      isCompleted: input.isCompleted,
-      completedAt: new Date(), // when the box last changed: orders the list
-    })
-    .where(and(eq(todos.id, existing.id), eq(todos.userId, userId)));
-
-  return true;
+  return db.transaction(async (tx) => {
+    const changed = await tx
+      .update(todos)
+      .set({ isCompleted: input.isCompleted, completedAt: now })
+      .where(and(eq(todos.id, existing.id), eq(todos.userId, userId)))
+      .returning({ id: todos.id });
+    if (changed.length === 0) return false; // deleted meanwhile
+    if (input.isCompleted) {
+      await tx
+        .insert(todoCompletions)
+        .values({ todoId: existing.id, userId, day, completedAt: now })
+        .onConflictDoUpdate({ target: [todoCompletions.todoId, todoCompletions.day], set: { completedAt: now } });
+    } else {
+      await tx.delete(todoCompletions).where(and(eq(todoCompletions.todoId, existing.id), eq(todoCompletions.userId, userId), eq(todoCompletions.day, day)));
+    }
+    return true;
+  });
 }
 
 /**
@@ -243,13 +275,22 @@ export async function updateTodo(userId: string, input: UpdateTodoInput): Promis
 }
 
 /**
- * Deletes a task for good: nothing of it stays. Undo inserts it again from the screen's copy. Null when the task is not the user's.
+ * Deletes a task for good, with its completion days (they go with it). Answers those days, at most 5000, for the
+ * Undo's copy (D-052). Null when the task is not the user's.
  */
-export async function deleteTodo(userId: string, todoId: string): Promise<true | null> {
+export async function deleteTodo(userId: string, todoId: string): Promise<{ completions: TodoCompletion[] } | null> {
   const task = await findTodo(userId, todoId);
   if (!task) return null;
-  await db.delete(todos).where(and(eq(todos.id, task.id), eq(todos.userId, userId)));
-  return true;
+  return db.transaction(async (tx) => {
+    const completions = await tx
+      .select({ day: todoCompletions.day, completedAt: todoCompletions.completedAt })
+      .from(todoCompletions)
+      .where(and(eq(todoCompletions.todoId, task.id), eq(todoCompletions.userId, userId)))
+      .orderBy(desc(todoCompletions.day))
+      .limit(MAX_COMPLETIONS);
+    const gone = await tx.delete(todos).where(and(eq(todos.id, task.id), eq(todos.userId, userId))).returning({ id: todos.id });
+    return gone.length > 0 ? { completions } : null;
+  });
 }
 
 export async function savePushSubscription(
@@ -258,7 +299,8 @@ export async function savePushSubscription(
 ) {
   // One row per endpoint: re-enabling reminders (or a double tap) must not send every reminder twice.
   return db.transaction(async (tx) => {
-    await tx.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.endpoint, input.endpoint)));
+    // An endpoint is one browser, so it belongs to the last user who turned reminders on in it (D-055): every row of it goes, whoever's.
+    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, input.endpoint));
     const [created] = await tx
       .insert(pushSubscriptions)
       .values({ userId, endpoint: input.endpoint, p256dhKey: input.p256dhKey, authKey: input.authKey })

@@ -130,7 +130,7 @@ describe("Task order: only the user's own actions move a task", () => {
     await tick(a.id, true);
     const before = await titles();
     const snap = (await getDailyTodos(user, "personal", today, today)).todos.find((t) => t.id === b.id)!;
-    expect(await deleteTodo(user, b.id)).toBe(true);
+    expect(await deleteTodo(user, b.id)).not.toBeNull();
     await restoreTodo(user, { ...snap, recurrencePattern: "daily" });
     expect(await titles()).toEqual(before);
   });

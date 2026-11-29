@@ -9,7 +9,7 @@ import { remindersState } from "../app/todos/reminders";
 import { eq } from "drizzle-orm";
 import { refused, succeeded } from "./succeeded";
 import { db } from "@/server/db";
-import { pushSubscriptions } from "@/db/schema";
+import { pushSubscriptions, todoCompletions } from "@/db/schema";
 import {
   addTodo,
   deleteTodo,
@@ -232,7 +232,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
 
     // User A can successfully delete
     const deleteByA = await deleteTodo(userA, task.id);
-    expect(deleteByA).toBe(true);
+    expect(deleteByA).toEqual({ completions: [] });
   });
 
   it("calculates daily completion stats accurately", async () => {
@@ -341,7 +341,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(succeeded(await deletePushSubscriptionAction(endpoint)).deleted).toBe(false);
     });
 
-    it("saves a push subscription into the caller's rows only: another user cannot replace the owner's, anonymous is refused", async () => {
+    it("gives an endpoint to the last user who saves it: only their row is left, and the first user's removal takes nothing of it [D-055]", async () => {
       vi.stubEnv("NEXT_PUBLIC_PUSH_ENABLED", "true");
       const endpoint = "https://fcm.googleapis.com/fcm/send/owner-endpoint";
       const rowsOf = async () =>
@@ -352,8 +352,10 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(await rowsOf()).toEqual([[userA, "owner-p256dh"]]);
       authState.id = userB;
       succeeded(await savePushSubscriptionAction({ endpoint, p256dhKey: "other-p256dh", authKey: "other-auth" }));
-      expect(await rowsOf()).toEqual([[userA, "owner-p256dh"], [userB, "other-p256dh"]].sort());
+      expect(await rowsOf()).toEqual([[userB, "other-p256dh"]]);
       authState.id = userA;
+      expect(succeeded(await deletePushSubscriptionAction(endpoint)).deleted).toBe(false);
+      expect(await rowsOf()).toEqual([[userB, "other-p256dh"]]);
     });
 
     it("keeps one row per endpoint when the same browser subscribes twice", async () => {
@@ -593,6 +595,114 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       succeeded(await restoreTodoAction({ ...before, reminderTime: null }));
       const [back] = (await getDailyTodos(userA, "personal", today)).todos;
       expect(new Date(back.completedAt as unknown as string).getTime()).toBe(new Date(before.completedAt as unknown as string).getTime());
+    });
+
+    describe("Every tick is kept per day [D-052]", () => {
+      const daysOf = async (id: string) =>
+        (await admin.query("SELECT day::text AS day FROM todo_completions WHERE todo_id = $1 ORDER BY day", [id])).rows.map((r) => r.day as string);
+      const oneOff = (title: string, dueDate = toISODate()) =>
+        add(userA, { space: "personal", title, dueDate, isRecurring: false, recurrencePattern: "none" });
+
+      it("adds the day on a tick and removes it on an untick", async () => {
+        const today = toISODate();
+        const task = await oneOff("Call");
+        await toggleTodo(userA, { id: task.id, isCompleted: true });
+        expect(await daysOf(task.id)).toEqual([today]);
+        await toggleTodo(userA, { id: task.id, isCompleted: true }); // a repeat tick keeps one row
+        expect(await daysOf(task.id)).toEqual([today]);
+        await toggleTodo(userA, { id: task.id, isCompleted: false });
+        expect(await daysOf(task.id)).toEqual([]);
+      });
+
+      it("keeps two days of one daily task, and an untick removes only the day it is for", async () => {
+        const today = toISODate();
+        const yesterday = addDays(today, -1);
+        const habit = await add(userA, { space: "personal", title: "Stretch", dueDate: addDays(today, -3), isRecurring: true, recurrencePattern: "daily" });
+        await toggleTodo(userA, { id: habit.id, isCompleted: true }, yesterday);
+        await toggleTodo(userA, { id: habit.id, isCompleted: true }, today);
+        expect(await daysOf(habit.id)).toEqual([yesterday, today]);
+        await toggleTodo(userA, { id: habit.id, isCompleted: false }, today);
+        expect(await daysOf(habit.id)).toEqual([yesterday]);
+      });
+
+      it("ticks through the action for the server's today, owner only", async () => {
+        const task = await oneOff("Pay rent");
+        authState.id = userB;
+        expect(await toggleTodoAction({ id: task.id, isCompleted: true, day: toISODate() })).toEqual(refused(TODO_GONE));
+        authState.id = "";
+        expect(await toggleTodoAction({ id: task.id, isCompleted: true, day: toISODate() })).toEqual(refused(SIGNED_OUT));
+        expect(await daysOf(task.id)).toEqual([]);
+        authState.id = userA;
+        succeeded(await toggleTodoAction({ id: task.id, isCompleted: true, day: toISODate() }));
+        expect(await daysOf(task.id)).toEqual([toISODate()]);
+      });
+
+      it("keeps the first due date through every carry-over", async () => {
+        const today = toISODate();
+        const task = await oneOff("Old", addDays(today, -5));
+        await admin.query("UPDATE todos SET created_at = now() - interval '6 days' WHERE id = $1", [task.id]);
+        const original = async () => (await admin.query("SELECT original_due_date::text AS d, due_date::text AS due FROM todos WHERE id = $1", [task.id])).rows[0];
+        expect(await original()).toEqual({ d: null, due: addDays(today, -5) });
+        await getDailyTodos(userA, "personal", today, today);
+        expect(await original()).toEqual({ d: addDays(today, -5), due: today });
+        // Carried again from a later "today": the first date stays.
+        await getDailyTodos(userA, "personal", addDays(today, 2), addDays(today, 2));
+        expect(await original()).toEqual({ d: addDays(today, -5), due: addDays(today, 2) });
+      });
+
+      it("answers the days on a delete and puts them back with the Undo, owner only", async () => {
+        const today = toISODate();
+        const yesterday = addDays(today, -1);
+        const habit = await add(userA, { space: "personal", title: "Stretch", dueDate: addDays(today, -3), isRecurring: true, recurrencePattern: "daily" });
+        await toggleTodo(userA, { id: habit.id, isCompleted: true }, yesterday);
+        await toggleTodo(userA, { id: habit.id, isCompleted: true }, today);
+        const [before] = (await getDailyTodos(userA, "personal", today)).todos;
+        const input = { ...before, reminderTime: null };
+
+        authState.id = userB;
+        expect(succeeded(await deleteTodoAction(habit.id))).toMatchObject({ deleted: false, completions: [] });
+        expect(await daysOf(habit.id)).toEqual([yesterday, today]);
+
+        authState.id = userA;
+        const { completions } = succeeded(await deleteTodoAction(habit.id));
+        expect(completions.map((c) => c.day).sort()).toEqual([yesterday, today]);
+        expect(await daysOf(habit.id)).toEqual([]); // they went with the task
+
+        authState.id = "";
+        expect(await restoreTodoAction({ ...input, completions })).toEqual(refused(SIGNED_OUT));
+        authState.id = userA;
+        succeeded(await restoreTodoAction({ ...input, completions }));
+        expect(await daysOf(habit.id)).toEqual([yesterday, today]);
+        const rows = await db.select().from(todoCompletions).where(eq(todoCompletions.todoId, habit.id));
+        expect(rows.every((r) => r.userId === userA)).toBe(true);
+      });
+
+      it("refuses another user's restore and stores no day for them", async () => {
+        const today = toISODate();
+        const task = await oneOff("Call");
+        await toggleTodo(userA, { id: task.id, isCompleted: true });
+        const [before] = (await getDailyTodos(userA, "personal", today)).todos;
+        const input = { ...before, reminderTime: null, completions: [{ day: today, completedAt: new Date() }, { day: addDays(today, -1), completedAt: new Date() }] };
+        authState.id = userB; // the id is A's: nothing is inserted, so no day follows it
+        expect(await restoreTodoAction(input)).toEqual(refused("This task could not be restored."));
+        expect(await daysOf(task.id)).toEqual([today]); // A's own day only
+        expect((await db.select().from(todoCompletions).where(eq(todoCompletions.userId, userB)))).toEqual([]);
+        // After A deletes it, B could take the free id, but days never leak to a task of another user.
+        authState.id = userA;
+        succeeded(await deleteTodoAction(task.id));
+        authState.id = userB;
+        succeeded(await restoreTodoAction(input));
+        expect((await db.select().from(todoCompletions).where(eq(todoCompletions.userId, userA)))).toEqual([]);
+      });
+
+      it("refuses an Undo with too many days", async () => {
+        const today = toISODate();
+        const task = await oneOff("Call");
+        const [before] = (await getDailyTodos(userA, "personal", today)).todos;
+        succeeded(await deleteTodoAction(task.id));
+        const completions = Array.from({ length: 5001 }, (_, i) => ({ day: addDays("2000-01-01", i), completedAt: new Date() }));
+        expect((await restoreTodoAction({ ...before, reminderTime: null, completions })).success).toBe(false);
+      });
     });
 
     it("deletes a task for good, keeps only the day's counts for the charts, owner only", async () => {
@@ -861,7 +971,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       const task = await daily("Read");
       await toggleTodo(userA, { id: task.id, isCompleted: true});
       const before = await snapOf(task.id);
-      expect(await deleteTodo(userA, task.id)).toBe(true);
+      expect(await deleteTodo(userA, task.id)).not.toBeNull();
       expect(await deleteTodo(userB, task.id)).toBeNull();
       expect(await titlesOn(today)).toEqual([]);
       succeeded(await restoreTodoAction(before));
