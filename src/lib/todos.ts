@@ -2,6 +2,7 @@ import { and, desc, eq, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle
 import { db } from "@/server/db";
 import { pushSubscriptions, todoCompletions, todoDayStats, todos } from "@/db/schema";
 import { ensureCategory } from "./categories";
+import { lockUser } from "./gym-seed";
 import { APP_TZ, addDays, appDay, toISODate } from "./format-date";
 import type { TodoDayRow } from "./todo-history";
 import { compareTodos } from "./todo-order";
@@ -66,6 +67,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * is ever written, so past days stay as they were closed.
  */
 async function writeDayStats(tx: Tx, userId: string, space: TodoSpace, today: string) {
+  await lockUser(tx, "todo-stats", userId); // two ticks at once: the second counts after the first has committed, so neither writes a stale count
   const rows = await tx
     .select({ isRecurring: todos.isRecurring, isCompleted: todos.isCompleted, completedAt: todos.completedAt })
     .from(todos)
@@ -234,7 +236,11 @@ export async function addTodo(
   return { todo: own ? { ...own, space: own.space as TodoSpace } : null, repeated: Boolean(own) };
 }
 
-/** Clears the deleted mark of the user's task and puts today's tick back when the Undo's copy has one. Null when no such marked task exists. */
+/**
+ * Clears the deleted mark of the user's task and puts the Undo's ticks back, each on its own day: a tick of today also
+ * reopens the task as done, an earlier one (an Undo after midnight) only returns its day (D-075: past days stay closed).
+ * Null when no such marked task exists.
+ */
 async function unmarkTodo(tx: Tx, userId: string, input: RestoreTodoInput, today: string) {
   const tick = input.completions?.find((c) => c.day === today);
   const [row] = await tx
@@ -242,8 +248,11 @@ async function unmarkTodo(tx: Tx, userId: string, input: RestoreTodoInput, today
     .set({ deletedOn: null, ...(tick && { isCompleted: true, completedAt: input.completedAt ?? tick.completedAt }) })
     .where(and(eq(todos.id, input.id), eq(todos.userId, userId), isNotNull(todos.deletedOn)))
     .returning();
-  if (row && tick) {
-    await tx.insert(todoCompletions).values({ todoId: row.id, userId, day: today, completedAt: tick.completedAt }).onConflictDoNothing();
+  if (row && input.completions?.length) {
+    await tx
+      .insert(todoCompletions)
+      .values(input.completions.map((c) => ({ todoId: row.id, userId, day: c.day, completedAt: c.completedAt })))
+      .onConflictDoNothing();
   }
   return row;
 }

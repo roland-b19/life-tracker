@@ -1170,6 +1170,25 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       ]);
     });
 
+    it("takes the per-user stats lock, so two ticks at once end with the right count", async () => {
+      const [a, b] = [await daily("A"), await daily("B")];
+      const holder = await admin.connect();
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`todo-stats:${userA}`]);
+        let settled = false;
+        const tick = toggleTodo(userA, { id: a.id, isCompleted: true }).then(() => (settled = true));
+        await new Promise((r) => setTimeout(r, 300));
+        expect(settled).toBe(false); // waits for the lock before it counts
+        await holder.query("COMMIT");
+        await tick;
+      } finally {
+        holder.release();
+      }
+      await Promise.all([toggleTodo(userA, { id: b.id, isCompleted: true }), toggleTodo(userA, { id: a.id, isCompleted: false })]);
+      expect(await rows()).toEqual([["personal", today, 1, 2]]);
+    });
+
     it("never changes a row of an earlier day", async () => {
       await admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, 'personal', $2, 2, 5)", [userA, yesterday]);
       const a = await daily("A");
@@ -1243,6 +1262,22 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
           [[a.id, true], [b.id, false]].sort(),
         );
         expect(await restoreTodo(userA, input)).toBeNull(); // no longer marked: nothing to restore
+      });
+
+      it("Undo after midnight gives the delete day's tick back on that day and does not tick the new day", async () => {
+        const a = await habit();
+        await toggleTodo(userA, { id: a.id, isCompleted: true });
+        const before = (await findTodo(userA, a.id))!;
+        const tomorrow = addDays(today, 1);
+        const deleted = await deleteTodo(userA, a.id, today);
+        expect(await tickDays(a.id)).toEqual([]);
+        await restoreTodo(userA, restoreTodoSchema.parse({ ...before, isCompleted: true, completions: deleted!.completions }), tomorrow);
+        expect(await row(a.id)).toEqual({ deleted_on: null, is_completed: false });
+        expect(await tickDays(a.id)).toEqual([today]);
+        expect(await rows()).toEqual([
+          ["personal", today, 0, 0],
+          ["personal", tomorrow, 0, 1],
+        ]);
       });
 
       it("Undo of an unticked task brings it back unticked", async () => {
