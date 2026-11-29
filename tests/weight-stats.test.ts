@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { weekStart as weekStartOf } from "@/lib/format-date";
-import { sevenDayAverage } from "@/lib/weight-stats";
+import { weightTrend } from "@/lib/weight-stats";
 
 // 2026-11-08 is a Sunday.
 const e = (date: string, kilograms: number) => ({ date, kilograms });
@@ -13,15 +13,27 @@ describe("weeks", () => {
   });
 });
 
-describe("sevenDayAverage", () => {
-  it("is null without weigh-ins in the last seven days", () => {
-    expect(sevenDayAverage([], "2026-11-10")).toBeNull();
-    expect(sevenDayAverage([e("2026-11-03", 90)], "2026-11-10")).toBeNull(); // today - 7 is outside
+describe("weightTrend", () => {
+  it("is empty without weigh-ins", () => {
+    expect(weightTrend([])).toEqual([]);
   });
 
-  it("averages today - 6 to today, to two decimals, ignoring later days", () => {
-    const entries = [e("2026-11-03", 90), e("2026-11-04", 81), e("2026-11-10", 79.333), e("2026-11-11", 50)];
-    expect(sevenDayAverage(entries, "2026-11-10")).toBe(80.17); // (81 + 79.333) / 2
+  it("starts at the oldest weigh-in and moves a tenth of the gap each day with one", () => {
+    const trend = weightTrend([e("2026-11-03", 80), e("2026-11-02", 90), e("2026-11-04", 80)]); // unsorted on purpose
+    expect(trend.map((t) => t.date)).toEqual(["2026-11-02", "2026-11-03", "2026-11-04"]);
+    expect(trend[0].value).toBe(90);
+    expect(trend[1].value).toBeCloseTo(89); // 90 + 0.1 * (80 - 90)
+    expect(trend[2].value).toBeCloseTo(88.1); // 89 + 0.1 * (80 - 89)
+  });
+
+  it("keeps the trend on a day with no weigh-in, and carries it through the day asked for", () => {
+    const trend = weightTrend([e("2026-11-01", 80), e("2026-11-02", 70)], "2026-11-05");
+    expect(trend.map((t) => t.date)).toEqual(["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05"]);
+    expect(trend.map((t) => t.value)).toEqual([80, 79, 79, 79, 79].map((v) => expect.closeTo(v, 9)));
+  });
+
+  it("is one flat value for a single weigh-in", () => {
+    expect(weightTrend([e("2026-11-01", 80.4)], "2026-11-03").map((t) => t.value)).toEqual([80.4, 80.4, 80.4]);
   });
 });
 

@@ -4,6 +4,7 @@ import { toISODate } from "@/lib/format-date";
 import {
   GOAL_RANGES,
   MAX_CLEARED,
+  MAX_MEAL_IDS,
   MAX_STEPS,
   MAX_WATER_ML,
   mealAmountProblem,
@@ -23,7 +24,7 @@ const mealAmount = (field: Parameters<typeof mealAmountProblem>[0]) =>
 
 const mealFields = z.object({
   date: isoDate,
-  // The manual form has no name field (meals are not listed any more); the assistant still names its own.
+  // The form's Name field is optional and the assistant names its own meals; a meal with no name is "Meal" (D-081).
   name: z.string().trim().min(1).max(120).refine(visible, "Name is required").default("Meal"),
   calories: mealAmount("calories"),
   protein: mealAmount("protein"),
@@ -33,6 +34,18 @@ const mealFields = z.object({
 });
 
 export const addMealSchema = mealFields.extend({ id: newId }).refine(mealHasValue, "Enter calories or a macro above 0");
+
+/** The meals one delete removes: a row's Delete sends one, the Undo of a log or a copy sends all it added. */
+export const deleteMealsSchema = z.object({ mealIds: z.array(uuid).min(1).max(MAX_MEAL_IDS) }).strict();
+
+/**
+ * Yesterday's meals to copy: each source meal and the id its copy gets, made on the device (D-040), so a repeat of the
+ * same copy adds nothing.
+ */
+export const copyMealsSchema = z
+  .object({ copies: z.array(z.object({ from: uuid, id: uuid }).strict()).min(1).max(MAX_MEAL_IDS) })
+  .strict()
+  .refine(({ copies }) => new Set(copies.map((c) => c.from)).size === copies.length && new Set(copies.map((c) => c.id)).size === copies.length, "Each meal can be copied once");
 
 /** Undo of a delete: the same meal, under its old id and time. */
 export const restoreMealSchema = mealFields.extend({ id: uuid, createdAt: z.string().datetime().optional() });
@@ -86,16 +99,9 @@ const goalChanges = Object.fromEntries(
 /** The daily goals: an edit sends only the ones it changes, each with the value it showed, and only those are written. */
 export const updateNutritionTargetsSchema = z.object(goalChanges).refine((goals) => anySet(Object.values(goals)), NOTHING_TO_SAVE);
 
-/**
- * The day's water or steps and its goal, from one dialog: each is sent only when it changed, and both are written or
- * neither. The amount is the day's total (a quick tap sends the total it showed and the new one).
- */
-export const setWaterSchema = z
-  .object({ date: isoDate, waterMl: valueChange(z.number().int().min(0).max(MAX_WATER_ML)).optional(), goal: valueChange(targetFields.waterMl).optional() })
-  .refine((v) => anySet([v.waterMl, v.goal]), NOTHING_TO_SAVE);
-export const updateStepsSchema = z
-  .object({ date: isoDate, steps: valueChange(z.number().int().min(0).max(MAX_STEPS)).optional(), goal: valueChange(targetFields.steps).optional() })
-  .refine((v) => anySet([v.steps, v.goal]), NOTHING_TO_SAVE);
+/** The day's water or steps total (a quick tap sends the total it showed and the new one); the goals are set in Edit goals. */
+export const setWaterSchema = z.object({ date: isoDate, waterMl: valueChange(z.number().int().min(0).max(MAX_WATER_ML)) }).strict();
+export const updateStepsSchema = z.object({ date: isoDate, steps: valueChange(z.number().int().min(0).max(MAX_STEPS)) }).strict();
 
 /** The most one shopping item can hold: an add or a merge that would pass it is refused. */
 export const MAX_SHOPPING_AMOUNT = 1000;

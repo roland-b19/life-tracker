@@ -52,6 +52,15 @@ export interface ShoppingItemData {
   checkedAt: Date | string | null;
 }
 
+/** An item bought before, for the add form's suggestions (D-084). */
+export interface BoughtBefore {
+  name: string;
+  unit: string;
+  category: string;
+}
+
+const SUGGESTIONS_SHOWN = 5;
+
 /** What a shopping toast touches (D-040): the items' rows. */
 const touches = (ids: string[]) => ids.map((id) => `shopping_items:${id}`);
 
@@ -61,11 +70,13 @@ export function ShoppingTab({
   initialItems,
   initialCategories,
   initialUnits,
+  boughtBefore,
 }: {
   active: boolean;
   initialItems: ShoppingItemData[];
   initialCategories: string[];
   initialUnits: string[];
+  boughtBefore: BoughtBefore[];
 }) {
   const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
@@ -94,6 +105,11 @@ export function ShoppingTab({
     (c) => shoppingList.some((i) => i.category === c),
   );
   const [isShopFolded, toggleShop] = useFolded("shopping");
+  // While an item is added: up to 5 items bought before whose name contains the text, the latest first, none already on the list.
+  const typed = shopName.trim().toLowerCase();
+  const onTheList = new Set(shoppingList.map((i) => i.name.toLowerCase()));
+  const suggestions =
+    editingShop || !typed ? [] : boughtBefore.filter((b) => b.name.toLowerCase().includes(typed) && !onTheList.has(b.name.toLowerCase())).slice(0, SUGGESTIONS_SHOWN);
   const allShopping = shopCategories.flatMap((c) => shoppingList.filter((i) => i.category === c).sort(compareShopping));
 
   const toShopInput = (i: ShoppingItemData) => ({
@@ -408,6 +424,25 @@ export function ShoppingTab({
         canSubmit={visible(shopName)}
       >
         <Field label="Name" type="text" value={shopName} onChange={(e) => setShopName(e.target.value)} required />
+        {suggestions.length > 0 && (
+          <div className="recent-foods-list">
+            {suggestions.map((b) => (
+              <button
+                key={`${b.name.toLowerCase()}\u0000${b.unit}`}
+                type="button"
+                className="secondary btn-sm"
+                onClick={() => {
+                  setShopName(b.name);
+                  // A unit or category no longer in the user's lists stays as the form has it.
+                  if (b.unit === "pcs" || units.includes(b.unit)) setShopUnit(b.unit);
+                  if (b.category === "other" || categories.includes(b.category)) setShopCategory(b.category);
+                }}
+              >
+                {b.name} · {b.unit}
+              </button>
+            ))}
+          </div>
+        )}
         <FieldPair>
           <Field
             label="Amount"

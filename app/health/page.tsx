@@ -1,10 +1,14 @@
 import { requirePageUser } from "@/server/auth";
 import {
   getDailyFoodSummary,
+  getDailyNutritionHistory,
   getNutritionTargets,
   getDailyMetricsHistory,
+  getPastFoods,
   getShoppingCategories,
+  getShoppingHistoryNames,
   getShoppingList,
+  listMealIds,
   listWeightEntries,
 } from "@/lib/food";
 import { addDays, toISODate } from "@/lib/format-date";
@@ -15,7 +19,7 @@ export default async function FoodPage() {
 
   const today = toISODate();
 
-  const [targets, summary, weights, weekMetrics, shoppingList, shoppingCategories, shoppingUnits] = await Promise.all([
+  const [targets, summary, weights, weekMetrics, shoppingList, shoppingCategories, shoppingUnits, pastFoods, nutritionHistory, boughtBefore, yesterdayMealIds] = await Promise.all([
     getNutritionTargets(user.id),
     getDailyFoodSummary(user.id, today),
     listWeightEntries(user.id, addDays(today, -364)), // the page shows a year; the database keeps every weigh-in
@@ -23,6 +27,10 @@ export default async function FoodPage() {
     getShoppingList(user.id),
     getShoppingCategories(user.id),
     getShoppingCategories(user.id, "unit"),
+    getPastFoods(user.id, 40, { named: true }),
+    getDailyNutritionHistory(user.id, today),
+    getShoppingHistoryNames(user.id),
+    listMealIds(user.id, addDays(today, -1)),
   ]);
 
   return (
@@ -33,9 +41,13 @@ export default async function FoodPage() {
       initialSummary={summary}
       initialWeights={weights}
       weekMetrics={weekMetrics}
+      nutritionHistory={nutritionHistory}
       initialShoppingList={shoppingList}
       shoppingCategories={shoppingCategories}
       shoppingUnits={shoppingUnits}
+      boughtBefore={boughtBefore}
+      yesterdayMealIds={yesterdayMealIds}
+      recentFoods={pastFoods.map(({ name, calories, protein, carbs, fat }) => ({ name, calories, protein, carbs, fat }))}
     />
   );
 }

@@ -1,7 +1,7 @@
 ---
 summary: How Life Tracker is built: folders, request flow, auth, data model, feature flags, push and PWA, deploy variants, backups, CI and tests.
 covers: app/**, src/**, drizzle/**, drizzle.config.ts, next.config.ts, public/sw.js, worker/**, infra/**, Dockerfile, docker-compose.yml, docker/**, scripts/**, tests/**, playwright.config.ts, .github/workflows/**
-last_verified: 2026-11-29
+last_verified: 2026-11-30
 ---
 
 # Architecture
@@ -12,10 +12,11 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 - `app/<feature>/`: a server `page.tsx` plus a `*-client.tsx`. Features: wishlist, todos (the home: `/` redirects to `/todos`, in `app/page.tsx` and in `public/sw.js`), gym (largest), health (route `/health`; `/food` redirects there for good for old bookmarks and the installed app), settings, signin. `app/components/` holds the shared UI (the Wishlist page is the reference).
 - Gym muscle map (`app/gym/muscle-map.tsx`, D-061): three.js draws `public/models/muscles-v2.glb` (simplified and quantized; how it was made: `docs/licenses/muscles-model.md`), with one material per muscle group (`app/gym/muscle-groups.ts` maps the 177 mesh names). Its setup starts when the card comes within one screen of the viewport and runs as short tasks; the renderer, scene and model are made once per tab and kept in a module-level cache, so a later Gym visit only moves the canvas into the new card and draws. A lost WebGL context drops the cache, and the next visit builds it again.
 - Gym history (D-063): `app/gym/page.tsx` sends the year of workouts in a compact wire form (`src/lib/gym-history-wire.ts`: each exercise once, sets as short arrays, `plateKg` only when a set has one, a fifth element `1` for a Partial set); `GymClient` decodes it once per payload into the same `HistoryEntry[]` every reader uses. `tests/query-count.test.ts` holds the `/gym` budget.
+- Health data flow (D-081 to D-085): `app/health/page.tsx` reads, besides today's data, 365 days of weigh-ins (the trend is computed from them, `src/lib/weight-stats.ts`), 90 days of meals, water and steps for the History card (`src/lib/health-history.ts` sums them per day; `getDailyNutritionHistory`, `getDailyMetricsHistory` in `src/lib/food.ts`), yesterday's meal ids (at most `MAX_MEAL_IDS`, 100), the latest foods and the latest 200 bought shopping names. The page holds 16 queries and 48,000 props bytes in `tests/query-count.test.ts`. The meal delete takes `{ mealIds }`.
 - `src/lib/`: data access and pure rules. `src/lib/rules.ts` keeps the plain rules both the device and the server need, apart from zod. `src/lib/validations/*` holds zod schemas; client code imports no value from it, only types (D-065, enforced by `tests/static-rules.test.ts`), so no page ships zod.
 - `src/actions/*.ts`: server actions, one file per feature (todos, wishlist, gym, food, food-chat, categories, claude-connection).
 - `src/server/`: auth (`requireUser()` for actions, `requirePageUser()` for pages and layouts) and db.
-- `src/db/schema.ts`: Drizzle schema; migrations in `drizzle/0000..0032`.
+- `src/db/schema.ts`: Drizzle schema; migrations in `drizzle/0000..0036`.
 - `worker/`: own `package.json` and Dockerfile; its deps stay out of the web app (tested).
 - `infra/main.bicep`, `scripts/azure-*.sh`: the Azure course setup, deployed only on request.
 - `scripts/backup-now.sh`, `scripts/import-personal.cjs`: manual owner tools with no npm script or caller (D-008). `scripts/import-personal.cjs` loads the owner's wishlist and tasks from the gitignored `.local/personal-data.json`; it writes SQL by hand, so it must follow every schema change to `wishlist_items`, `todos` and `item_categories`.

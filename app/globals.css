@@ -1903,6 +1903,16 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   stroke-linecap: round;
 }
 
+/* The second line (the weight trend) over the first: --text, the app's other strong color, as it is not --tint */
+.line-path-second { stroke: var(--text); }
+
+/* A goal across a chart (Health's History): dashed and quiet, under the line */
+.line-goal {
+  stroke: var(--secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
 .line-axis {
   display: flex;
   justify-content: space-between;
@@ -2207,6 +2217,8 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 .delete-icon-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* Health */
+.recent-foods { display: grid; gap: 0.75rem; }
+.recent-foods-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 /* A key numeral and the 7-day average under it are trimmed to their letters (cap height to baseline), so the 1rem gaps
    around them are the visible gaps, as between every other block in a card (D-030) */
 .metric-big {

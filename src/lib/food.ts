@@ -23,12 +23,13 @@ import {
   type RevertShoppingCategoryInput,
   type ValueChange,
 } from "./validations/food";
-import { CHANGED_ELSEWHERE, SHOPPING_ITEM_GONE, WEIGHT_ENTRY_GONE } from "./rules";
+import { CHANGED_ELSEWHERE, MAX_MEAL_IDS, SHOPPING_ITEM_GONE, WEIGHT_ENTRY_GONE } from "./rules";
 import { changedSince, Refusal } from "./validations/result";
 import { ensureUserNutritionTargets } from "./food-seed";
 import type { CategoryChange } from "./categories";
 import { compareShopping } from "./check-order";
 import { addDays } from "./format-date";
+import { HISTORY_DAYS } from "./health-history";
 import { formatAmount, roundTo } from "./number-format";
 import { lockUser } from "./gym-seed";
 
@@ -42,8 +43,8 @@ export async function getNutritionTargets(userId: string) {
  * keep their stored value. A missing row counts as the column defaults, which the screen showed. When any changed goal no
  * longer matches (another device changed it first), nothing is written and the edit is refused.
  */
-export function updateNutritionTargets(userId: string, input: UpdateNutritionTargetsInput, tx?: Pick<typeof db, "insert" | "update">) {
-  return tx ? writeTargets(tx, userId, input) : db.transaction((own) => writeTargets(own, userId, input));
+export function updateNutritionTargets(userId: string, input: UpdateNutritionTargetsInput) {
+  return db.transaction((tx) => writeTargets(tx, userId, input));
 }
 
 async function writeTargets(tx: Pick<typeof db, "insert" | "update">, userId: string, input: UpdateNutritionTargetsInput) {
@@ -151,10 +152,11 @@ export async function restoreMeal(userId: string, input: RestoreMealInput) {
 }
 
 /**
- * Foods logged before, newest first, one entry per name: the assistant's context. Meals marked `forgotten` (the removed
- * forget feature set it before c23e0cb; nothing writes it now) stay out of it.
+ * Foods logged before, newest first, one entry per name: the assistant's context and the meal form's recent foods.
+ * Meals marked `forgotten` (the removed forget feature set it before c23e0cb; nothing writes it now) stay out of it.
+ * `named` also leaves out the meals called "Meal" (any case), the name a meal gets when none was typed (D-081).
  */
-export async function getPastFoods(userId: string, limit = 40) {
+export async function getPastFoods(userId: string, limit = 40, { named = false }: { named?: boolean } = {}) {
   const latest = db
     .selectDistinctOn([sql`lower(${meals.name})`], {
       name: meals.name,
@@ -166,64 +168,123 @@ export async function getPastFoods(userId: string, limit = 40) {
       createdAt: meals.createdAt,
     })
     .from(meals)
-    .where(and(eq(meals.userId, userId), eq(meals.forgotten, false)))
+    .where(and(eq(meals.userId, userId), eq(meals.forgotten, false), named ? sql`lower(trim(${meals.name})) <> 'meal'` : undefined))
     .orderBy(sql`lower(${meals.name})`, desc(meals.createdAt))
     .as("latest");
   return db.select().from(latest).orderBy(desc(latest.createdAt)).limit(limit);
 }
 
-/** `assertDay` throws for a day that can no longer change, so a delete never outlives the day its Undo is allowed on. */
-export async function deleteMeal(userId: string, mealId: string, assertDay?: (date: string) => void) {
+/**
+ * Deletes the user's meals among `mealIds` in one statement and answers the deleted rows (another user's id and an id
+ * already gone answer nothing). `assertDay` throws for a day that can no longer change, checked for each meal before
+ * any is deleted, so a delete never outlives the day its Undo is allowed on.
+ */
+export async function deleteMeal(userId: string, mealIds: string[], assertDay?: (date: string) => void) {
+  const own = and(inArray(meals.id, mealIds), eq(meals.userId, userId));
   if (assertDay) {
-    const [meal] = await db.select({ date: meals.date }).from(meals).where(and(eq(meals.id, mealId), eq(meals.userId, userId)));
-    if (meal) assertDay(meal.date);
+    const days = await db.selectDistinct({ date: meals.date }).from(meals).where(own);
+    days.forEach(({ date }) => assertDay(date));
   }
-  const [deleted] = await db
-    .delete(meals)
-    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
-    .returning();
-
-  return deleted;
+  return db.delete(meals).where(own).returning();
 }
 
 /**
- * Sets a day's water or steps total and/or its daily goal in one transaction: both are written or neither. Each part is
- * written only when given, only its own column, and only while it still holds the value the screen showed (`from`; a
- * day with no row holds 0). Otherwise nothing is written and the save is refused. Answers the day's row and the goals
- * row (null for a part not written).
+ * Copies the user's meals of `fromDate` named in `copies` into `toDate` in one transaction: each copy gets the id the
+ * device made for it, the same name, macros and estimate mark, in the source's order, created now. A repeat of the same
+ * copy finds the ids already there, adds nothing and answers those meals; a source that is not the user's, or not of
+ * `fromDate`, is skipped, and an id another user holds writes nothing and is not shown. Answers the meals under the
+ * given ids (none when nothing could be copied).
  */
-async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "steps", amount?: ValueChange, goal?: ValueChange) {
+export async function copyMeals(userId: string, fromDate: string, toDate: string, copies: { from: string; id: string }[]) {
   return db.transaction(async (tx) => {
-    let metrics: typeof dailyMetrics.$inferSelect | null = null;
-    if (amount !== undefined) {
-      await tx.insert(dailyMetrics).values({ userId, date }).onConflictDoNothing();
-      [metrics] = await tx
-        .update(dailyMetrics)
-        .set({ [metric]: amount.to })
-        .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
-        .returning();
-      if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
-    }
-    const targets = goal === undefined ? null : await updateNutritionTargets(userId, { [metric]: goal }, tx);
-    return { metrics, targets };
+    const source = await tx
+      .select()
+      .from(meals)
+      .where(and(eq(meals.userId, userId), eq(meals.date, fromDate), inArray(meals.id, copies.map((c) => c.from))))
+      .orderBy(meals.createdAt);
+    if (source.length === 0) return [];
+    const newIds = new Map(copies.map((c) => [c.from, c.id]));
+    const now = Date.now();
+    await tx
+      .insert(meals)
+      .values(
+        source.map(({ id, name, calories, protein, carbs, fat, isEstimated }, i) => ({
+          id: newIds.get(id),
+          userId,
+          date: toDate,
+          name,
+          calories,
+          protein,
+          carbs,
+          fat,
+          isEstimated,
+          createdAt: new Date(now + i), // one tick apart, so the copies keep the source's order
+        })),
+      )
+      .onConflictDoNothing();
+    return tx
+      .select()
+      .from(meals)
+      .where(and(eq(meals.userId, userId), eq(meals.date, toDate), inArray(meals.id, source.map(({ id }) => newIds.get(id)!))))
+      .orderBy(meals.createdAt);
   });
 }
 
-export const updateDailyWater = (userId: string, date: string, waterMl?: ValueChange, goal?: ValueChange) =>
-  saveDayMetric(userId, date, "waterMl", waterMl, goal);
-
-export const updateDailySteps = (userId: string, date: string, steps?: ValueChange, goal?: ValueChange) =>
-  saveDayMetric(userId, date, "steps", steps, goal);
+/** The ids of the user's meals of `date`, oldest first, at most `MAX_MEAL_IDS` (what one copy takes). */
+export async function listMealIds(userId: string, date: string) {
+  const rows = await db
+    .select({ id: meals.id })
+    .from(meals)
+    .where(and(eq(meals.userId, userId), eq(meals.date, date)))
+    .orderBy(meals.createdAt)
+    .limit(MAX_MEAL_IDS);
+  return rows.map((r) => r.id);
+}
 
 /**
- * The days with water or steps logged in the last 7 days up to `today`, newest first. Only the read is bounded: every
- * older day stays in the table (D-050).
+ * The calories and protein eaten per day over the last 90 days up to `today`, newest first, in one query. A day with no
+ * meal has no row (a gap, not zero, D-050); only the read is bounded, every older meal stays in the table.
+ */
+export async function getDailyNutritionHistory(userId: string, today: string) {
+  const rows = await db
+    .select({ date: meals.date, calories: sql<string>`sum(${meals.calories})`, protein: sql<string>`sum(${meals.protein})` })
+    .from(meals)
+    .where(and(eq(meals.userId, userId), gte(meals.date, addDays(today, 1 - HISTORY_DAYS)), lte(meals.date, today)))
+    .groupBy(meals.date)
+    .orderBy(desc(meals.date));
+  return rows.map((r) => ({ date: r.date, calories: Number(r.calories), protein: Number(r.protein) }));
+}
+
+/**
+ * Sets a day's water or steps total, only while it still holds the value the screen showed (`from`; a day with no row
+ * holds 0). Otherwise nothing is written and the save is refused. Answers the day's row.
+ */
+async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "steps", amount: ValueChange) {
+  return db.transaction(async (tx) => {
+    await tx.insert(dailyMetrics).values({ userId, date }).onConflictDoNothing();
+    const [metrics] = await tx
+      .update(dailyMetrics)
+      .set({ [metric]: amount.to })
+      .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
+      .returning();
+    if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
+    return { metrics };
+  });
+}
+
+export const updateDailyWater = (userId: string, date: string, waterMl: ValueChange) => saveDayMetric(userId, date, "waterMl", waterMl);
+
+export const updateDailySteps = (userId: string, date: string, steps: ValueChange) => saveDayMetric(userId, date, "steps", steps);
+
+/**
+ * The days with water or steps logged in the last 90 days up to `today`, newest first (the History card's reach; the
+ * cards' 7-day averages read the last 7 of them). Only the read is bounded: every older day stays in the table (D-050).
  */
 export async function getDailyMetricsHistory(userId: string, today: string) {
   return db
     .select({ date: dailyMetrics.date, waterMl: dailyMetrics.waterMl, steps: dailyMetrics.steps })
     .from(dailyMetrics)
-    .where(and(eq(dailyMetrics.userId, userId), gte(dailyMetrics.date, addDays(today, -6)), lte(dailyMetrics.date, today)))
+    .where(and(eq(dailyMetrics.userId, userId), gte(dailyMetrics.date, addDays(today, 1 - HISTORY_DAYS)), lte(dailyMetrics.date, today)))
     .orderBy(desc(dailyMetrics.date));
 }
 
@@ -235,6 +296,9 @@ const onList = (userId: string) => and(eq(shoppingItems.userId, userId), isNull(
 
 /** One item on the list per name (any case) and unit (D-053): the rows an add, a restore or a unit change merges. */
 const itemKey = (row: { name: string; unit: string }) => `${row.name.toLowerCase()}\u0000${row.unit}`;
+
+/** The most bought items the page sends for the form's suggestions. */
+const MAX_SHOPPING_HISTORY = 200;
 
 const ITEM_NOT_SAVED = "This item could not be saved.";
 
@@ -251,6 +315,30 @@ export async function getShoppingList(userId: string) {
     .where(onList(userId))
     .orderBy(shoppingItems.category, shoppingItems.name)
     .then((rows) => rows.sort(compareShopping));
+}
+
+/**
+ * Items bought before, for the Shopping form's suggestions (D-084): history rows and bought rows still on the list, one
+ * per name (any case) and unit with the category of the latest one, the latest bought first, at most 200, in one query.
+ */
+export async function getShoppingHistoryNames(userId: string) {
+  const boughtAt = sql<Date>`coalesce(${shoppingItems.checkedAt}, ${shoppingItems.createdAt})`;
+  const latest = db
+    .selectDistinctOn([sql`lower(${shoppingItems.name})`, shoppingItems.unit], {
+      name: shoppingItems.name,
+      unit: shoppingItems.unit,
+      category: shoppingItems.category,
+      boughtAt: boughtAt.as("bought_at"),
+    })
+    .from(shoppingItems)
+    .where(and(eq(shoppingItems.userId, userId), or(eq(shoppingItems.isHistory, true), and(eq(shoppingItems.isBought, true), isNull(shoppingItems.clearedAt)))))
+    .orderBy(sql`lower(${shoppingItems.name})`, shoppingItems.unit, desc(boughtAt))
+    .as("latest");
+  return db
+    .select({ name: latest.name, unit: latest.unit, category: latest.category })
+    .from(latest)
+    .orderBy(desc(latest.boughtAt))
+    .limit(MAX_SHOPPING_HISTORY);
 }
 
 /**

@@ -8,8 +8,9 @@ import { undoWith, useToast } from "../components/toast";
 import { useOnce } from "../components/once";
 import { useServerState } from "../components/server-state";
 import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
-import { sevenDayAverage } from "@/lib/weight-stats";
-import { formatAmount } from "@/lib/number-format";
+import { weightTrend } from "@/lib/weight-stats";
+import { formatAmount, kgDelta } from "@/lib/number-format";
+import { addDays } from "@/lib/format-date";
 import { WEIGHT_ENTRY_GONE } from "@/lib/rules";
 import { TrendChart } from "../components/trend-chart";
 
@@ -19,7 +20,7 @@ const kg = (value: number | string) => formatAmount(value, 2);
 const touches = (entry: WeightEntry) => [`weight_entries:${entry.id}`];
 
 /**
- * Health's weight: today's weigh-in, the 7-day average and the chart in one card. The chart shows up to a year; every
+ * Health's weight: today's weigh-in, its trend (D-082) and the chart in one card. The chart shows up to a year; every
  * weigh-in is kept. Only today's weigh-in is written (D-036); `today` is the server's day, so the card and the chart
  * move to the new day with the page's refresh at midnight.
  */
@@ -40,7 +41,14 @@ export function WeightCard({ today, initial }: { today: string; initial: WeightE
   // answer finds the day already at the new value (so the server's `previous` is that value).
   const opened = useRef<WeightEntry | null>(null);
 
-  const average = sevenDayAverage(entries.map((e) => ({ date: e.date, kilograms: Number(e.kilograms) })), today);
+  const trend = weightTrend(entries.map((e) => ({ date: e.date, kilograms: Number(e.kilograms) })), today);
+  const trendNow = trend.length ? trend[trend.length - 1].value : null;
+  // The trend's change over a period: from its value that many days ago (the oldest weigh-in's day if the trend starts later).
+  const trendChange = (days: number) => {
+    if (trendNow === null) return null;
+    const from = addDays(today, -days);
+    return trendNow - (trend.find((t) => t.date >= from) ?? trend[0]).value;
+  };
   // A day has one weigh-in, so a row replaces the one on its day.
   const upsert = (to: WeightEntry) => setEntries((list) => [...list.filter((e) => e.date !== to.date), to]);
 
@@ -138,8 +146,18 @@ export function WeightCard({ today, initial }: { today: string; initial: WeightE
           )
         }>
         <BigNumber value={current ? kg(current.kilograms) : "—"} of="kg today" />
-        <p className="muted metric-avg number-tabular">7-day average · {average === null ? "—" : `${kg(average)} kg`}</p>
-        <TrendChart noun="Weight" days={[7, 30, 90, 180, 365]} today={today} entries={entries.map((e) => ({ date: e.date, value: Number(e.kilograms) }))} />
+        <p className="muted metric-avg number-tabular">Trend · {trendNow === null ? "—" : `${kg(trendNow)} kg`}</p>
+        <TrendChart
+          noun="Weight"
+          days={[7, 30, 90, 180, 365]}
+          today={today}
+          entries={entries.map((e) => ({ date: e.date, value: Number(e.kilograms) }))}
+          second={trend}
+          line={(days) => {
+            const change = trendChange(days);
+            return change === null ? null : <p className="muted metric-avg number-tabular">{`${kgDelta(change)} in ${days} days`}</p>;
+          }}
+        />
       </Card>
 
       <FormModal isOpen={open} onClose={() => setOpen(false)} title="Edit weight" onSubmit={handleSubmit} error={errorMsg} canSubmit={!!kilograms}>
