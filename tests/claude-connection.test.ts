@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createCipheriv, randomBytes } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
@@ -14,6 +14,14 @@ import { SIGNED_OUT } from "@/lib/validations/result";
 
 const TOKEN = "sk-ant-oat01-test-token-abcdefghijklmnopqrstuvwxyz";
 
+/** A value in the format written before D-055: no user bound. */
+function legacySeal(token: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(process.env.CLAUDE_TOKEN_KEY!, "base64"), iv);
+  const data = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
+  return ["v1", iv, cipher.getAuthTag(), data].map((p) => (typeof p === "string" ? p : p.toString("base64"))).join(":");
+}
+
 describe("Claude connection", () => {
   beforeAll(() => {
     process.env.CLAUDE_TOKEN_KEY = randomBytes(32).toString("base64");
@@ -24,16 +32,46 @@ describe("Claude connection", () => {
     authState.id = "";
   });
 
-  it("encrypts with a fresh IV and rejects a tampered value", () => {
-    const a = encryptToken(TOKEN);
+  it("encrypts with a fresh IV for one user, and rejects a tampered value or another user", () => {
+    const a = encryptToken(TOKEN, "user-a");
+    expect(a.startsWith("v2:")).toBe(true);
     expect(a).not.toContain(TOKEN);
-    expect(encryptToken(TOKEN)).not.toBe(a);
-    expect(decryptToken(a)).toBe(TOKEN);
+    expect(encryptToken(TOKEN, "user-a")).not.toBe(a);
+    expect(decryptToken(a, "user-a")).toBe(TOKEN);
+    expect(() => decryptToken(a, "user-b")).toThrow();
 
     const [v, iv, tag, data] = a.split(":");
     const flipped = Buffer.from(data, "base64");
     flipped[0] ^= 1;
-    expect(() => decryptToken([v, iv, tag, flipped.toString("base64")].join(":"))).toThrow();
+    expect(() => decryptToken([v, iv, tag, flipped.toString("base64")].join(":"), "user-a")).toThrow();
+  });
+
+  it("reads a v1 row and writes it back as v2 for its user", async () => {
+    const owner = await seedUser();
+    await db.insert(claudeConnections).values({ userId: owner, tokenEncrypted: legacySeal(TOKEN) });
+
+    expect(await getClaudeToken(owner)).toBe(TOKEN);
+    const [row] = await db.select().from(claudeConnections).where(eq(claudeConnections.userId, owner));
+    expect(row.tokenEncrypted.startsWith("v2:")).toBe(true);
+    expect(decryptToken(row.tokenEncrypted, owner)).toBe(TOKEN);
+    expect(await getClaudeToken(owner)).toBe(TOKEN);
+  });
+
+  it("answers a v1 row's Undo copy as v2, and refuses a v1 Undo value", async () => {
+    const owner = await seedUser();
+    const OLD = `${TOKEN}-old`;
+    await db.insert(claudeConnections).values({ userId: owner, tokenEncrypted: legacySeal(OLD) });
+    authState.id = owner;
+
+    const replaced = succeeded(await connectClaudeAction({ token: TOKEN }));
+    expect(replaced.previous!.tokenEncrypted.startsWith("v2:")).toBe(true);
+    succeeded(await restoreClaudeConnectionAction(replaced.previous!));
+    expect(await getClaudeToken(owner)).toBe(OLD);
+
+    await expect(
+      restoreClaudeConnectionAction({ tokenEncrypted: legacySeal(TOKEN), connectedAt: new Date().toISOString() }),
+    ).rejects.toThrow();
+    expect(await getClaudeToken(owner)).toBe(OLD);
   });
 
   it("stores only ciphertext and returns the token only to its owner", async () => {
@@ -93,11 +131,13 @@ describe("Claude connection", () => {
       restoreClaudeConnectionAction({ tokenEncrypted: "v1:AAAA:AAAA:AAAA", connectedAt: new Date().toISOString() }),
     ).rejects.toThrow();
 
-    // The stranger restoring the owner's ciphertext only writes their own row; the owner's stays as it was.
+    // The stranger restoring the owner's ciphertext is refused and stores nothing; the owner's row stays as it was.
+    const [ownerRow] = await db.select().from(claudeConnections).where(eq(claudeConnections.userId, owner));
     authState.id = stranger;
-    await restoreClaudeConnectionAction(gone.previous!);
+    await expect(restoreClaudeConnectionAction(gone.previous!)).rejects.toThrow();
+    expect(await getClaudeConnection(stranger)).toBeNull();
     authState.id = owner;
-    expect(await getClaudeToken(owner)).toBe(OLD);
+    expect(await db.select().from(claudeConnections).where(eq(claudeConnections.userId, owner))).toEqual([ownerRow]);
   });
 
   it("refuses signed-out callers in people's words, before anything is read or written", async () => {
@@ -111,7 +151,7 @@ describe("Claude connection", () => {
     const owner = await seedUser();
     authState.id = owner;
     const before = Date.now();
-    const sealed = encryptToken(TOKEN);
+    const sealed = encryptToken(TOKEN, owner);
     const future = new Date(Date.now() + 5 * 86_400_000).toISOString();
     const back = succeeded(await restoreClaudeConnectionAction({ tokenEncrypted: sealed, connectedAt: future }));
     const stored = (await getClaudeConnection(owner))!.connectedAt.getTime();

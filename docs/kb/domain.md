@@ -1,6 +1,6 @@
 ---
 summary: What Life Tracker is, who uses it, its feature areas, domain rules, glossary and configuration values.
-last_verified: 2026-11-18
+last_verified: 2026-11-29
 ---
 
 # Product and domain
@@ -10,7 +10,7 @@ last_verified: 2026-11-18
 - It started as a university Azure course project. Now it is live for personal use on Vercel + Neon ([D-001](decisions/general.md)). The Azure setup (`infra/`, `scripts/azure-*.sh`) is kept for course demos and deployed only on request.
 - Feature areas (code map in [architecture](architecture.md)):
   - **Wishlist:** items with a price; the price range (low, medium, high) is derived from the price, never picked by hand.
-  - **Tasks:** spaces personal and business, daily or weekly recurrence, optional reminder time, overdue tasks carry over.
+  - **Tasks:** spaces personal and business, one-off or daily (D-036), optional reminder time, overdue tasks carry over.
   - **Gym:** training split with days and exercises, sessions, sets, deload weeks, progress, custom exercises, a 3D muscle map.
   - **Food and health** (route `/health`; `/food` redirects there): Today (meals, water, steps), Weight, Shopping, and an Assistant tab that turns free text into logged meals.
   - **Settings:** always shown. Appearance picks Auto (follow the system), Light or Dark for this device; with the Claude flag on, the Claude card connects a Claude token. Push reminders are set on Tasks.
@@ -21,7 +21,7 @@ last_verified: 2026-11-18
 - Price range from price: under 250 low, under 750 medium, otherwise high (`src/lib/rules.ts`).
 - Water, steps and weight are saved only for today (a past weigh-in can still be deleted, and its delete undone); meals for today and yesterday; tasks only for today, with a day of slack backwards (a page left open past midnight) and none forwards (D-036). Past days are read-only.
 - Weight is one entry per day, 20 to 500 kg.
-- Nothing is soft-deleted, except Shopping: a deleted, merged or cleared item stays off the list until the next Clear bought, which keeps only its own batch and deletes the rest for good ([D-042](decisions/general.md)); an add that merges replaces the row it merges into, under the add's id (D-040), and its Undo re-inserts the old row. Elsewhere Undo re-inserts the row under its old id.
+- Nothing is soft-deleted, except Shopping: a deleted, merged or cleared item stays off the list until the next Clear bought, which keeps only its own batch and deletes the rest for good ([D-053](decisions/data-storage.md)); an add that merges replaces the row it merges into, under the add's id (D-040), and its Undo re-inserts the old row. Elsewhere Undo re-inserts the row under its old id.
 - No health data is ever sent to an AI provider. The Claude chat runs only through a local `claude` CLI, with the flag off on Vercel and Azure ([architecture](architecture.md), Flags).
 
 ## Glossary

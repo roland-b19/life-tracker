@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -205,7 +205,6 @@ async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "
         .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
         .returning();
       if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
-      await pruneMetrics(tx, userId, date);
     }
     const targets = goal === undefined ? null : await updateNutritionTargets(userId, { [metric]: goal }, tx);
     return { metrics, targets };
@@ -218,11 +217,10 @@ export const updateDailyWater = (userId: string, date: string, waterMl?: ValueCh
 export const updateDailySteps = (userId: string, date: string, steps?: ValueChange, goal?: ValueChange) =>
   saveDayMetric(userId, date, "steps", steps, goal);
 
-/** Health keeps water and steps for the last 7 days only (the 7-day average): older rows go when a day is written. */
-const pruneMetrics = (tx: Pick<typeof db, "delete">, userId: string, date: string) =>
-  tx.delete(dailyMetrics).where(and(eq(dailyMetrics.userId, userId), lt(dailyMetrics.date, addDays(date, -6))));
-
-/** The days with water or steps logged in the last 7 days up to `today`, newest first. */
+/**
+ * The days with water or steps logged in the last 7 days up to `today`, newest first. Only the read is bounded: every
+ * older day stays in the table (D-050).
+ */
 export async function getDailyMetricsHistory(userId: string, today: string) {
   return db
     .select({ date: dailyMetrics.date, waterMl: dailyMetrics.waterMl, steps: dailyMetrics.steps })
@@ -234,10 +232,10 @@ export async function getDailyMetricsHistory(userId: string, today: string) {
 /**
  * Shopping List Operations
  */
-/** The user's items still on the list; cleared ones stay (only the last Clear bought's batch, D-042) so Undo can restore them. */
+/** The user's items still on the list; cleared ones stay (for now only the last Clear bought's batch; D-053 will keep every bought one) so Undo can restore them. */
 const onList = (userId: string) => and(eq(shoppingItems.userId, userId), isNull(shoppingItems.clearedAt));
 
-/** One item on the list per name (any case) and unit (D-042): the rows an add, a restore or a unit change merges. */
+/** One item on the list per name (any case) and unit (D-053): the rows an add, a restore or a unit change merges. */
 const itemKey = (row: { name: string; unit: string }) => `${row.name.toLowerCase()}\u0000${row.unit}`;
 
 const ITEM_NOT_SAVED = "This item could not be saved.";
@@ -259,7 +257,7 @@ export async function getShoppingList(userId: string) {
 
 /**
  * Adds an item, or adds its amount to the same item (same name and unit) already on the list, which then takes the new
- * category (D-042); a bought one starts over at the new amount. `before` is the row as it was before a merge (null for a
+ * category (D-053); a bought one starts over at the new amount. `before` is the row as it was before a merge (null for a
  * new row), so Undo (unmergeShoppingItem) can put it back. The add carries the id the device made (D-040), and a merged
  * row takes it too (the old row goes), so a repeat of the add finds its row and adds nothing: it answers that row with
  * `repeated`. An id another user's row holds writes nothing and is refused. A merge past the amount cap is refused.
@@ -453,7 +451,7 @@ export async function getShoppingCategories(userId: string, kind: ShoppingKind =
 
 /**
  * A new user's two lists start with the defaults. Only a user with no name in either list and no shopping item yet
- * counts as new, so a list the user emptied stays empty (D-042).
+ * counts as new, so a list the user emptied stays empty (D-053).
  * shortcut: a user who empties both lists and has no item row left (not even the last cleared batch) looks new and gets
  * the defaults again; store a "seeded" flag (a migration) if that annoys.
  */
@@ -493,7 +491,7 @@ type ShoppingChange = CategoryChange & {
   amounts?: { id: string; amount: number }[];
 };
 
-/** g and kg, ml and l convert into each other (D-042); any other two units do not. */
+/** g and kg, ml and l convert into each other (D-053); any other two units do not. */
 const UNIT_FACTOR: Record<string, Record<string, number>> = { g: { kg: 0.001 }, kg: { g: 1000 }, ml: { l: 0.001 }, l: { ml: 1000 } };
 
 /**
@@ -519,7 +517,7 @@ async function moveShoppingItems(
 }
 
 /**
- * Moves the items of one unit to another, so no two rows on the list share a name and unit (D-042). An item whose name
+ * Moves the items of one unit to another, so no two rows on the list share a name and unit (D-053). An item whose name
  * is already on the list in the new unit merges into that row, which takes its category: g and kg (ml and l) are added
  * up after conversion, any other two units are refused, and so is a sum past the cap. The merged item leaves the list
  * (cleared, in its old unit). Every other item takes the new unit; between g and kg (ml and l) its amount converts, and
@@ -678,7 +676,7 @@ export async function deleteShoppingItem(userId: string, itemId: string) {
 
 /**
  * Takes the given bought items off the list (only those: the screen may show fewer than the server holds); they stay
- * in the table so Undo can restore them. Only this batch stays (D-042): every row taken off the list before it (an
+ * in the table so Undo can restore them. For now only this batch stays (D-053 will keep every bought row): every row taken off the list before it (an
  * earlier batch, a deleted or merged item) is deleted for good.
  */
 export async function clearBoughtShoppingItems(userId: string, itemIds: string[]) {
@@ -699,7 +697,7 @@ export async function clearBoughtShoppingItems(userId: string, itemIds: string[]
 
 /**
  * Undoes a delete or a clear: puts the user's items back on the list. An item whose name and unit are on the list
- * again (added since) merges into that row instead (D-042), which takes its category; a sum past the cap refuses the
+ * again (added since) merges into that row instead (D-053), which takes its category; a sum past the cap refuses the
  * whole Undo. Answers the rows now on the list and how many merged.
  */
 export async function restoreShoppingItems(userId: string, itemIds: string[]) {
