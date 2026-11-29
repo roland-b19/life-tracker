@@ -26,6 +26,8 @@ Write them before running anything, in the project's existing test style (golden
 | A feature is finished (before the PR that finishes it) | The fast checks, plus the end-to-end specs (and screenshot tests, if the project has them) for the flows this feature added or changed, on every browser engine or device the project targets, and any slow check the Checks entry moved to a feature's end. Never the whole project's end-to-end suite. |
 | A change outside a feature (a bug fix, a tweak) added or changed an end-to-end spec | That one spec, once, before its commit, so it is known to pass. |
 
+A session gives each run to a subagent (Haiku, low effort). Brief it with the commands and the reporter rule below: it only runs them and reports each command, its pass and fail counts and each failure, and it changes no file and switches no branch. The session judges the result and applies the other rules. A subagent that is building the change runs its commands itself.
+
 Rules for every run:
 - Use the quietest reporter that still names each failure (for example `--reporter=line`, `-q`). Read the full output only for a failure, so passing runs cost almost no tokens.
 - Never delete, skip or loosen a failing test, or update a screenshot baseline, to get a green run. If the test is wrong, say why and ask the user first. The test may be the only thing that knows the intended behaviour.
