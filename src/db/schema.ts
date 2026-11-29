@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   numeric,
@@ -73,15 +74,15 @@ export const workoutSplits = pgTable(
     isActive: boolean("is_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
+  // The target of workout_split_days' composite key: a day's user is its split's user.
+  (table) => [unique("workout_splits_id_user_uniq").on(table.id, table.userId)],
 );
 
 export const workoutSplitDays = pgTable(
   "workout_split_days",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    splitId: uuid("split_id")
-      .notNull()
-      .references(() => workoutSplits.id, { onDelete: "cascade" }),
+    splitId: uuid("split_id").notNull(),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -92,6 +93,11 @@ export const workoutSplitDays = pgTable(
   },
   (table) => [
     unique("workout_split_days_split_day_unique").on(table.splitId, table.dayOfWeek),
+    foreignKey({
+      name: "workout_split_days_split_owner_fk",
+      columns: [table.splitId, table.userId],
+      foreignColumns: [workoutSplits.id, workoutSplits.userId],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -137,6 +143,8 @@ export const workoutSessions = pgTable(
     // One open workout (no duration yet) per user, even when two requests race.
     uniqueIndex("workout_sessions_one_open_uniq").on(table.userId).where(sql`${table.durationMinutes} is null`),
     check("workout_sessions_timer_non_negative", sql`${table.timerSeconds} >= 0`),
+    // The target of workout_sets' composite key: a set's user is its session's user.
+    unique("workout_sessions_id_user_uniq").on(table.id, table.userId),
   ],
 );
 
@@ -174,9 +182,7 @@ export const workoutSets = pgTable(
   "workout_sets",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    sessionId: uuid("session_id")
-      .notNull()
-      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").notNull(),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
@@ -205,6 +211,11 @@ export const workoutSets = pgTable(
     check("workout_sets_reps_positive", sql`${table.reps} > 0`),
     check("workout_sets_load_non_negative", sql`${table.loadValue} >= 0`),
     check("workout_sets_extra_kg_non_negative", sql`${table.extraKg} >= 0`),
+    foreignKey({
+      name: "workout_sets_session_owner_fk",
+      columns: [table.sessionId, table.userId],
+      foreignColumns: [workoutSessions.id, workoutSessions.userId],
+    }).onDelete("cascade"),
   ],
 );
 
@@ -386,23 +397,33 @@ export const todos = pgTable(
     placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
     category: varchar("category", { length: 50 }).default("other").notNull(),
   },
-  (table) => [index("todos_user_space_due_idx").on(table.userId, table.space, table.dueDate)],
+  (table) => [
+    index("todos_user_space_due_idx").on(table.userId, table.space, table.dueDate),
+    // The target of todo_completions' composite key: a completion's user is its task's user.
+    unique("todos_id_user_uniq").on(table.id, table.userId),
+  ],
 );
 
 /** One row per day a task was ticked, so a repeating task keeps its history (D-052). */
 export const todoCompletions = pgTable(
   "todo_completions",
   {
-    todoId: uuid("todo_id")
-      .notNull()
-      .references(() => todos.id, { onDelete: "cascade" }),
+    todoId: uuid("todo_id").notNull(),
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     day: date("day").notNull(),
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull(),
   },
-  (table) => [primaryKey({ columns: [table.todoId, table.day] }), index("todo_completions_user_idx").on(table.userId)],
+  (table) => [
+    primaryKey({ columns: [table.todoId, table.day] }),
+    index("todo_completions_user_idx").on(table.userId),
+    foreignKey({
+      name: "todo_completions_todo_owner_fk",
+      columns: [table.todoId, table.userId],
+      foreignColumns: [todos.id, todos.userId],
+    }).onDelete("cascade"),
+  ],
 );
 
 /**

@@ -239,6 +239,13 @@
       "when": 1795954049340,
       "tag": "0033_keep_history",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795958955541,
+      "tag": "0034_composite_owner_keys",
+      "breakpoints": true
     }
   ]
 }

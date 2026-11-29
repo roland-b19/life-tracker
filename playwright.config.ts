@@ -57,6 +57,8 @@ export default defineConfig({
     timeout: 120_000,
     env: {
       AUTH_DEV: "true",
+      // Makes Next set window.__NEXT_HYDRATED once a page has hydrated, which andSettle waits for (tests/e2e/helpers.ts).
+      __NEXT_TEST_MODE: "1",
       NEXTAUTH_URL: BASE_URL,
       NEXTAUTH_SECRET: "e2e-only-secret",
       DATABASE_URL: databaseUrl,

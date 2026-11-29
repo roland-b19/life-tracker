@@ -237,3 +237,8 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 - **Why:** The owner changed the workflow's own repo and asked for this project to follow it. Replaces D-002 (the same command, then also run by a Stop hook): the update removes every hook and the risk tiers, and one `/code-review medium` on the branch is the review. The owner chose that the new "Model and effort" rule in `CLAUDE.md` replaces the project's own "Subagents" section, and that the KB session log and archive are deleted (git history keeps them).
 - **Rejected:** keeping the "Subagents" table next to the new one (two rules for one job, and it gave Haiku small edits); keeping `docs/kb/log/` and `docs/kb/archive/` (the workflow no longer writes or reads them).
 - **Status:** active.
+
+## D-071: An npm override keeps drizzle-kit's esbuild current (2026-11-29)
+- **Why:** The esbuild advisory GHSA-67mh-4wv8-2f99 reached the dev-only `@esbuild-kit/core-utils` (through `drizzle-kit`), and the only fix `npm audit` offered was a breaking downgrade of `drizzle-kit`. `package.json` now has `"overrides": { "@esbuild-kit/core-utils": { "esbuild": "^0.25.12" } }`, the esbuild version drizzle-kit itself uses. `npm audit` is clean; `drizzle-kit migrate` and `generate` still work. The owner had chosen to wait (2026-11-28); this replaces that.
+- **Rejected:** waiting for upstream (the report stays open); the downgrade (breaks drizzle-kit).
+- **Status:** active. Remove the override once drizzle-kit drops `@esbuild-kit`. Complements D-004 (dev-tool advisories never block CI).

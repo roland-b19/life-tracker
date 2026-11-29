@@ -164,7 +164,12 @@ export async function expectNoSeriousViolations(page: Page) {
 // (a reload would otherwise abort an action still in flight).
 // `body` (a piece of the request body, such as a title) names the action to wait for when another action of the page,
 // an earlier one still unanswered, could be taken for it.
+// The server renders the buttons before React hydrates them, so a click in between is lost: no action goes out and the
+// wait for the answer times out. Next sets `window.__NEXT_HYDRATED` once the page has hydrated (the dev server runs with
+// `__NEXT_TEST_MODE`, see playwright.config.ts), so the act starts only after that. The poll runs on Playwright's own
+// timer, so a paused page clock does not stop it.
 export async function andSettle(page: Page, act: () => Promise<void>, body?: string) {
+  await expect.poll(() => page.evaluate(() => "__NEXT_HYDRATED" in window), { message: "the page to hydrate" }).toBe(true);
   const answered = page.waitForResponse((r) => isWrite(r.request(), body));
   await act();
   await answered;

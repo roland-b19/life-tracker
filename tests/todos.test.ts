@@ -387,6 +387,33 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(await savePushSubscriptionAction({ endpoint: "ftp://example.com/x", ...keys })).toEqual(refused("Must be a web link"));
     });
 
+    it.each([
+      ["Chrome", "https://fcm.googleapis.com/fcm/send/abc"],
+      ["Edge", "https://wns2-par02p.notify.windows.com/w/?token=abc"],
+      ["Firefox", "https://updates.push.services.mozilla.com/wpush/v2/abc"],
+      ["Safari", "https://web.push.apple.com/abc"],
+    ])("accepts the %s push service", async (_browser, endpoint) => {
+      const keys = { p256dhKey: "sample-p256dh-val", authKey: "sample-auth-val" };
+      expect(succeeded(await savePushSubscriptionAction({ endpoint, ...keys })).subscription.endpoint).toBe(endpoint);
+    });
+
+    it.each([
+      "https://example.com/push",
+      "https://evilfcm.googleapis.com/x",
+      "https://fcm.googleapis.com.attacker.com/x",
+      "https://attacker.com/fcm.googleapis.com",
+      "https://fcm.googleapis.com@attacker.com/x",
+      "https://attacker.com/?h=fcm.googleapis.com",
+      "https://evilnotify.windows.com/x",
+      "https://notify.windows.com.attacker.com/x",
+      "https://x.push.services.mozilla.com.attacker.com/x",
+      "https://evilpush.apple.com/x",
+      "https://push.example/1",
+    ])("refuses %s as a push endpoint", async (endpoint) => {
+      const keys = { p256dhKey: "sample-p256dh-val", authKey: "sample-auth-val" };
+      expect(await savePushSubscriptionAction({ endpoint, ...keys })).toEqual(refused("Reminders are not available in this browser"));
+    });
+
     it("adds one-off tasks for today only, with a day of slack backwards and none forwards [TASK-04]", async () => {
       const today = toISODate();
       const task = (dueDate: string) => ({ space: "personal", title: "Plan", dueDate, isRecurring: false });
