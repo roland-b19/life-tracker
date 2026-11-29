@@ -62,4 +62,4 @@ The owner wants Gym to say what to lift next, show records and progress beyond t
 - To go back: the old code ignores the table; renaming the two rows back restores the old names, and the second lift's new rows stay unused if they have no sets.
 
 ## Approval
-Status: draft
+Status: approved 2026-11-29
