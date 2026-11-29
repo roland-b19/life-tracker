@@ -9,7 +9,7 @@ permissions:
   contents: read
   pull-requests: read
 
-# The checks run in parallel jobs, the end-to-end specs in four shards; the `checks` job at the bottom is the one
+# The checks run in parallel jobs, the end-to-end specs in eight shards; the `checks` job at the bottom is the one
 # branch protection requires, and it passes only when every other job passed (D-060).
 jobs:
   fast:
@@ -57,7 +57,7 @@ jobs:
       # Every shard runs to the end, so one failing shard does not hide another's failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         # Keep the same version in the other job's service block, docker-compose.yml, backup.yml and scripts/backup-now.sh.
@@ -105,7 +105,7 @@ jobs:
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: End-to-end spec
-        run: npm run e2e -- --shard=${{ matrix.shard }}/4
+        run: npm run e2e -- --shard=${{ matrix.shard }}/8
       - name: Upload end-to-end report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

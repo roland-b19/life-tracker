@@ -19,7 +19,7 @@ export default defineConfig({
   globalSetup: "./tests/global-setup.ts",
   // Each test signs in a user of its own, so any two tests can run at once against the one dev server and database.
   // Locally four workers run them. On GitHub's runner four workers make tests time out, so CI runs one worker per
-  // runner and splits the tests across four shards (--shard in ci.yml); fullyParallel lets a shard split by test (D-060).
+  // runner and splits the tests across eight shards (--shard in ci.yml); fullyParallel lets a shard split by test (D-060, D-073).
   fullyParallel: true,
   workers: process.env.CI ? 1 : 4,
   retries: 0,
