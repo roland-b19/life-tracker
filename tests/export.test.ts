@@ -17,7 +17,7 @@ const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
 
 const download = (file: string | null) => GET(new Request(`http://localhost/api/export${file === null ? "" : `?file=${file}`}`));
 const json = async () => JSON.parse(await (await download("all")).text()) as { exportedAt: string; tables: Record<string, Record<string, unknown>[]> };
-const csv = async (file: string) => (await (await download(file)).text()).replace(/^﻿/, "");
+const csv = async (file: string) => (await (await download(file)).text()).replace(/^\uFEFF/, "");
 
 /** One row in most tables for a user; the `tag` shows in every text so a leak of the other user's row is visible. */
 async function seedData(userId: string, tag: string) {

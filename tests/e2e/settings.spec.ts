@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { toISODate } from "../../src/lib/format-date";
 import {
   andSettle,
   appearance,
@@ -311,7 +312,6 @@ test("a token save lost after Cancel shows as a toast, not in the form [D-047]",
 });
 
 // The Devices card (D-088).
-
 const devicesCard = (page: Page) => page.getByRole("region", { name: "Devices", exact: true });
 const deviceRows = (page: Page) => devicesCard(page).locator(".item-row");
 
@@ -418,7 +418,7 @@ test("the Export card downloads all data as JSON and each area as a CSV, named f
   const cards = await page.locator("main section[aria-labelledby]").evaluateAll((sections) => sections.map((s) => s.getAttribute("aria-labelledby")));
   expect(cards.slice(0, 2)).toEqual(["appearance-title", "export-title"]);
 
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Bucharest" });
+  const today = toISODate();
   const files = [
     { name: "All data (JSON)", file: "all", ext: "json" },
     { name: "Meals (CSV)", file: "meals", ext: "csv" },

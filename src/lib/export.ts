@@ -75,21 +75,23 @@ const col = <Row, K extends keyof Row & string>(key: K, header: string = key): C
 
 // --- JSON ---
 
-type Loader = (userId: string) => Promise<unknown[]>;
+/** The handle of a read transaction: every JSON loader reads through it, so the tables come from one snapshot. */
+type Reader = Parameters<Parameters<typeof db.transaction>[0]>[0];
+type Loader = (reader: Reader, userId: string) => Promise<unknown[]>;
 type OwnedTable = PgTable & { userId: Parameters<typeof eq>[0] };
 
-const own = (table: OwnedTable): [string, Loader] => [getTableName(table), (userId) => db.select().from(table).where(eq(table.userId, userId))];
+const own = (table: OwnedTable): [string, Loader] => [getTableName(table), (reader, userId) => reader.select().from(table).where(eq(table.userId, userId))];
 
 /** Every table the user owns, by name. The two without a `user_id` column are read through their parent; the default exercises (no owner) come with the user's own, since sets and routines point at them. */
 const loaders: [string, Loader][] = [
   own(weightEntries),
-  [getTableName(exercises), (userId) => db.select().from(exercises).where(or(eq(exercises.userId, userId), isNull(exercises.userId)))],
+  [getTableName(exercises), (reader, userId) => reader.select().from(exercises).where(or(eq(exercises.userId, userId), isNull(exercises.userId)))],
   own(workoutSplits),
   own(workoutSplitDays),
   [
     getTableName(workoutSplitDayExercises),
-    (userId) =>
-      db
+    (reader, userId) =>
+      reader
         .select({ row: workoutSplitDayExercises })
         .from(workoutSplitDayExercises)
         .innerJoin(workoutSplitDays, eq(workoutSplitDayExercises.splitDayId, workoutSplitDays.id))
@@ -107,8 +109,8 @@ const loaders: [string, Loader][] = [
   own(recipes),
   [
     getTableName(recipeIngredients),
-    (userId) =>
-      db
+    (reader, userId) =>
+      reader
         .select({ row: recipeIngredients })
         .from(recipeIngredients)
         .innerJoin(recipes, eq(recipeIngredients.recipeId, recipes.id))
@@ -131,7 +133,13 @@ export const EXPORTED_TABLES = loaders.map(([name]) => name);
 /** The JSON text: `{ exportedAt, tables: { <table>: [rows] } }`, rows as the database holds them (dates as `YYYY-MM-DD`, moments in ISO form). */
 export async function exportJson(userId: string): Promise<string> {
   const tables: Record<string, unknown[]> = {};
-  for (const [name, load] of loaders) tables[name] = await load(userId);
+  // One repeatable-read transaction: a write during the export cannot leave a set pointing at a session that was not read.
+  await db.transaction(
+    async (reader) => {
+      for (const [name, load] of loaders) tables[name] = await load(reader, userId);
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
   return JSON.stringify({ exportedAt: new Date().toISOString(), tables }, null, 2);
 }
 
@@ -237,7 +245,7 @@ const csvBuilders: Record<CsvFile, (userId: string) => Promise<string>> = {
 };
 
 // A byte order mark makes Excel read the file as UTF-8 (the app's text has diacritics).
-const BOM = "﻿";
+const BOM = "\uFEFF";
 
 /** The text of one download, with its file extension and content type. */
 export async function exportFile(userId: string, file: ExportFile) {
