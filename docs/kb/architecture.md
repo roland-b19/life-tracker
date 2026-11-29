@@ -1,7 +1,7 @@
 ---
 summary: How Life Tracker is built: folders, request flow, auth, data model, feature flags, push and PWA, deploy variants, backups, CI and tests.
 covers: app/**, src/**, drizzle/**, drizzle.config.ts, next.config.ts, public/sw.js, worker/**, infra/**, Dockerfile, docker-compose.yml, docker/**, scripts/**, tests/**, playwright.config.ts, .github/workflows/**
-last_verified: 2026-11-27
+last_verified: 2026-11-29
 ---
 
 # Architecture
@@ -59,7 +59,7 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 
 ## Tests
 - Vitest, node environment, files run serially against one database. Outside CI the app role connects to the checkout's own database (`life_tracker_test` in the main folder, `life_tracker_test_<name>` in a worktree, created and migrated by `tests/global-setup.ts`, D-018), with credentials read from `.env.example` (D-006); in CI one `life_tracker` database as `postgres`, from the job's env only. Tests need Postgres in 14 of the 33 files; the rest are pure.
-- Playwright Test (D-005) in `tests/e2e/`, run by `npm run e2e` and excluded from Vitest: `playwright.config.ts` starts `next dev` on port `E2E_PORT` (default 3100) with `AUTH_DEV=true`, the Claude flag on and a throwaway token key (D-017) against the same test database, in four Chromium projects (`desktop` and `phone` at 375 px in the dark scheme, `desktop-light` and `phone-light` in the light one; all but `desktop` run only the `@a11y` scans, the flows run on `desktop`), tests in parallel on four workers locally and one at a time in CI (D-048), no retries; `@axe-core/playwright` scans each visited page; specs: the app shell, navigation and sign-in, Wishlist, the `/health` weight card, Tasks (`/todos`), Gym (`/gym`), the Health Today and Shopping tabs and the shared categories card (Wishlist, Tasks Daily, Health shopping) and Settings (`/settings`, the Appearance switch and its Claude card), with the shared sign-in, user cleanup and axe helper in `tests/e2e/helpers.ts`; each test's user is deleted afterwards. Details and gotchas: [conventions](conventions.md).
+- Playwright Test (D-005) in `tests/e2e/`, run by `npm run e2e` and excluded from Vitest: `playwright.config.ts` starts `next dev` on port `E2E_PORT` (default 3100) with `AUTH_DEV=true`, the Claude flag on and a throwaway token key (D-017) against the same test database, in four Chromium projects (`desktop` and `phone` at 375 px in the dark scheme, `desktop-light` and `phone-light` in the light one; all but `desktop` run only the `@a11y` scans, the flows run on `desktop`), tests in parallel on four workers locally and on one worker in each of CI's four shards (D-060), no retries; `@axe-core/playwright` scans each visited page; specs: the app shell, navigation and sign-in, Wishlist, the `/health` weight card, Tasks (`/todos`), Gym (`/gym`), the Health Today and Shopping tabs and the shared categories card (Wishlist, Tasks Daily, Health shopping) and Settings (`/settings`, the Appearance switch and its Claude card), with the shared sign-in, user cleanup and axe helper in `tests/e2e/helpers.ts`; each test's user is deleted afterwards. Details and gotchas: [conventions](conventions.md).
 - Guards worth knowing: `query-count.test.ts` (page query and byte budgets with two years of data), `infra-contract.test.ts` (string checks on the Bicep and scripts), `actions-anonymous` and `pages-auth` (auto-cover new files).
 
 ## Repo layout
