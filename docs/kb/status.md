@@ -29,7 +29,7 @@ last_verified: 2026-11-28
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 
 ## In progress
-Nothing: only the Later list is left (the last open questions were closed on 2026-11-28).
+- Toasts: quieter feedback, one Undo toast with no timer, errors that stay (D-050). Plan written 2026-11-29, waiting for the owner's approval: [plan](plans/toast-feedback.md). It may touch the same files as the performance plan of a parallel session (`toast.tsx` and its callers), so the two are built one after the other.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
@@ -41,7 +41,6 @@ Known, waiting on upstream: `npm audit` and Dependabot report a moderate `esbuil
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
 - Gym: a check, a rework and its charts.
-- Toasts.
 - Units of measure (Gym, Shopping).
 - Animations.
 - New features.
