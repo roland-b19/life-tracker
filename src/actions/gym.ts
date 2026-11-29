@@ -10,6 +10,8 @@ import {
   addSessionSchema,
   finishSessionSchema,
   addSetSchema,
+  changeExerciseSchema,
+  swapExerciseSchema,
   updateSetSchema,
   restoreDeloadWeeksSchema,
   restoreSessionSchema,
@@ -32,6 +34,10 @@ import {
   finishWorkoutSession,
   addWorkoutSet,
   updateWorkoutSet,
+  swapExercise,
+  unswapExercise,
+  moveExerciseLater,
+  moveExerciseBack,
   reopenWorkoutSession,
   restoreDeloadWeeks,
   restoreWorkoutSession,
@@ -153,6 +159,41 @@ export async function updateSetAction(rawInput: unknown) {
     const updated = await updateWorkoutSet(userId, updateSetSchema.parse(rawInput));
     if (!updated) throw new Refusal(SET_GONE);
     return updated;
+  });
+}
+
+/** Swap of a routine exercise for another, for the open workout only (D-080); answers the substitute. Its own control undoes it. */
+export async function swapExerciseAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    return { swap: await swapExercise(userId, swapExerciseSchema.parse(rawInput)) };
+  });
+}
+
+/** Swap back: the routine exercise returns while the substitute has no sets. */
+export async function unswapExerciseAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await unswapExercise(userId, changeExerciseSchema.parse(rawInput));
+    return {};
+  });
+}
+
+/** Later: the exercise moves to the end of today's list (D-080). */
+export async function moveExerciseLaterAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await moveExerciseLater(userId, changeExerciseSchema.parse(rawInput));
+    return {};
+  });
+}
+
+/** Back: the exercise returns to its routine place. */
+export async function moveExerciseBackAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await moveExerciseBack(userId, changeExerciseSchema.parse(rawInput));
+    return {};
   });
 }
 

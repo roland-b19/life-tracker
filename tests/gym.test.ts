@@ -24,6 +24,9 @@ import {
   addWorkoutSet,
   updateWorkoutSet,
   EXERCISE_GONE,
+  ALREADY_TODAY,
+  NOT_IN_ROUTINE,
+  SWAP_HAS_SETS,
 } from "@/lib/gym";
 import {
   cancelSessionAction,
@@ -45,6 +48,10 @@ import {
   saveSessionNotesAction,
   saveSplitDayAction,
   addSessionAction,
+  swapExerciseAction,
+  unswapExerciseAction,
+  moveExerciseLaterAction,
+  moveExerciseBackAction,
 } from "@/actions/gym";
 import { addSetSchema, sessionNote, type AddSetInput } from "@/lib/validations/gym";
 import {
@@ -72,7 +79,7 @@ import {
 import { SIGNED_OUT } from "@/lib/validations/result";
 import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { refused, succeeded } from "./succeeded";
-import { setExercises } from "../app/gym/active-workout";
+import { setExercises, workoutItems } from "../app/gym/active-workout";
 import { canLog, emptyInput, inputProblem, outlierBest, type SetInput } from "../app/gym/exercise-logger";
 import { plateKgProblem } from "../app/gym/progress-panel";
 import { dayProblem, exerciseNameProblem } from "../app/gym/day-editor";
@@ -1173,6 +1180,168 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect((await getWorkoutSessionDetails(userA, session.id))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
       authState.id = userA;
       expect(succeeded(await updateSetAction(edit(set.id))).set.reps).toBe(10);
+    });
+  });
+
+  describe("Swap and Later in the open workout (D-080)", () => {
+    /** The first day's routine exercises as the catalog holds them, and the catalog's others (what Swap may pick). */
+    async function setup() {
+      const day = await trainingDay(userA);
+      const session = await begin(userA);
+      const catalog = await getExercises(userA);
+      const outside = catalog.filter((e) => !day.exercises.some((x) => x.exerciseId === e.id));
+      return { day, session, slot: day.exercises[0], other: day.exercises[1], outside };
+    }
+    const changesOf = async (sessionId: string) =>
+      (await admin.query("SELECT exercise_id, swap_exercise_id, moved_at FROM workout_session_changes WHERE session_id = $1 ORDER BY moved_at", [sessionId])).rows;
+    const swapIn = (sessionId: string, exerciseId: string, swapExerciseId: string) => ({ sessionId, exerciseId, swapExerciseId });
+    const target = (sessionId: string, exerciseId: string) => ({ sessionId, exerciseId });
+
+    it("swaps a routine exercise for this workout only: the open workout answers the substitute, the routine and the sets stay", async () => {
+      const { day, session, slot, outside } = await setup();
+      const sub = outside[0];
+      const res = succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, sub.id)));
+      expect(res.swap).toMatchObject({ exerciseId: sub.id, exerciseName: sub.name, muscleGroup: sub.muscleGroup, equipmentType: sub.equipmentType });
+      expect((await getOpenWorkoutSession(userA))!.changes).toEqual([{ exerciseId: slot.exerciseId, moved: false, swap: res.swap }]);
+      expect((await trainingDay(userA)).exercises).toEqual(day.exercises); // the routine is unchanged
+      // the substitute logs under its own exercise
+      const set = await addWorkoutSet(userA, setOf(session.id, sub.id));
+      expect(set!.exerciseId).toBe(sub.id);
+      // another swap in the same slot, or back, is refused while the substitute has sets
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[1].id))).toEqual(refused(SWAP_HAS_SETS));
+      expect(await unswapExerciseAction(target(session.id, slot.exerciseId))).toEqual(refused(SWAP_HAS_SETS));
+      await deleteWorkoutSet(userA, set!.id);
+      succeeded(await unswapExerciseAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toEqual([]);
+      expect(await changesOf(session.id)).toEqual([]); // a row that says nothing is not kept
+    });
+
+    it("keeps the original's sets when it is swapped, and swaps again while the substitute has none", async () => {
+      const { session, slot, outside } = await setup();
+      await addWorkoutSet(userA, setOf(session.id, slot.exerciseId));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[1].id)));
+      const open = (await getOpenWorkoutSession(userA))!;
+      expect(open.changes.map((c) => c.swap?.exerciseId)).toEqual([outside[1].id]);
+      expect(open.sets.map((s) => s.exerciseId)).toEqual([slot.exerciseId]);
+    });
+
+    it("refuses an exercise already in today's list, one that is not the user's, a slot outside the day, and a finished workout", async () => {
+      const { session, slot, other, outside } = await setup();
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, other.exerciseId))).toEqual(refused(ALREADY_TODAY));
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, slot.exerciseId))).toEqual(refused(ALREADY_TODAY));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, outside[0].id))).toEqual(refused(ALREADY_TODAY)); // a substitute is in the list
+      await addWorkoutSet(userA, setOf(session.id, outside[2].id)); // an exercise with sets is in the list
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, outside[2].id))).toEqual(refused(ALREADY_TODAY));
+      expect(await swapExerciseAction(swapIn(session.id, outside[3].id, outside[4].id))).toEqual(refused(NOT_IN_ROUTINE));
+      const secret = await addCustomExercise(userB, { name: "Secret lift", muscleGroup: "chest", equipmentType: "barbell" });
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, secret!.id))).toEqual(refused(EXERCISE_GONE));
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, randomUUID()))).toEqual(refused(EXERCISE_GONE));
+      expect(await swapExerciseAction(swapIn(randomUUID(), other.exerciseId, outside[5].id))).toEqual(refused(WORKOUT_GONE));
+      await finishWorkoutSession(userA, { id: session.id });
+      for (const action of [
+        swapExerciseAction(swapIn(session.id, other.exerciseId, outside[5].id)),
+        unswapExerciseAction(target(session.id, slot.exerciseId)),
+        moveExerciseLaterAction(target(session.id, slot.exerciseId)),
+        moveExerciseBackAction(target(session.id, slot.exerciseId)),
+      ]) expect(await action).toEqual(refused(WORKOUT_FINISHED));
+      expect((await changesOf(session.id)).map((r) => r.exercise_id)).toEqual([slot.exerciseId]); // nothing changed after the finish
+    });
+
+    it("moves an exercise later and back, keeps the order of the moves, and leaves one already moved where it is", async () => {
+      const { session, day } = await setup();
+      const [a, b, c] = day.exercises;
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, a.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId))); // twice is the same move
+      expect((await getOpenWorkoutSession(userA))!.changes.map((x) => [x.exerciseId, x.moved])).toEqual([[b.exerciseId, true], [a.exerciseId, true]]);
+      succeeded(await moveExerciseBackAction(target(session.id, b.exerciseId)));
+      succeeded(await moveExerciseBackAction(target(session.id, c.exerciseId))); // back of one never moved: nothing
+      expect((await getOpenWorkoutSession(userA))!.changes.map((x) => [x.exerciseId, x.moved])).toEqual([[a.exerciseId, true]]);
+      expect(await changesOf(session.id)).toHaveLength(1);
+    });
+
+    it("a swapped and moved slot keeps both, and back from the move keeps the swap", async () => {
+      const { session, slot, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await moveExerciseBackAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toMatchObject([{ exerciseId: slot.exerciseId, moved: false, swap: { exerciseId: outside[0].id } }]);
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await unswapExerciseAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toMatchObject([{ exerciseId: slot.exerciseId, moved: true, swap: null }]);
+    });
+
+    it("a workout without a day has no slots to swap or move", async () => {
+      const session = await begin(userA);
+      await admin.query("UPDATE workout_sessions SET split_day_id = NULL WHERE id = $1", [session.id]); // an older workout has no day
+      const [any] = await getExercises(userA);
+      expect(await moveExerciseLaterAction(target(session.id, any.id))).toEqual(refused(NOT_IN_ROUTINE));
+    });
+
+    it("lists the day with each swap in the slot's place and its target, the original's sets under it, and the moved at the end", async () => {
+      const { day, session, outside } = await setup();
+      const [a, b, c] = day.exercises;
+      await addWorkoutSet(userA, setOf(session.id, a.exerciseId));
+      succeeded(await swapExerciseAction(swapIn(session.id, a.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId)));
+      const open = (await getOpenWorkoutSession(userA))!;
+      const sets = open.sets.map((s) => ({ ...s, loadValue: s.loadValue, extraKg: s.extraKg }));
+      const items = workoutItems({ ...day, orderIndex: 0 } as never, sets as never, open.changes);
+      const ids = items.map((i) => i.exerciseId);
+      expect(ids.slice(0, 3)).toEqual([outside[0].id, a.exerciseId, c.exerciseId]);
+      expect(ids.at(-1)).toBe(b.exerciseId);
+      expect(ids).toHaveLength(day.exercises.length + 1);
+      const sub = items[0];
+      expect([sub.targetSets, sub.minReps, sub.maxReps, sub.swappedFrom, sub.slotExerciseId]).toEqual([a.targetSets, a.minReps, a.maxReps, a.exerciseName, a.exerciseId]);
+      expect(items.find((i) => i.exerciseId === b.exerciseId)!.moved).toBe(true);
+      // a substitute's own sets are one entry, not two
+      await addWorkoutSet(userA, setOf(session.id, outside[0].id));
+      const again = (await getOpenWorkoutSession(userA))!;
+      expect(workoutItems(day as never, again.sets as never, again.changes).filter((i) => i.exerciseId === outside[0].id)).toHaveLength(1);
+    });
+
+    it("Undo of Cancel puts the swaps and Later marks back, in order; a slot outside the day, a duplicate or another user's exercise refuses it", async () => {
+      const { day, session, slot, other, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, other.exerciseId)));
+      const before = (await getOpenWorkoutSession(userA))!;
+      succeeded(await cancelSessionAction({ id: session.id }));
+      expect(await changesOf(session.id)).toEqual([]);
+      const undo = {
+        id: before.session.id,
+        createdAt: before.session.createdAt,
+        date: before.session.date,
+        splitDayId: before.session.splitDayId,
+        isDeload: before.session.isDeload,
+        notes: before.session.notes,
+        timerSeconds: 0,
+        timerRunning: false,
+        sets: [],
+        changes: before.changes.map((c) => ({ exerciseId: c.exerciseId, swapExerciseId: c.swap?.exerciseId ?? null, moved: c.moved })),
+      };
+      const bad = (changes: typeof undo.changes) => restoreSessionAction({ ...undo, changes });
+      const [c0] = undo.changes;
+      expect(day.exercises.length).toBeGreaterThan(2);
+      expect(await bad([{ ...c0, exerciseId: outside[1].id }])).toEqual(refused("This workout could not be restored."));
+      expect(await bad([c0, c0])).toEqual(refused("This workout could not be restored."));
+      const secret = await addCustomExercise(userB, { name: "Secret lift", muscleGroup: "chest", equipmentType: "barbell" });
+      expect(await bad([{ ...c0, swapExerciseId: secret!.id }])).toEqual(refused("This workout could not be restored."));
+      expect(await sessionsOf(userA)).toEqual([]);
+      const back = succeeded(await restoreSessionAction(undo));
+      expect(back.details.changes).toEqual(before.changes);
+    });
+
+    it("another user can neither change nor read this workout's swaps", async () => {
+      const { session, slot, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      authState.id = userB;
+      expect(await moveExerciseLaterAction(target(session.id, slot.exerciseId))).toEqual(refused(WORKOUT_GONE));
+      expect(await unswapExerciseAction(target(session.id, slot.exerciseId))).toEqual(refused(WORKOUT_GONE));
+      expect(await getWorkoutSessionDetails(userB, session.id)).toBeNull();
+      expect((await changesOf(session.id)).map((r) => r.swap_exercise_id)).toEqual([outside[0].id]);
     });
   });
 

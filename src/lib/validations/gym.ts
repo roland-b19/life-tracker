@@ -86,6 +86,12 @@ export const addSetSchema = setFields
  */
 export const updateSetSchema = setFields.pick({ reps: true, loadValue: true, extraKg: true, isFailure: true, isPartial: true, isGoodForm: true }).extend({ id: uuid });
 
+/** Swap of a routine exercise of the open workout for another exercise (this workout only, D-080). */
+export const swapExerciseSchema = z.object({ sessionId: uuid, exerciseId: uuid, swapExerciseId: uuid });
+
+/** Swap back, Later and Back: the routine exercise of the open workout they change (D-080). */
+export const changeExerciseSchema = swapExerciseSchema.pick({ sessionId: true, exerciseId: true });
+
 // The server files a workout on its own today (D-054); a `date` sent by an older page is dropped here.
 export const addSessionSchema = z.object({
   id: newId,
@@ -135,6 +141,8 @@ export const restoreSessionSchema = z.object({
   // The plate kg each plate set was logged with (D-054), as the delete answered it; the same bound as the exercise's own
   // plate weight, and only for the caller's own rows, which are all this ever writes.
   sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true }).extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })).max(300),
+  // The workout's swaps and Later marks (D-080), in the order they show; a slot once, `swapExerciseId` null for a move only.
+  changes: z.array(z.object({ exerciseId: uuid, swapExerciseId: uuid.nullable(), moved: z.boolean() })).max(60).default([]),
 });
 
 export const addCustomExerciseSchema = z.object({
@@ -171,6 +179,8 @@ export const saveSplitDaySchema = z.object({
 
 export type AddSetInput = z.infer<typeof addSetSchema>;
 export type UpdateSetInput = z.infer<typeof updateSetSchema>;
+export type SwapExerciseInput = z.infer<typeof swapExerciseSchema>;
+export type ChangeExerciseInput = z.infer<typeof changeExerciseSchema>;
 export type AddSessionInput = z.infer<typeof addSessionSchema>;
 export type RestoreSessionInput = z.infer<typeof restoreSessionSchema>;
 export type FinishSessionInput = z.infer<typeof finishSessionSchema>;

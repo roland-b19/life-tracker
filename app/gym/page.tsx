@@ -53,6 +53,7 @@ export default async function GymPage() {
           splitDayId: open.session.splitDayId,
           splitDayName: open.splitDayName ?? undefined,
           notes: open.session.notes,
+          changes: open.changes,
           sets: open.sets.map((s) => ({
             id: s.id,
             createdAt: s.createdAt,

@@ -5,12 +5,13 @@ import { setLoad, type HistoryEntry } from "@/lib/gym-progress";
 import { formatAmount } from "@/lib/number-format";
 import { AT_MOST_LOAD, GYM_LIMITS, NOT_NEGATIVE, REPS_RANGE, TWO_DECIMALS, twoDecimals, ZERO_LOAD } from "@/lib/rules";
 import { useRef, useState } from "react";
-import { Badge, ErrorText, Field, FoldButton, SelectField, Toggle } from "../components/blocks";
+import { Badge, ErrorText, Field, FoldButton, Label, SelectField, SmallButton, Toggle } from "../components/blocks";
 import { CheckIcon, PlusIcon } from "../components/icons";
 import { DeleteButton, EditButton, ListBox } from "../components/lists";
 import { useOnce } from "../components/once";
-import { setText, type ActiveSessionData, type ExerciseItem, type WorkoutSetData } from "./types";
+import { setText, type ActiveSessionData, type ExerciseItem, type LibraryExercise, type WorkoutItem, type WorkoutSetData } from "./types";
 import { MuscleTag } from "./muscle-tag";
+import { muscleLabel } from "@/lib/gym-muscles";
 
 const ANOMALY_LABEL: Record<string, string> = { too_heavy: "Too heavy" };
 
@@ -78,6 +79,8 @@ export function ExerciseLogger({
   exercise,
   session,
   history,
+  library,
+  taken,
   input: newInput,
   edit,
   open,
@@ -88,10 +91,17 @@ export function ExerciseLogger({
   onEditSet,
   onCancelEdit,
   onDeleteSet,
+  onSwap,
+  onSwapBack,
+  onMove,
 }: {
-  exercise: ExerciseItem;
+  exercise: WorkoutItem;
   session: ActiveSessionData;
   history: HistoryEntry[];
+  /** The catalog and the user's own exercises, for the Swap picker. */
+  library: LibraryExercise[];
+  /** The exercises already in today's workout: Swap does not offer them. */
+  taken: string[];
   input: SetInput;
   /** The set being edited, with the form's values: the form is the set's, not the new set's. */
   edit: { set: WorkoutSetData; input: SetInput } | null;
@@ -103,12 +113,21 @@ export function ExerciseLogger({
   onEditSet: (set: WorkoutSetData) => void;
   onCancelEdit: () => void;
   onDeleteSet: (set: WorkoutSetData, spot: Element | null) => void;
+  onSwap: (to: string, spot: Element) => void;
+  onSwapBack: (spot: Element) => void;
+  onMove: (moved: boolean, spot: Element) => void;
 }) {
   const exerciseSets = session.sets.filter((s) => s.exerciseId === exercise.exerciseId);
   const input = edit?.input ?? newInput;
   const problem = inputProblem(input);
   // A set far above the best (D-038) is logged on a second tap; a change of value or unit asks again.
   const [armed, setArmed] = useState("");
+  // Swap's picker (D-080): the exercises not in today's workout, the slot's muscle group first.
+  const [picking, setPicking] = useState(false);
+  const [pick, setPick] = useState("");
+  const options = library.filter((e) => !taken.includes(e.id));
+  const groups = [...new Set(options.map((e) => e.muscleGroup))].sort((a, b) => Number(b === exercise.muscleGroup) - Number(a === exercise.muscleGroup) || muscleLabel(a).localeCompare(muscleLabel(b)));
+  const chosen = options.some((e) => e.id === pick) ? pick : (options.find((e) => e.muscleGroup === groups[0])?.id ?? "");
   const once = useOnce();
   // The button last tapped in a set row, set before its own handler runs.
   const tappedButton = useRef<Element | null>(null);
@@ -139,6 +158,45 @@ export function ExerciseLogger({
           </span>{" "}
           sets · {exercise.minReps} – {exercise.maxReps} reps
         </span>
+        {exercise.swappedFrom && <span className="muted exercise-meta">Instead of {exercise.swappedFrom}</span>}
+        {exercise.slotExerciseId && (
+          <div className="exercise-actions">
+            {exercise.swappedFrom ? (
+              <SmallButton className="secondary" disabled={busy || exerciseSets.length > 0} aria-label={`Swap back ${exercise.exerciseName}`} onClick={(e) => onSwapBack(e.currentTarget)}>
+                Swap back
+              </SmallButton>
+            ) : (
+              <SmallButton className="secondary" disabled={busy} aria-label={`Swap ${exercise.exerciseName}`} onClick={() => setPicking((p) => !p)}>
+                Swap
+              </SmallButton>
+            )}
+            <SmallButton className="secondary" disabled={busy} aria-label={`${exercise.moved ? "Back" : "Later"} ${exercise.exerciseName}`} onClick={(e) => onMove(!exercise.moved, e.currentTarget)}>
+              {exercise.moved ? "Back" : "Later"}
+            </SmallButton>
+          </div>
+        )}
+        {picking && !exercise.swappedFrom && (
+          <div className="exercise-swap">
+            <Label text="Swap for">
+              <select value={chosen} disabled={busy} onChange={(e) => setPick(e.target.value)}>
+                {groups.map((g) => (
+                  <optgroup key={g} label={muscleLabel(g)}>
+                    {options
+                      .filter((e) => e.muscleGroup === g)
+                      .map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            </Label>
+            <SmallButton disabled={busy || !chosen} onClick={(e) => onSwap(chosen, e.currentTarget)}>
+              Swap exercise
+            </SmallButton>
+          </div>
+        )}
         {last && (
           <div className="last-time">
             <span className="muted">Last time · {formatDMY(last.date)}</span>

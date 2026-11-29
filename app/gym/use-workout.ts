@@ -16,13 +16,18 @@ import { useRefreshesSent } from "../providers";
 import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
 import { emptyInput, canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
-import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutSetData, WorkoutTimer } from "./types";
+import type { SessionChange } from "@/lib/gym";
+import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutItem, WorkoutSetData, WorkoutTimer } from "./types";
 import {
   cancelSessionAction,
   deleteSetAction,
   finishSessionAction,
   addSetAction,
   updateSetAction,
+  moveExerciseBackAction,
+  moveExerciseLaterAction,
+  swapExerciseAction,
+  unswapExerciseAction,
   pauseSessionAction,
   reopenSessionAction,
   restoreSessionAction,
@@ -218,7 +223,7 @@ export function useWorkout({
     write(async () => {
       const res = await addSessionAction({ id: crypto.randomUUID(), splitDayId: day.id, isDeload: isDeloadMode }).catch(() => null);
       if (!res?.success) return warn(res?.error ?? failed);
-      const { session, sets, timer, from, splitDayName: name } = res;
+      const { session, sets, changes, timer, from, splitDayName: name } = res;
       const started: ActiveSessionData = {
         id: session.id,
         timer,
@@ -228,6 +233,7 @@ export function useWorkout({
         splitDayId: session.splitDayId,
         splitDayName: name,
         notes: session.notes,
+        changes,
         sets,
       };
       showDay(session.splitDayId);
@@ -432,6 +438,60 @@ export function useWorkout({
     }, failed, spot);
   }
 
+  /**
+   * Swap, Swap back, Later and Back (D-080): each is one write of the workout, undone by its own control, so no toast
+   * (D-066). The screen shows the server's answer; the other open copies see it on their next refresh.
+   */
+  const setChange = (sessionId: string, slot: string, change: (own: SessionChange) => SessionChange) =>
+    setOpen((prev) => {
+      if (prev?.id !== sessionId) return prev;
+      const next = change(prev.changes.find((c) => c.exerciseId === slot) ?? { exerciseId: slot, swap: null, moved: false });
+      const others = prev.changes.filter((c) => c.exerciseId !== slot);
+      return { ...prev, changes: next.swap || next.moved ? [...others, next] : others }; // a moved one comes last: the order of the moves
+    });
+
+  function swap(item: WorkoutItem, to: string, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to swap the exercise";
+    write(async () => {
+      const res = await swapExerciseAction({ sessionId: session.id, exerciseId: slot, swapExerciseId: to }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, swap: res.swap }));
+      setOpenEx((o) => (o.includes(to) ? o : [...o, to]));
+      changed(touchesOf(session.id));
+    }, failed, spot);
+  }
+
+  function swapBack(item: WorkoutItem, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to swap back";
+    write(async () => {
+      const res = await unswapExerciseAction({ sessionId: session.id, exerciseId: slot }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, swap: null }));
+      setOpenEx((o) => (o.includes(slot) ? o : [...o, slot]));
+      changed(touchesOf(session.id));
+    }, failed, spot);
+  }
+
+  /** Later (`moved`) or Back: the exercise goes to the end of the list, or returns to its place. */
+  function move(item: WorkoutItem, moved: boolean, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to move the exercise";
+    write(async () => {
+      const res = await (moved ? moveExerciseLaterAction : moveExerciseBackAction)({ sessionId: session.id, exerciseId: slot }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, moved }));
+      changed(touchesOf(session.id));
+    }, failed, spot);
+  }
+
   /** Shows the notes the server holds: the field's text and what the next save changes from. */
   function showNotes(notes: string | null | undefined) {
     savedNotes.current = notes ?? "";
@@ -558,6 +618,7 @@ export function useWorkout({
           flagAnomaly: x.flagAnomaly,
           anomalyReason: x.anomalyReason as AnomalyReason,
         })),
+        changes: snap.changes.map((c) => ({ exerciseId: c.exerciseId, swapExerciseId: c.swap?.exerciseId ?? null, moved: c.moved })),
       });
       if (!res.success) return res;
       const { session, sets } = res.details;
@@ -572,6 +633,7 @@ export function useWorkout({
           splitDayId: session.splitDayId,
           splitDayName: snap.splitDayName,
           notes: session.notes,
+          changes: res.details.changes,
           sets,
         },
       };
@@ -663,6 +725,9 @@ export function useWorkout({
     startEdit,
     saveEdit,
     deleteSet,
+    swap,
+    swapBack,
+    move,
     exit,
     resume,
     cancel,

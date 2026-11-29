@@ -71,7 +71,7 @@ export function GymClient({ userName, today, plateWeights, split, deload, histor
       <DeloadCard today={today} deload={deload} isDeloadMode={isDeloadMode} onDeloadMode={setIsDeloadMode} busy={busy} workoutOpen={Boolean(activeSession ?? paused)} />
 
       {activeSession ? (
-        <ActiveWorkout w={w} day={days.find((d) => d.id === activeSession.splitDayId)} history={history} busy={busy} />
+        <ActiveWorkout w={w} day={days.find((d) => d.id === activeSession.splitDayId)} history={history} library={exercises} busy={busy} />
       ) : (
         <>
           {paused && (

@@ -10,10 +10,10 @@ import { db } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { exercisePlateWeights, weightEntries } from "@/db/schema";
 import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
-import { savePlateWeightAction, updateSetAction } from "@/actions/gym";
+import { moveExerciseBackAction, moveExerciseLaterAction, savePlateWeightAction, swapExerciseAction, unswapExerciseAction, updateSetAction } from "@/actions/gym";
 import { listWeightEntries } from "@/lib/food";
 import { FUTURE_DATE } from "@/lib/validations/common";
-import { SET_GONE, TWO_DECIMALS, WEIGHT_ENTRY_GONE } from "@/lib/rules";
+import { SET_GONE, TWO_DECIMALS, WEIGHT_ENTRY_GONE, WORKOUT_GONE } from "@/lib/rules";
 import { addDays, toISODate } from "@/lib/format-date";
 import { addCustomExercise, addWorkoutSession, addWorkoutSet, EXERCISE_GONE, getExercises, getPlateWeights, getUserSplitWithDays, getWorkoutSessionDetails } from "@/lib/gym";
 import { SIGNED_OUT } from "@/lib/validations/result";
@@ -264,5 +264,32 @@ describe("edit set authorization", () => {
     expect((await getWorkoutSessionDetails(owner, sessionId))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
     authState.id = owner;
     expect(succeeded(await updateSetAction(edit(setId))).set).toMatchObject({ reps: 10, loadValue: "45.00" });
+  });
+});
+
+describe("swap and later authorization (D-080)", () => {
+  it("lets the owner swap, move and swap back, refuses another user and a signed-out caller, and leaves the swaps as they were", async () => {
+    const owner = (authState.id = await seedUser(`g-${randomUUID()}`));
+    await ensureDefaultExercises();
+    await seedUpperLowerSplit(db.$client, owner);
+    const day = (await getUserSplitWithDays(owner))!.days.find((d) => !d.isRest && d.exercises.length > 0)!;
+    const sessionId = (await addWorkoutSession(owner, { date: toISODate(), isDeload: false, splitDayId: day.id }))!.session.id;
+    const slot = { sessionId, exerciseId: day.exercises[0].exerciseId };
+    const substitute = (await getExercises(owner)).find((e) => !day.exercises.some((x) => x.exerciseId === e.id))!;
+    const swap = { ...slot, swapExerciseId: substitute.id };
+    authState.id = await seedUser(`h-${randomUUID()}`);
+    for (const action of [swapExerciseAction(swap), unswapExerciseAction(slot), moveExerciseLaterAction(slot), moveExerciseBackAction(slot)]) {
+      expect(await action).toEqual(refused(WORKOUT_GONE));
+    }
+    authState.id = "";
+    for (const action of [swapExerciseAction(swap), unswapExerciseAction(slot), moveExerciseLaterAction(slot), moveExerciseBackAction(slot)]) {
+      expect(await action).toEqual(refused(SIGNED_OUT));
+    }
+    expect((await getWorkoutSessionDetails(owner, sessionId))!.changes).toEqual([]);
+    authState.id = owner;
+    expect(succeeded(await swapExerciseAction(swap)).swap.exerciseId).toBe(substitute.id);
+    succeeded(await moveExerciseLaterAction(slot));
+    succeeded(await moveExerciseBackAction(slot));
+    succeeded(await unswapExerciseAction(slot));
   });
 });

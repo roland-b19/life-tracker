@@ -1724,6 +1724,70 @@ test("editing a set keeps its number, flags it below the target, and Undo puts t
   await expect(page.getByText("Too heavy")).toBeVisible();
 });
 
+// D-080: Swap and Later for a busy machine are kept on the server with the open workout, so a reload and another device
+// see them, and the routine itself is never changed.
+test("Swap and Later reorder the open workout, survive a reload, show on a second page after its refresh, and leave the routine alone", async ({ signedInPage: page, browser }) => {
+  const SUBSTITUTE = "Cable crunch";
+  await openGym(page);
+  await startWorkout(page, DAY);
+  const other = await otherDevice(browser, page);
+  await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
+  await expect(other.getByRole("timer", { name: "Workout time" })).toBeVisible();
+
+  // Swap: the substitute takes the slot, under the slot's target, and says what it replaces.
+  await page.getByRole("button", { name: `Swap ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Swap for").selectOption({ label: SUBSTITUTE });
+  await andSettle(page, () => page.getByRole("button", { name: "Swap exercise" }).click());
+  await expect(page.getByRole("button", { name: `Show ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeHidden();
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
+
+  // The second page shows the swap once its refresh runs.
+  await refreshOnStoppedClock(other);
+  await expect(other.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+
+  // Later sends the substitute to the end; Back puts it where it was.
+  await andSettle(page, () => page.getByRole("button", { name: `Later ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await page.keyboard.press("Shift");
+
+  // Exit and Resume: both changes are still there.
+  await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click());
+  await openGym(page);
+  await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+
+  // Cancel workout and its Undo bring the swap and the Later mark back.
+  await page.getByRole("button", { name: "Cancel workout" }).click();
+  await andSettle(page, () => page.getByRole("button", { name: "Delete", exact: true }).click());
+  await expect(page.getByText("Cancelled the workout")).toBeVisible();
+  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await openGym(page);
+  await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+
+  await andSettle(page, () => page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Later ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await page.keyboard.press("Shift");
+
+  // Swap back: the original is in its slot again.
+  await andSettle(page, () => page.getByRole("button", { name: `Swap back ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeVisible();
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeHidden();
+  await page.keyboard.press("Shift");
+
+  // The routine never changed.
+  const { rows } = await asOwner((admin) =>
+    admin.query("SELECT count(*)::int AS n FROM workout_split_day_exercises sde JOIN exercises e ON e.id = sde.exercise_id WHERE e.name = $1", [SUBSTITUTE]),
+  );
+  expect(rows[0].n).toBe(0);
+  await other.context().close();
+});
+
 const notes = (page: Page) => page.getByLabel("Session notes (optional)");
 
 // GYMB-03: the notes are saved with the open workout, on leaving the field (with no toast, D-066) and before Exit or Finish.
