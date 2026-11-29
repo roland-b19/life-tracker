@@ -59,7 +59,7 @@ Next.js 16 has breaking changes against older versions: read the relevant guide 
 - Migrations are additive and run by the user from their Mac with the owner URL typed into a hidden prompt, before merging code that needs them. Never ask for a connection string, token or key in chat, and never run a command against the live database.
 - `.github/workflows/backup.yml` makes the weekly encrypted backup: do not weaken it. The private `age` key stays with the user.
 - Preview deployments get no database or auth secrets.
-- No health data is ever sent to an AI provider.
+- No health data is ever sent to an AI provider: the food assistant may get food data only (targets, the day's meals, past foods), never weight, water, steps or gym data, and runs only through a local `claude` CLI (D-086).
 
 ## Azure
 
