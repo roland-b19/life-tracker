@@ -370,17 +370,13 @@ export const toast = (page: Page, text: string | RegExp) => page.locator(".toast
 export const undoIn = (page: Page, text: string | RegExp) => toast(page, text).getByRole("button", { name: "Undo" });
 
 /**
- * Checks that the toast that shows `text` is on screen without an Undo (a newer change took it away, or it never had
- * one). A toast runs out after 5 s, and a toast gone has no Undo either, so the page's clock must stand still from
- * before the toast showed (`page.clock.install()` before the page opens, then `pauseClock`) however slow the run is;
- * the check fails when the clock moved while it ran.
+ * Checks that the toast that shows `text` is on screen without an Undo (a newer write took it away, or it is a warning
+ * or a note). Undo toasts and warnings have no timer (D-050); only a note leaves after 5 s, so a check on a note holds
+ * the page's clock from before it showed (`page.clock.install()` before the page opens, then `pauseClock`).
  */
 export async function expectToastWithoutUndo(page: Page, text: string | RegExp) {
-  const now = () => page.evaluate(() => Date.now());
-  const held = await now();
   await expect(toast(page, text)).toBeVisible();
   await expect(undoIn(page, text)).toHaveCount(0);
-  expect(await now(), "the page's clock stands still (pauseClock)").toBe(held);
 }
 
 /**
@@ -411,18 +407,14 @@ export async function openWishlist(page: Page) {
   await expect(page.getByRole("button", { name: "Add item" })).toBeVisible();
 }
 
-/**
- * Adds a wishlist item through the New item form and waits for its row and its toast; `toastPrice` is the price as the
- * toast shows it.
- */
-export async function addItem(page: Page, name: string, price = "100", toastPrice = price) {
+/** Adds a wishlist item through the New item form and waits for its row; an add shows no toast (D-050). */
+export async function addItem(page: Page, name: string, price = "100") {
   await page.getByRole("button", { name: "Add item" }).click();
   const form = page.getByRole("dialog", { name: "New item" });
   await form.getByLabel("Name", { exact: true }).fill(name);
   await form.getByLabel("Price (RON)").fill(price);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"name":"${name}"`);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Added "${name}" (${toastPrice} RON)`, { exact: true })).toBeVisible();
   // Ends the tap burst (D-043), so the next tap is a new one.
   await page.keyboard.press("Shift");
 }
