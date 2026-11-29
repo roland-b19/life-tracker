@@ -10,7 +10,7 @@ import {
   roundTo,
   showNumberInput,
 } from "@/lib/number-format";
-import { kgDelta, setKg } from "@/lib/gym-progress";
+import { setKg } from "@/lib/gym-progress";
 import { addWishlistItemSchema } from "@/lib/validations/wishlist";
 import { addMealSchema, setWaterSchema, updateNutritionTargetsSchema, updateStepsSchema } from "@/lib/validations/food";
 import { MEAL_CALORIES_NEGATIVE, REPS_RANGE, ROUTINE_RANGE } from "@/lib/rules";
@@ -107,8 +107,7 @@ describe("roundTo", () => {
 
 // U4: the places that round a value; each keeps the output it had before they shared one helper.
 describe("rounding stays as it was [U4]", () => {
-  it("rounds a weight change, a plate set's kg and the 7-day average to two decimals", () => {
-    expect([kgDelta(2.675), kgDelta(1234.565), kgDelta(-0.004), kgDelta(0.285)]).toEqual(["+2,68 kg", "+1.234,57 kg", "0 kg", "+0,28 kg"]);
+  it("rounds a plate set's kg and the 7-day average to two decimals", () => {
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 2.27 })).toBe(6.81);
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 1.1 })).toBe(3.3);
     const day = (date: string, kilograms: number) => ({ date, kilograms });

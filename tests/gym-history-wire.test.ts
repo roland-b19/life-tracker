@@ -27,7 +27,7 @@ describe("the compact Gym history (D-063)", () => {
           { id: "press", name: "Leg press", sets: [set({ loadType: "plates", load: 7, plateKg: null }), set({ loadType: "plates", load: 8, plateKg: 10 })] },
           { id: "pullup", name: "Pull-up", sets: [set({ loadType: "bodyweight", load: 0 }), set({ loadType: "bodyweight", load: 5, reps: 5 })] },
         ],
-        progress: 2.5,
+        progress: { up: 2, same: 1, down: 0 },
       }),
     ];
     expect(decodeHistory(encodeHistory(history))).toEqual(history);

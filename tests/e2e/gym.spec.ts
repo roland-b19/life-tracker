@@ -2717,7 +2717,7 @@ test("History leaves deload weeks out of the comparison and compares past them",
     { date: addDays(sunday, -7), exercise: EXERCISE, load: 110 },
   ]);
   await expect(history(page).getByText("4 workouts", { exact: true })).toBeVisible();
-  await expect(history(page).getByText("Weight +10 kg vs the week before")).toHaveCount(1);
+  await expect(history(page).getByText("1 ↑ · 0 = · 0 ↓ vs the week before")).toHaveCount(1);
   await expect(history(page).getByText("Deload week, left out of progress")).toHaveCount(2);
   await expect(history(page).getByText("Nothing to compare with yet")).toHaveCount(1);
   await expect(progress(page).getByRole("img", { name: /^Heaviest load \(kg\)/ })).toBeVisible();

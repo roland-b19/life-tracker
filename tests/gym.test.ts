@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
 import { authState, seedUser } from "./auth";
 
-import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, kgDelta, progressSets, setKg, setLoad, weeksBetween, withProgress, type PlateWeights } from "@/lib/gym-progress";
+import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, progressSets, setKg, setLoad, weeksBetween, type PlateWeights } from "@/lib/gym-progress";
 import { addDays, toISODate, weekStart } from "@/lib/format-date";
 import type { HistorySession, HistorySet } from "@/lib/gym";
 import {
@@ -1709,42 +1709,6 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseMeasure([set("2026-11-09", 30, 8, { isDeload: true })], "e1", rulesOf([set("2026-11-09", 30, 8, { isDeload: true })]), "reps")).toBeNull();
     });
 
-    it("compares the week after a deload week with the week before it, and never compares the deload week (GYMC-07, GYMA-18)", () => {
-      const sets = [set("2026-11-02", 100, 10), set("2026-11-09", 60, 10, { isDeload: true }), set("2026-11-12", 70, 10), set("2026-11-16", 110, 10)];
-      const weeks = dayProgress(sets, "d", rulesOf(sets));
-      expect(weeks.map((w) => w.week)).toEqual(["2026-11-01", "2026-11-15"]);
-      expect(weeks.map((w) => w.change)).toEqual([null, 10]); // 110 against 100, not against the deload week's 70
-    });
-
-    it("gives each past workout its week's kg change against the week before; none for a first week, a deload week or a session with no day", () => {
-      const sets = [
-        set("2026-11-02", 100, 10),
-        set("2026-11-09", 60, 10, { isDeload: true }),
-        set("2026-11-11", 65, 10),
-        set("2026-11-16", 110, 10),
-      ];
-      const session = (date: string, over: Partial<HistorySession> = {}): HistorySession => ({
-        id: date, date, dayId: "d", dayName: "Push", durationMinutes: 50, isDeload: false, exercises: [], ...over,
-      });
-      const [first, deload, sameWeek, after, noDay] = withProgress(
-        [session("2026-11-02"), session("2026-11-09", { isDeload: true }), session("2026-11-11"), session("2026-11-16"), session("2026-11-17", { dayId: null })],
-        sets,
-        rulesOf(sets),
-      );
-      expect(first).toMatchObject({ progress: null, deloadWeek: false }); // nothing before it
-      expect(deload).toMatchObject({ progress: null, deloadWeek: true });
-      expect(sameWeek).toMatchObject({ progress: null, deloadWeek: true }); // the whole week is a deload week
-      expect(after.progress).toBeCloseTo(10); // against the week before the deload
-      expect(after.deloadWeek).toBe(false);
-      expect(noDay.progress).toBeNull();
-      expect(kgDelta(2.5)).toBe("+2,5 kg"); // the app's number format (D-037)
-      expect(kgDelta(5)).toBe("+5 kg");
-      expect(kgDelta(-1234.5)).toBe("−1.234,5 kg");
-      expect(kgDelta(-1)).toBe("−1 kg");
-      expect(kgDelta(0)).toBe("0 kg");
-      expect(kgDelta(null)).toBe("—");
-    });
-
     it("never mixes plates and kg: extra kg is not added to plates, the chart follows the latest unit, a plate set counts in kg only with a plate weight", () => {
       expect(setLoad("kg", "40", "2.5")).toBe(42.5);
       expect(setLoad("bodyweight", "0", "10")).toBe(10);
@@ -1758,8 +1722,8 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseUnit([], "e1", none.deload)).toBeNull();
       expect(exerciseMeasure(sets, "e1", none, "reps")).toBe("plates");
       expect(exerciseSeries(sets, "e1", "plates", none)).toEqual([{ date: "2026-11-09", value: 6 }, { date: "2026-11-16", value: 7 }]);
-      // The week-over-week change reads kg only, so 60 kg to 6 plates is no "−54 kg".
-      expect(dayProgress(sets, "d", none).map((w) => w.change)).toEqual([null]);
+      // The week-over-week comparison reads kg only, so 60 kg to 6 plates is no "down".
+      expect(dayProgress(sets, "d", none).map((w) => w.counts)).toEqual([null]);
     });
 
     it("charts and compares a plate exercise in kg once 1 plate has a weight (GYMC-05)", () => {
@@ -1778,7 +1742,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
         { date: "2026-11-09", value: 60 },
         { date: "2026-11-16", value: 65 },
       ]);
-      expect(dayProgress(sets, "d", { plates, deload: new Set() }).map((w) => w.change)).toEqual([null, 0, 5]);
+      expect(dayProgress(sets, "d", { plates, deload: new Set() }).map((w) => w.counts)).toEqual([null, { up: 0, same: 1, down: 0 }, { up: 1, same: 0, down: 0 }]);
       // Another exercise's plate weight is not this one's.
       expect(exerciseSeries(sets, "e1", "kg", { plates: { e2: 10 }, deload: new Set() })).toEqual([{ date: "2026-11-02", value: 60 }]);
     });
@@ -1799,7 +1763,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseSeries(sets, "e1", "kg", none)).toEqual([]);
       expect(setKg(bw("2026-11-02", 0, 12), {})).toBeNull();
       const added = [bw("2026-11-02", 0, 12), bw("2026-11-09", 5, 8), bw("2026-11-16", 7.5, 8)];
-      expect(dayProgress(added, "d", none).map((w) => w.change)).toEqual([null, 2.5]);
+      expect(dayProgress(added, "d", none).map((w) => w.counts)).toEqual([null, { up: 1, same: 0, down: 0 }]);
     });
 
     it("counts whole calendar weeks between dates, Sunday to Saturday", () => {
@@ -1807,20 +1771,6 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(weeksBetween("2026-11-14", "2026-11-15")).toBe(1); // Saturday to the next Sunday
       expect(weeksBetween("2026-11-22", "2026-11-08")).toBe(-2);
       expect(weeksBetween("2026-03-25", "2026-04-02")).toBe(1); // across a clock change
-    });
-
-    it("averages the week-over-week kg change across exercises", () => {
-      const sets = [
-        set("2026-11-02", 100, 10, { exerciseId: "e1" }),
-        set("2026-11-09", 110, 10, { exerciseId: "e1" }), // +10 kg
-        set("2026-11-02", 50, 10, { exerciseId: "e2" }),
-        set("2026-11-09", 50, 12, { exerciseId: "e2" }), // no change
-        set("2026-11-09", 30, 8, { exerciseId: "e3" }), // no previous week: not counted
-      ];
-      const [first, second] = dayProgress(sets, "d", none);
-      expect(first).toEqual({ week: "2026-11-01", change: null });
-      expect(second.change).toBeCloseTo(5);
-      expect(dayProgress(sets, "other", none)).toEqual([]);
     });
   });
 

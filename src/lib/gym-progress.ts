@@ -1,5 +1,5 @@
 import { addDays, weekStart } from "./format-date";
-import { formatAmount, roundTo } from "./number-format";
+import { roundTo } from "./number-format";
 import type { HistorySession, HistorySet } from "./gym";
 
 /** Whole calendar weeks (Sunday to Sunday) from one date's week to another's: negative when `to` is earlier. */
@@ -92,12 +92,17 @@ export function exerciseSeries(sets: HistorySet[], exerciseId: string, measure: 
   return [...byDate].map(([date, value]) => ({ date, value })); // sets arrive oldest first
 }
 
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/** How many of a day's exercises went up, stayed or went down in best kg against the week before (D-079). */
+export interface WeekCounts {
+  up: number;
+  same: number;
+  down: number;
+}
 
 /**
- * How a workout day progressed week over week (D-038): for each week, the average over the day's exercises of the
- * change in their best kg (`setKg`) from the week before. An exercise only counts in a week when it was also done the
- * week before. Deload weeks are left out whole: the week after one compares with the week before it.
+ * How a workout day progressed week over week (D-038, D-079): for each week, how many of the day's exercises went up,
+ * stayed or went down in their best kg (`setKg`) from the week before; null when none was also done the week before.
+ * Deload weeks are left out whole: the week after one compares with the week before it.
  */
 export function dayProgress(sets: HistorySet[], dayId: string, { plates, deload }: ProgressRules) {
   const perExercise = new Map<string, Map<string, number>>();
@@ -113,13 +118,17 @@ export function dayProgress(sets: HistorySet[], dayId: string, { plates, deload 
   return allWeeks.map((week) => {
     let before = addDays(week, -7);
     while (deload.has(before)) before = addDays(before, -7);
-    const changes: number[] = [];
+    const counts: WeekCounts = { up: 0, same: 0, down: 0 };
+    let compared = 0;
     for (const weeks of perExercise.values()) {
       const now = weeks.get(week);
       const prev = weeks.get(before);
-      if (now !== undefined && prev !== undefined) changes.push(now - prev);
+      if (now === undefined || prev === undefined) continue;
+      const change = roundTo(now - prev, 2);
+      counts[change > 0 ? "up" : change < 0 ? "down" : "same"]++;
+      compared++;
     }
-    return { week, change: mean(changes) };
+    return { week, counts: compared ? counts : null };
   });
 }
 
@@ -155,19 +164,12 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
   return sets.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** A weight change as the user reads it, in the app's number format (D-037): "+2,5 kg", "−1 kg", "0 kg". */
-export const kgDelta = (n: number | null) => {
-  if (n === null) return "—";
-  const r = roundTo(n, 2);
-  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${formatAmount(Math.abs(r), 2)} kg`;
-};
-
 /**
- * Each past workout with how its day did that week against the week before (the average kg change of its
- * exercises, `dayProgress`), or null when there is nothing to compare: no day, or no earlier week. A workout in a
+ * Each past workout with how its day did that week against the week before (how many of its exercises went
+ * up, stayed or went down, `dayProgress`), or null when there is nothing to compare: no day, or no earlier week. A workout in a
  * deload week is never compared (`deloadWeek`).
  */
-export type HistoryEntry = HistorySession & { progress: number | null; deloadWeek: boolean };
+export type HistoryEntry = HistorySession & { progress: WeekCounts | null; deloadWeek: boolean };
 
 export function withProgress(sessions: HistorySession[], sets: HistorySet[], rules: ProgressRules): HistoryEntry[] {
   const byDay = new Map<string, ReturnType<typeof dayProgress>>();
@@ -176,6 +178,6 @@ export function withProgress(sessions: HistorySession[], sets: HistorySet[], rul
     if (!s.dayId || deloadWeek) return { ...s, progress: null, deloadWeek };
     let weeks = byDay.get(s.dayId);
     if (!weeks) byDay.set(s.dayId, (weeks = dayProgress(sets, s.dayId, rules)));
-    return { ...s, progress: weeks.find((x) => x.week === weekStart(s.date))?.change ?? null, deloadWeek };
+    return { ...s, progress: weeks.find((x) => x.week === weekStart(s.date))?.counts ?? null, deloadWeek };
   });
 }

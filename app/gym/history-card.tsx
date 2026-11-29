@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDMY } from "@/lib/format-date";
-import { kgDelta, type HistoryEntry } from "@/lib/gym-progress";
+import type { HistoryEntry } from "@/lib/gym-progress";
 import { useState } from "react";
 import { Badge, Card, EmptyNote } from "../components/blocks";
 import { useFolded } from "../components/categories-card";
@@ -36,7 +36,7 @@ export function HistoryCard({ history }: { history: HistoryEntry[] }) {
             {h.deloadWeek
               ? "Deload week, left out of progress"
               : h.progress !== null
-                ? `Weight ${kgDelta(h.progress)} vs the week before`
+                ? `${h.progress.up} ↑ · ${h.progress.same} = · ${h.progress.down} ↓ vs the week before`
                 : "Nothing to compare with yet"}
           </span>
         </button>
