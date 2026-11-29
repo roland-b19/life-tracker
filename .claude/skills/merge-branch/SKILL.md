@@ -19,7 +19,7 @@ Every change reaches the default branch through a GitHub pull request: CI runs t
 ## Part A: open or update the PR
 
 ## 2. Finish the work
-1. Run the checks listed on the KB conventions page: the one check command, then `/code-review medium` on the branch. Fix what fails and each finding the review confirms. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
+1. Run the checks listed on the KB conventions page, each in a subagent: the one check command (Haiku, low effort), then `/code-review medium` on the branch (Sonnet, high effort; it runs the skill, gives any agent the skill launches that model and effort, and reports the findings). Fix what fails and each finding the review confirms. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
 2. Run the maintain-kb Update for this work if it hasn't run since the last change (golden rule 5).
 3. Commit everything with a message that says what the change does and why. The commit message ends with the attribution lines the session was given. If `git status --porcelain` shows files you don't recognise as this work, ask the user before committing them.
 
@@ -32,7 +32,7 @@ The branch must already contain the target, merged locally, before the PR merges
    - **Other KB pages and code:** combine both intents. When the two intents contradict each other (one side removes what the other extends, or both change one behaviour in different ways), stop and ask the user, showing both sides.
 
    Then run `git status`, check that no file is still unmerged, and finish with `git commit --no-edit`.
-3. **Check the merged result:** run the one check command again. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If the merge needed conflicts resolved by hand, run `/code-review medium` on `<branch's commit before the merge>..HEAD`, the range that holds the resolutions, fix what it confirms, and add its findings to the PR body's Review section.
+3. **Check the merged result:** run the one check command again, as in step 2.1. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If the merge needed conflicts resolved by hand, run `/code-review medium`, as in step 2.1, on `<branch's commit before the merge>..HEAD`, the range that holds the resolutions, fix what it confirms, and add its findings to the PR body's Review section.
 
 ## 4. Push and open the PR
 1. Push: `git push -u origin <branch>`.
