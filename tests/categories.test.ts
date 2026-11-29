@@ -8,7 +8,7 @@ import { itemCategories, todos } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCategories } from "@/lib/categories";
 import { addWishlistItem, getWishlist } from "@/lib/wishlist";
-import { addTodo, getDailyTodos, toggleTodo } from "@/lib/todos";
+import { addTodo, deleteTodo, getDailyTodos, toggleTodo } from "@/lib/todos";
 import { addCategoryAction, deleteCategoryAction, renameCategoryAction, reorderCategoriesAction, revertCategoryAction } from "@/actions/categories";
 import { addDays, toISODate } from "@/lib/format-date";
 import type { CategoryScope } from "@/lib/validations/categories";
@@ -76,6 +76,20 @@ describe("Categories: lists, items and multi-user isolation", () => {
     expect(await catOn(day(-1), "Old one")).toBe("other");
     expect(old!.category).toBe("gym"); // the row returned at creation, before the delete
     expect((await getCategories(userA, ["personal"])).personal).not.toContain("gym");
+  });
+
+  it("a task marked deleted is not refiled and does not keep its category in use [D-075]", async () => {
+    authState.id = userA;
+    const today = toISODate();
+    await addCategoryAction({ scope: "business", name: "ops" });
+    const { todo: gone } = await addTodo(userA, { space: "business", title: "Gone", isRecurring: true, recurrencePattern: "daily", dueDate: addDays(today, -3), category: "ops" });
+    const { todo: kept } = await addTodo(userA, { space: "business", title: "Kept", isRecurring: true, recurrencePattern: "daily", dueDate: addDays(today, -3), category: "ops" });
+    await deleteTodo(userA, gone!.id);
+    const change = succeeded(await deleteCategoryAction({ scope: "business", name: "ops" }));
+    expect(change.change.itemIds).toEqual([kept!.id]);
+    const [marked] = await db.select().from(todos).where(eq(todos.id, gone!.id));
+    expect(marked.category).toBe("ops");
+    expect(marked.deletedOn).toBe(today);
   });
 
   it("Undo of a task category delete brings every row back exactly as it was", async () => {

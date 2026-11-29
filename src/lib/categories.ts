@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemCategories, todos, wishlistItems } from "@/db/schema";
 import type { CategoryScope } from "./validations/categories";
@@ -30,7 +30,7 @@ async function moveItems(tx: Pick<typeof db, "update" | "select">, userId: strin
       .returning({ id: wishlistItems.id });
     return { itemIds: rows.map((r) => r.id), before: [] };
   }
-  const rows = await tx.select().from(todos).where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, from)));
+  const rows = await tx.select().from(todos).where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, from), isNull(todos.deletedOn)));
   const { before, place } = liftedPlacement(rows.filter((t) => t.isRecurring));
   for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(and(eq(todos.id, t.id), eq(todos.userId, userId)));
   return { itemIds: rows.map((r) => r.id), before };
@@ -103,7 +103,7 @@ export async function deleteCategory(userId: string, scope: CategoryScope, name:
   });
 }
 
-/** Whether any item of the user's list, history included, is still filed under `category`. */
+/** Whether any item of the user's list, history included (a task marked deleted is not an item, D-075), is still filed under `category`. */
 async function inUse(tx: Pick<typeof db, "select">, userId: string, scope: CategoryScope, category: string) {
   const [row] =
     scope === "wishlist"
@@ -115,7 +115,7 @@ async function inUse(tx: Pick<typeof db, "select">, userId: string, scope: Categ
       : await tx
           .select({ id: todos.id })
           .from(todos)
-          .where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, category)))
+          .where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, category), isNull(todos.deletedOn)))
           .limit(1);
   return !!row;
 }
