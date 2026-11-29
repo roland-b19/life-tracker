@@ -305,7 +305,12 @@ export function TodosClient({
       const enabled = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: vapidPublicKey });
       const { endpoint, keys } = enabled.toJSON();
       const res = await savePushSubscriptionAction({ endpoint, p256dhKey: keys?.p256dh, authKey: keys?.auth });
-      if (!res.success) throw new Error("not saved");
+      if (!res.success) {
+        // Not saved on the server: forget the browser's subscription too, so the two never disagree.
+        await enabled.unsubscribe().catch(() => false);
+        showToast({ message: res.error || "Failed to enable reminders", type: "warning" });
+        return;
+      }
       setPushSubscribed(true);
       showToast({
         message: "Reminders enabled",

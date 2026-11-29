@@ -415,6 +415,24 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(await savePushSubscriptionAction({ endpoint, ...keys })).toEqual(refused("Reminders are not available in this browser"));
     });
 
+    it.each(["x", ""])("refuses the malformed push endpoint %j without throwing", async (endpoint) => {
+      const keys = { p256dhKey: "sample-p256dh-val", authKey: "sample-auth-val" };
+      expect((await savePushSubscriptionAction({ endpoint, ...keys })).success).toBe(false);
+    });
+
+    it("lets an owner remove a stored push subscription whose host is off the list", async () => {
+      vi.stubEnv("NEXT_PUBLIC_PUSH_ENABLED", "true");
+      const endpoint = "https://old-push.example.com/send/older-row";
+      await db.insert(pushSubscriptions).values({ userId: userA, endpoint, p256dhKey: "old-p256dh", authKey: "old-auth" });
+      expect(succeeded(await deletePushSubscriptionAction(endpoint)).deleted).toBe(true);
+      expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint))).toHaveLength(0);
+    });
+
+    it.each(["x", ""])("refuses to delete the malformed push endpoint %j without throwing", async (endpoint) => {
+      vi.stubEnv("NEXT_PUBLIC_PUSH_ENABLED", "true");
+      expect((await deletePushSubscriptionAction(endpoint)).success).toBe(false);
+    });
+
     it("adds one-off tasks for today only, with a day of slack backwards and none forwards [TASK-04]", async () => {
       const today = toISODate();
       const task = (dueDate: string) => ({ space: "personal", title: "Plan", dueDate, isRecurring: false });
