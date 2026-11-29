@@ -44,7 +44,7 @@ import {
   saveSplitDayAction,
   addSessionAction,
 } from "@/actions/gym";
-import { sessionNote, type AddSetInput } from "@/lib/validations/gym";
+import { addSetSchema, sessionNote, type AddSetInput } from "@/lib/validations/gym";
 import {
   alreadyExists,
   AT_MOST_LOAD,
@@ -315,6 +315,12 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     const ok = await log(2, target.minReps);
     expect(ok.flagAnomaly).toBe(false);
     expect(ok.anomalyReason).toBeNull();
+  });
+
+  it("refuses an anomaly reason other than too heavy: nothing produces form, pain or other (D-079)", () => {
+    const input = setOf("7d9f4a52-3b8e-4c1a-9a55-6f1d2c3e4b5a", "0c2b6d1e-8a47-4f3c-b2d9-5e6a7f8c9d10");
+    expect(addSetSchema.safeParse({ ...input, anomalyReason: "too_heavy" }).success).toBe(true);
+    for (const reason of ["pain", "form", "other"]) expect(addSetSchema.safeParse({ ...input, anomalyReason: reason }).success).toBe(false);
   });
 
   it("a workout without a routine day (from before D-039, or its day deleted) never flags a low rep count and lists the exercises of its own sets", async () => {

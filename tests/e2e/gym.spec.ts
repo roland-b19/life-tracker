@@ -225,6 +225,35 @@ test("a signed-in user starts a workout, logs a set and finishes it, each taken 
   await expect(history(page).getByText("5 × 60 kg")).toBeVisible();
 });
 
+// D-079: the small workout fixes: one Start, "2/2" sets against the target, "(failure)", the Deload switch hidden and
+// "Done" for a day finished this week.
+test("a training day has one Start, the workout shows its sets against the target and the failure set says so, and a finished day shows Done", async ({
+  signedInPage: page,
+}) => {
+  await openGym(page);
+  await expect(page.getByRole("button", { name: `Start ${DAY}`, exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Training days" }).getByText("Done", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toBeVisible();
+
+  await startWorkout(page, DAY);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toHaveCount(0);
+  const exercise = page.getByText("0/2", { exact: true });
+  await expect(exercise).toBeVisible();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Value").fill("60");
+  await page.getByLabel("True failure (0 RIR)").check();
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await page.keyboard.press("Shift");
+  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Set 1: 5 × 60 kg \(failure\)/)).toBeVisible();
+
+  await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
+  await expect(page.getByText(/^Finished the workout/)).toBeVisible();
+  await openGym(page);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Training days" }).getByText("Done", { exact: true })).toHaveCount(1);
+});
+
 test("a signed-in user cancels a workout and its sets, with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);

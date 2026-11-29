@@ -2,7 +2,7 @@
 
 import type { HistoryEntry } from "@/lib/gym-progress";
 import { GYM_LIMITS } from "@/lib/rules";
-import { Card, Field, SmallButton } from "../components/blocks";
+import { Badge, Card, Field, SmallButton } from "../components/blocks";
 import { ListBox } from "../components/lists";
 import { emptyInput, ExerciseLogger } from "./exercise-logger";
 import type { ExerciseItem, SplitDay, WorkoutSetData } from "./types";
@@ -53,9 +53,9 @@ export function ActiveWorkout({ w, day, history, busy }: { w: ReturnType<typeof 
     <Card
       id="active-session-title"
       title={session.splitDayName || "Workout session"}
-      sub={session.isDeload ? "Deload" : undefined}
       actions={
         <>
+          {session.isDeload && <Badge kind="rest">Deload</Badge>}
           <span className={`session-timer number-tabular${running ? "" : " paused"}`} role="timer" aria-label="Workout time">
             {formatClock(w.clock)}
           </span>

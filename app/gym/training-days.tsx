@@ -1,6 +1,7 @@
 "use client";
 
-import { weekday } from "@/lib/format-date";
+import { weekday, weekStart } from "@/lib/format-date";
+import type { HistoryEntry } from "@/lib/gym-progress";
 import { Badge, Card, Dashboard, DashboardAside, DashboardMain, EmptyNote, SmallButton } from "../components/blocks";
 import { useFolded } from "../components/categories-card";
 import { PencilIcon } from "../components/icons";
@@ -16,6 +17,7 @@ export function TrainingDays({
   onSelect,
   busy,
   hasPaused,
+  history,
   onStart,
   onEdit,
 }: {
@@ -25,11 +27,13 @@ export function TrainingDays({
   onSelect: (id: string) => void;
   busy: boolean;
   hasPaused: boolean; // a workout left open: starting another waits until it is resumed or finished
+  history: HistoryEntry[]; // the finished workouts: a day done this week shows "Done"
   onStart: (day: SplitDay, button: Element) => void; // the tapped button: the rest of a double tap on it is swallowed (D-043)
   onEdit: (day: SplitDay) => void;
 }) {
   const [isFolded, toggleFolded] = useFolded("gym");
   const todayDayOfWeek = weekday(today); // 0 = Sun, 1 = Mon, ...
+  const thisWeek = weekStart(today); // the deload week: Sunday to Saturday
   return (
     <Dashboard>
       <DashboardMain>
@@ -38,12 +42,14 @@ export function TrainingDays({
             {days.map((day) => {
               const isToday = day.dayOfWeek === todayDayOfWeek;
               const isSelected = day.id === selectedId;
+              const isDone = history.some((h) => h.dayId === day.id && h.date >= thisWeek && h.date <= today);
               return (
                 <div key={day.id} className={`split-day-card${isToday ? " today" : ""}${isSelected ? " selected" : ""}`}>
                   <button type="button" className="split-day-select" aria-pressed={isSelected} onClick={() => onSelect(day.id)}>
                     <span className="split-day-title">
                       <strong>{DAY_NAMES[day.dayOfWeek]}</strong>
                       {isToday && <Badge kind="info">Today</Badge>}
+                      {isDone && <Badge kind="info">Done</Badge>}
                       {day.isRest ? <Badge kind="rest">Rest</Badge> : <Badge kind="info" className="number-tabular">{day.exercises.length}</Badge>}
                     </span>
                     <span className="muted split-day-sub">{day.name}</span>
@@ -79,20 +85,9 @@ export function TrainingDays({
               sub={DAY_NAMES[day.dayOfWeek]}
               below
               actions={
-                <>
-                  <SmallButton icon={<PencilIcon size={14} />} aria-label={`Edit ${day.name}`} onClick={() => onEdit(day)}>
-                    Edit
-                  </SmallButton>
-                  {!day.isRest && (
-                    <SmallButton
-                      aria-label={`Start ${day.name}`}
-                      disabled={busy || hasPaused || day.exercises.length === 0}
-                      onClick={(e) => onStart(day, e.currentTarget)}
-                    >
-                      Start
-                    </SmallButton>
-                  )}
-                </>
+                <SmallButton icon={<PencilIcon size={14} />} aria-label={`Edit ${day.name}`} onClick={() => onEdit(day)}>
+                  Edit
+                </SmallButton>
               }
             >
               {!day.isRest && (

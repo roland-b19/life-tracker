@@ -12,7 +12,7 @@ import { useOnce } from "../components/once";
 import { setText, type ActiveSessionData, type ExerciseItem, type WorkoutSetData } from "./types";
 import { MuscleTag } from "./muscle-tag";
 
-const ANOMALY_LABEL: Record<string, string> = { too_heavy: "Too heavy", form: "Form", pain: "Pain", other: "Other" };
+const ANOMALY_LABEL: Record<string, string> = { too_heavy: "Too heavy" };
 
 export interface SetInput {
   reps: string;
@@ -101,7 +101,8 @@ export function ExerciseLogger({
   ];
   const best = canLog(input) ? outlierBest(setLoad(input.loadType, input.loadValue || 0, 0), input.loadType, known) : null;
   // The same exercise the last time it was trained (this day first, any day otherwise): the numbers to beat
-  const past = history.filter((h) => h.date < session.date && h.exercises.some((e) => e.id === exercise.exerciseId));
+  // (a deload session's light loads are no number to beat, D-079)
+  const past = history.filter((h) => !h.isDeload && h.date < session.date && h.exercises.some((e) => e.id === exercise.exerciseId));
   const last = past.find((h) => h.dayId === session.splitDayId) ?? past[0];
   const lastSets = last?.exercises.find((e) => e.id === exercise.exerciseId)?.sets ?? [];
 
@@ -115,7 +116,10 @@ export function ExerciseLogger({
         </h3>
         <MuscleTag group={exercise.muscleGroup} />
         <span className="muted exercise-meta">
-          Target: {exercise.targetSets} sets · {exercise.minReps} – {exercise.maxReps} reps
+          <span className="number-tabular">
+            {exerciseSets.length}/{exercise.targetSets}
+          </span>{" "}
+          sets · {exercise.minReps} – {exercise.maxReps} reps
         </span>
         {last && (
           <div className="last-time">
@@ -139,6 +143,7 @@ export function ExerciseLogger({
                   <span className="number-tabular">
                     <strong>Set {s.setOrder}:</strong> {setText({ reps: s.reps, loadType: s.loadType, load: setLoad(s.loadType, s.loadValue, s.extraKg) })}
                     {s.isPartial ? " (partials)" : ""}
+                    {s.isFailure ? " (failure)" : ""}
                     {s.isGoodForm ? "" : " (poor form)"}
                     {s.flagAnomaly && <Badge kind="danger" className="set-flag">{(s.anomalyReason && ANOMALY_LABEL[s.anomalyReason]) || "Anomaly"}</Badge>}
                   </span>

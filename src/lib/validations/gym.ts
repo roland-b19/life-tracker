@@ -70,7 +70,7 @@ const setFields = z.object({
   isPartial: z.boolean().default(false),
   isGoodForm: z.boolean().default(true),
   flagAnomaly: z.boolean().default(false),
-  anomalyReason: z.enum(["too_heavy", "pain", "form", "other"]).optional().nullable(),
+  anomalyReason: z.enum(["too_heavy"]).optional().nullable(),
   notes: note(GYM_LIMITS.setNotes),
 });
 
