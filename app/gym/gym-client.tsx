@@ -4,6 +4,7 @@ import { weekday } from "@/lib/format-date";
 import type { MuscleGroupKey } from "@/lib/gym-muscles";
 import { decodeHistory, type HistoryWire } from "@/lib/gym-history-wire";
 import { progressSets, type PlateWeights } from "@/lib/gym-progress";
+import { recordSessionIds } from "@/lib/gym-records";
 import { useMemo, useState } from "react";
 import { Banner, Page, SmallButton } from "../components/blocks";
 import { useFolded } from "../components/categories-card";
@@ -62,6 +63,8 @@ export function GymClient({ userName, today, plateWeights, split, deload, histor
     [history, activeSession, paused, exercises],
   );
 
+  const records = useMemo(() => recordSessionIds(history, plateWeights), [history, plateWeights]);
+
   const currentDay = days.find((d) => d.id === selectedDayId);
   // The muscles the day on screen trains: the muscle map starts with them picked (it compares by content, so a new array each render is fine).
   const dayGroups = [...new Set(currentDay?.exercises.map((e) => e.muscleGroup))] as MuscleGroupKey[];
@@ -71,7 +74,7 @@ export function GymClient({ userName, today, plateWeights, split, deload, histor
       <DeloadCard today={today} deload={deload} isDeloadMode={isDeloadMode} onDeloadMode={setIsDeloadMode} busy={busy} workoutOpen={Boolean(activeSession ?? paused)} />
 
       {activeSession ? (
-        <ActiveWorkout w={w} day={days.find((d) => d.id === activeSession.splitDayId)} history={history} library={exercises} busy={busy} />
+        <ActiveWorkout w={w} day={days.find((d) => d.id === activeSession.splitDayId)} history={history} plateWeights={plateWeights} library={exercises} busy={busy} />
       ) : (
         <>
           {paused && (
@@ -98,7 +101,7 @@ export function GymClient({ userName, today, plateWeights, split, deload, histor
           <ProgressPanel today={today} sets={progress} deloadWeeks={deload.weeks} plateWeights={plateWeights} />
           <MuscleExplorer dayGroups={dayGroups} planned={days.flatMap((d) => d.exercises.map((ex) => ({ ...ex, dayName: d.name })))} />
           <CustomExercises exercises={customExercises} fold={{ folded: isFolded("custom"), onToggle: () => toggleFolded("custom") }} />
-          <HistoryCard history={history} />
+          <HistoryCard history={history} records={records} />
         </>
       )}
 

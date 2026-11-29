@@ -1752,6 +1752,40 @@ test("the set form starts at the suggestion, from the last workout that was not 
   await expect(page.getByText(/^Suggested:/)).toHaveCount(1); // the first exercise's own line only
 });
 
+// D-077: a set above the best load, or with more reps at a load, is marked PR as soon as it is logged and its workout
+// is marked in History; a set that only ties the best, and a Partial set, are not.
+test("a set that beats the best is marked PR, and so is its workout in History", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -10), exercise: EXERCISE, load: 60, reps: 6 },
+    { date: addDays(today, -3), exercise: EXERCISE, load: 62.5, reps: 6 },
+  ]);
+  // The first workout of the exercise is never a PR; the heavier second one is.
+  await expect(history(page).getByText("PR", { exact: true })).toHaveCount(1);
+
+  await startWorkout(page, DAY);
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  const setRow = (n: number) => page.locator(".set-list .entry-row").filter({ hasText: `Set ${n}:` });
+  const log = async (reps: string, load: string, partial = false) => {
+    await page.getByLabel("Reps", { exact: true }).fill(reps);
+    await page.getByLabel("Value").fill(load);
+    if (partial) await page.getByLabel("Partial reps at end").check();
+    await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  };
+  await log("6", "65"); // heavier than the best
+  await expect(setRow(1).getByText("PR", { exact: true })).toBeVisible();
+  await log("6", "65"); // ties the set before it
+  await expect(setRow(2)).toBeVisible();
+  await expect(setRow(2).getByText("PR", { exact: true })).toHaveCount(0);
+  await log("8", "70", true); // a Partial set never is
+  await expect(setRow(3)).toContainText("(partials)");
+  await expect(setRow(3).getByText("PR", { exact: true })).toHaveCount(0);
+
+  await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
+  await expect(history(page).getByText("3 workouts", { exact: true })).toBeVisible();
+  await expect(history(page).getByText("PR", { exact: true })).toHaveCount(2);
+});
+
 // D-080: Swap and Later for a busy machine are kept on the server with the open workout, so a reload and another device
 // see them, and the routine itself is never changed.
 test("Swap and Later reorder the open workout, survive a reload, show on a second page after its refresh, and leave the routine alone", async ({ signedInPage: page, browser }) => {

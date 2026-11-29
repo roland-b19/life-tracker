@@ -5,7 +5,7 @@ import { lastWorkout, suggestionText, suggestNextSet } from "@/lib/gym-suggest";
 type S = { reps: number; loadType: string; load: number };
 const entry = (date: string, sets: S[], over: Partial<HistoryEntry> = {}, id = "e1"): HistoryEntry => ({
   id: date, date, dayId: "d", dayName: "Push", durationMinutes: 50, isDeload: false, progress: null, deloadWeek: false,
-  exercises: [{ id, name: "Lift", sets: sets.map((s) => ({ plateKg: null, ...s })) }], ...over,
+  exercises: [{ id, name: "Lift", sets: sets.map((s) => ({ plateKg: null, isPartial: false, ...s })) }], ...over,
 });
 const kg = (reps: number, load: number): S => ({ reps, loadType: "kg", load });
 const today = { date: "2026-11-29", isDeload: false, splitDayId: "d" };

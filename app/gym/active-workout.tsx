@@ -1,6 +1,7 @@
 "use client";
 
-import type { HistoryEntry } from "@/lib/gym-progress";
+import type { HistoryEntry, PlateWeights } from "@/lib/gym-progress";
+import { recordSetIds } from "@/lib/gym-records";
 import { GYM_LIMITS } from "@/lib/rules";
 import { Badge, Card, Field, SmallButton } from "../components/blocks";
 import { ListBox } from "../components/lists";
@@ -74,11 +75,12 @@ const showAboveTabBar = (el: HTMLElement | null) => el?.scrollIntoView({ block: 
  * Finish, Exit or Cancel. `day` is the workout's own day; a workout without one lists the exercises of its sets, and
  * so does an exercise left the day with sets logged in this workout (they stay on screen, deletable).
  */
-export function ActiveWorkout({ w, day, history, library, busy }: { w: ReturnType<typeof useWorkout>; day: SplitDay | undefined; history: HistoryEntry[]; library: LibraryExercise[]; busy: boolean }) {
+export function ActiveWorkout({ w, day, history, plateWeights, library, busy }: { w: ReturnType<typeof useWorkout>; day: SplitDay | undefined; history: HistoryEntry[]; plateWeights: PlateWeights; library: LibraryExercise[]; busy: boolean }) {
   const session = w.activeSession;
   if (!session) return null;
   const items = workoutItems(day, session.sets, session.changes);
   const taken = items.map((e) => e.exerciseId);
+  const records = recordSetIds(session, history, plateWeights);
   const running = session.timer.running;
   return (
     <Card
@@ -108,6 +110,7 @@ export function ActiveWorkout({ w, day, history, library, busy }: { w: ReturnTyp
               exercise={exercise}
               session={session}
               history={history}
+              records={records}
               library={library}
               taken={taken}
               input={input}

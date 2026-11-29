@@ -10,7 +10,7 @@ import { ListBox, useMoreDialog } from "../components/lists";
 import { setText } from "./types";
 
 /** Finished workouts, newest first, each opening into its exercises and sets; More shows them all in a dialog. */
-export function HistoryCard({ history }: { history: HistoryEntry[] }) {
+export function HistoryCard({ history, records }: { history: HistoryEntry[]; records: Set<string> }) {
   const [isFolded, toggleFolded] = useFolded("gym");
   const [openId, setOpenId] = useState<string | null>(null);
   // One workout's row, in the card and in More's dialog; the dialog's rows name their details with their own ids, as
@@ -29,6 +29,7 @@ export function HistoryCard({ history }: { history: HistoryEntry[] }) {
           <span className="history-entry-head">
             <strong>{h.dayName ?? "Workout"}</strong>
             {h.isDeload && <Badge kind="rest">Deload</Badge>}
+            {records.has(h.id) && <Badge kind="info">PR</Badge>}
             <span className="muted number-tabular history-entry-side">{formatDMY(h.date)}</span>
             <ChevronRightIcon size={14} className="history-chevron" aria-hidden />
           </span>

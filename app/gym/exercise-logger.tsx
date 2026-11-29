@@ -94,6 +94,7 @@ export function ExerciseLogger({
   exercise,
   session,
   history,
+  records,
   library,
   taken,
   input: newInput,
@@ -113,6 +114,8 @@ export function ExerciseLogger({
   exercise: WorkoutItem;
   session: ActiveSessionData;
   history: HistoryEntry[];
+  /** The ids of the open workout's sets that are records (D-077). */
+  records: Set<string>;
   /** The catalog and the user's own exercises, for the Swap picker. */
   library: LibraryExercise[];
   /** The exercises already in today's workout: Swap does not offer them. */
@@ -236,6 +239,7 @@ export function ExerciseLogger({
                     {s.isPartial ? " (partials)" : ""}
                     {s.isFailure ? " (failure)" : ""}
                     {s.isGoodForm ? "" : " (poor form)"}
+                    {records.has(s.id) && <Badge kind="info" className="set-flag">PR</Badge>}
                     {s.flagAnomaly && <Badge kind="danger" className="set-flag">{(s.anomalyReason && ANOMALY_LABEL[s.anomalyReason]) || "Anomaly"}</Badge>}
                   </span>
                   <EditButton label={`Edit set ${s.setOrder} of ${exercise.exerciseName}`} disabled={busy} onClick={() => onEditSet(s)} />

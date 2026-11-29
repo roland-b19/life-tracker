@@ -1041,7 +1041,7 @@ export interface HistorySession {
   durationMinutes: number | null;
   isDeload: boolean;
   /** `plateKg`: what one plate weighed when a plate set was logged (D-054), null when the exercise had no weight yet. */
-  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number; plateKg: number | null }[] }[];
+  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number; plateKg: number | null; isPartial: boolean }[] }[];
 }
 
 /**
@@ -1063,6 +1063,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
       reps: workoutSets.reps,
       loadType: workoutSets.loadType,
       plateKg: workoutSets.plateKg,
+      isPartial: workoutSets.isPartial,
       loadValue: workoutSets.loadValue,
       extraKg: workoutSets.extraKg,
     })
@@ -1087,7 +1088,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
     sessions.set(r.id, s);
     let ex = s.exercises.find((e) => e.id === r.exerciseId);
     if (!ex) s.exercises.push((ex = { id: r.exerciseId, name: r.exerciseName, sets: [] }));
-    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg) });
+    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg), isPartial: r.isPartial });
   }
   return [...sessions.values()];
 }

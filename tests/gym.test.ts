@@ -1880,7 +1880,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       const list = await getWorkoutHistory(userA, "2026-01-01");
       expect(list.map((h) => h.date)).toEqual(["2026-11-03", "2026-11-01"]);
       expect(list[0]).toMatchObject({ durationMinutes: 55, isDeload: false });
-      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40, plateKg: null }]);
+      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40, plateKg: null, isPartial: false }]);
       expect(list.some((h) => h.id === open.id)).toBe(false);
       expect((await getWorkoutHistory(userA, "2026-11-02")).map((h) => h.date)).toEqual(["2026-11-03"]);
       expect(await getWorkoutHistory(userB, "2026-01-01")).toEqual([]);
@@ -1891,9 +1891,9 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     it("joins finished and open workouts, oldest first, with names, loads and the deload flag", () => {
       const history: HistorySession[] = [
         { id: "s2", date: "2026-11-05", durationMinutes: 50, isDeload: true, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45, plateKg: null }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45, plateKg: null, isPartial: false }] }] },
         { id: "s1", date: "2026-11-03", durationMinutes: 55, isDeload: false, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null }, { reps: 7, loadType: "kg", load: 40, plateKg: null }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null, isPartial: false }, { reps: 7, loadType: "kg", load: 40, plateKg: null, isPartial: false }] }] },
       ];
       const open = { id: "s3", date: "2026-11-07", isDeload: false, splitDayId: "d", splitDayName: "Push",
         sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5" }] };
