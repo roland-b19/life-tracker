@@ -25,7 +25,6 @@ import {
   SavePlateWeightInput,
   SaveSplitDayInput,
   SET_TIME_SKEW_MS,
-  SETS_LOGGED,
   WORKOUT_FINISHED,
   WORKOUT_GONE,
 } from "./validations/gym";
@@ -509,11 +508,10 @@ export async function restoreWorkoutSession(userId: string, input: RestoreSessio
 
 /**
  * Delete an open workout the user started but does not want (its sets go with it). Owner only (undefined otherwise); a
- * finished workout is history (D-039) and is refused, also from a page that still shows it open. With `onlyEmpty` (the
- * Undo of "Started") a workout with a set is refused too, whichever device logged it. Answers its timer at that moment,
- * which Undo puts back.
+ * finished workout is history (D-039) and is refused, also from a page that still shows it open. Answers its timer at
+ * that moment, which Undo puts back.
  */
-export async function cancelWorkoutSession(userId: string, sessionId: string, onlyEmpty = false) {
+export async function cancelWorkoutSession(userId: string, sessionId: string) {
   return db.transaction(async (tx) => {
     // A Finish or a set at the same moment lands before the Cancel (and is seen here) or after it (and is refused).
     await lockUser(tx, "session", userId);
@@ -521,10 +519,6 @@ export async function cancelWorkoutSession(userId: string, sessionId: string, on
     const [row] = await tx.select({ durationMinutes: workoutSessions.durationMinutes }).from(workoutSessions).where(mine);
     if (!row) return undefined;
     if (row.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
-    if (onlyEmpty) {
-      const [set] = await tx.select({ id: workoutSets.id }).from(workoutSets).where(eq(workoutSets.sessionId, sessionId)).limit(1);
-      if (set) throw new Refusal(SETS_LOGGED);
-    }
     const [deleted] = await tx.delete(workoutSessions).where(mine).returning();
     return { id: deleted.id, timer: workoutTimer(deleted) };
   });

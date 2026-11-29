@@ -57,7 +57,6 @@ import {
   NOTES_CHANGED,
   REPS_RANGE,
   ROUTINE_RANGE,
-  SETS_LOGGED,
   WORKOUT_FINISHED,
   WORKOUT_GONE,
   ZERO_LOAD,
@@ -1277,28 +1276,6 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(await cancelSessionAction({ id: id })).toEqual(refused(SIGNED_OUT));
       expect(await sessionsOf(userA)).toEqual(before);
       expect(await setCount(id)).toBe(1);
-    });
-
-    // The Undo of "Started" sends onlyEmpty (D-046): a set logged meanwhile, on any device, keeps the workout.
-    it("with onlyEmpty, refuses a workout that has a set and deletes nothing; another user and signed out learn nothing", async () => {
-      const id = await startWithSet(userA);
-      const before = await sessionsOf(userA);
-      expect(await cancelSessionAction({ id: id, onlyEmpty: true })).toEqual(refused(SETS_LOGGED));
-      expect(await sessionsOf(userA)).toEqual(before);
-      expect(await setCount(id)).toBe(1);
-      authState.id = userB;
-      expect(await cancelSessionAction({ id: id, onlyEmpty: true })).toEqual(refused(WORKOUT_GONE));
-      authState.id = "";
-      expect(await cancelSessionAction({ id: id, onlyEmpty: true })).toEqual(refused(SIGNED_OUT));
-      expect(await sessionsOf(userA)).toEqual(before);
-      expect(await setCount(id)).toBe(1);
-    });
-
-    it("with onlyEmpty, lets the owner cancel a workout with no set", async () => {
-      authState.id = userA;
-      const { session } = succeeded(await addSessionAction(await startInput(userA)));
-      expect(succeeded(await cancelSessionAction({ id: session.id, onlyEmpty: true })).timer.running).toBe(true);
-      expect(await sessionsOf(userA)).toEqual([]);
     });
 
     /**
