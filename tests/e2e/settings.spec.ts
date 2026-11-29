@@ -5,12 +5,9 @@ import {
   appearance,
   asOwner,
   center,
-  dismissToast,
   expectNoSeriousViolations,
-  expectToastWithoutUndo,
   holdWrites,
   hydrationWarnings,
-  pauseClock,
   signInThroughForm,
   test,
   theme,
@@ -100,7 +97,6 @@ test("a signed-in user connects Claude, with a refusal for a bad token and Undo,
 test("a signed-in user replaces the token and disconnects, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
   await openSettings(page);
   await connect(page, fakeToken());
-  await dismissToast(page, "Connected Claude");
 
   // Replace: the form is titled "Edit token"; Undo puts the earlier token back, so the account stays connected.
   await claudeCard(page).getByRole("button", { name: "Replace the Claude token" }).click();
@@ -121,7 +117,6 @@ test("a signed-in user replaces the token and disconnects, with Undo for each, a
 
   // Connect again, disconnect, then Undo: the account comes back, also after a reload.
   await connect(page, fakeToken());
-  await dismissToast(page, "Connected Claude");
   await andSettle(page, () => claudeCard(page).getByRole("button", { name: "Disconnect Claude" }).click());
   await expect(notConnected(page)).toBeVisible();
   await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
@@ -142,7 +137,7 @@ async function pick(page: Page, choice: "Auto" | "Light" | "Dark") {
   await expect(appearance(page).getByRole("tab", { name: choice, exact: true })).toHaveAttribute("aria-selected", "true");
 }
 
-test("a signed-in user picks Light or Dark for this device, with Undo, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user picks Light or Dark for this device, with no toast, undone by the same switch, also after a reload", async ({ signedInPage: page }) => {
   // The script in <head> changes <html> before React hydrates; React must not warn about either (InlineScript).
   const reactWarnings = hydrationWarnings(page);
 
@@ -154,14 +149,14 @@ test("a signed-in user picks Light or Dark for this device, with Undo, also afte
   const light = await pageColor(page);
   expect(light).not.toBe(dark);
 
-  // Light against a dark system; Undo puts Auto back, and the page follows the system again.
+  // Light against a dark system, with no toast (D-066); Auto, picked again, undoes it, and the page follows the system
+  // again.
   await page.emulateMedia({ colorScheme: "dark" });
   await pick(page, "Light");
-  await expect(page.getByText("Appearance set to Light")).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   expect(await theme(page)).toBe("light");
   expect(await pageColor(page)).toBe(light);
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(appearance(page).getByRole("tab", { name: "Auto", exact: true })).toHaveAttribute("aria-selected", "true");
+  await pick(page, "Auto");
   expect(await theme(page)).toBe("auto");
   expect(await pageColor(page)).toBe(dark);
   await openSettings(page);
@@ -211,16 +206,14 @@ test("a signed-in user picks Light or Dark for this device, with Undo, also afte
   expect(reactWarnings).toEqual([]);
 });
 
-test("a second theme change takes the first toast's Undo away; its own Undo puts the first change back [D-040, D-047]", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// A theme pick is a write with no toast (D-066): it takes an older Undo toast away, since that Undo would no longer be
+// the last change.
+test("a theme pick takes an older Undo toast away", async ({ signedInPage: page }) => {
   await openSettings(page);
-  await pauseClock(page);
+  await connect(page, fakeToken());
+  await expect(undoIn(page, "Connected Claude")).toBeVisible();
   await pick(page, "Dark");
-  await expect(undoIn(page, "Appearance set to Dark")).toBeVisible();
-  await pick(page, "Light");
-  await expectToastWithoutUndo(page, "Appearance set to Dark");
-  await undoIn(page, "Appearance set to Light").click();
-  await expect(appearance(page).getByRole("tab", { name: "Dark", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   expect(await theme(page)).toBe("dark");
 });
 

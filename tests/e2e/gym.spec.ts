@@ -13,7 +13,6 @@ import {
   countWrites,
   dismissToast,
   expectNoSeriousViolations,
-  expectToastWithoutUndo,
   headIsQuiet,
   holdRefreshes,
   holdWrites,
@@ -67,16 +66,22 @@ async function pickDay(page: Page, name: string) {
   await expect(page.getByRole("region", { name })).toBeVisible();
 }
 
+// The workout card shows the start, with no toast; Cancel workout takes it back (D-066). Shift ends Start's tap burst
+// (D-043): the next step may tap a button of the card on the spot Start had.
 async function startWorkout(page: Page, name: string) {
   await andSettle(page, () => page.getByRole("region", { name: "Training days" }).getByRole("button", { name: `Start ${name}`, exact: true }).click());
   await expect(page.getByRole("timer", { name: "Workout time" })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
 }
 
-// Opens the exercise (a closed exercise shows no set form) and logs one set of 5 reps at 60 kg; reps start at the day's minimum.
+// Opens the exercise (a closed exercise shows no set form) and logs one set of 5 reps at 60 kg; reps start at the day's
+// minimum, so the set is inside its target and shows no toast (D-066).
 async function logSet(page: Page) {
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   // Ends Log set's tap burst (D-043): the next step may scroll its button onto the spot Log set had on screen.
   await page.keyboard.press("Shift");
 }
@@ -128,31 +133,31 @@ test("the Gym page has no serious violations, also with a day's editor open and 
   await expectNoSeriousViolations(page);
 });
 
-test("a signed-in user starts a workout, logs a set and finishes it, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user starts a workout, logs a set and finishes it, each taken back, also after a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await expect(page.getByText("No finished workouts yet.")).toBeVisible();
 
-  // Start; Undo is allowed while nothing is logged and takes the user back to the list.
+  // Start shows no toast; Cancel workout takes it back to the list, with nothing left after a reload (D-066).
   await startWorkout(page, DAY);
-  await expect(page.getByText(`Started "${DAY}"`)).toBeVisible();
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await page.getByRole("button", { name: "Cancel workout" }).click();
+  await andSettle(page, () => page.getByRole("button", { name: "Delete", exact: true }).click());
   await expect(page.getByRole("region", { name: "Training days" })).toBeVisible();
   await expect(page.getByRole("timer", { name: "Workout time" })).toBeHidden();
   await openGym(page);
   await expect(banner(page)).toBeHidden();
 
-  // Start again and log a set; Undo takes the set away, logging again brings it back.
+  // Start again and log a set, with no toast; the set's Delete takes it away, logging again brings it back.
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await expect(page.getByText("Added set 1")).toBeVisible();
   await expect(page.getByText(SET_LINE)).toBeVisible();
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await andSettle(page, () => page.getByRole("button", { name: `Delete set 1 of ${EXERCISE}` }).click());
   await expect(page.getByText(SET_LINE)).toBeHidden();
-  await expect(toast(page, "Added set 1")).toBeHidden(); // the Undo closed the toast
+  await expect(page.getByText("Removed set 1")).toBeVisible();
+  await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
   await expect(page.getByText(SET_LINE)).toBeVisible();
-  await dismissToast(page, "Added set 1");
+  // The new set is the next write: it takes the delete's Undo toast away (D-066).
+  await expect(toast(page, "Removed set 1")).toHaveCount(0);
 
   // Finish: the workout goes to History. Undo reopens it, also after a reload.
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
@@ -180,9 +185,7 @@ test("a signed-in user starts a workout, logs a set and finishes it, with Undo f
 test("a signed-in user cancels a workout and its sets, with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
 
   // Cancel asks first; Keep leaves the workout as it was.
   await page.getByRole("button", { name: "Cancel workout" }).click();
@@ -227,14 +230,15 @@ async function openEditor(page: Page) {
 // A routine row's drag handle in the day editor.
 const dragHandle = (editor: Locator, name: string) => editor.getByRole("button", { name: `Drag ${name} to reorder` });
 
-// Creates an exercise from the open editor: "Create and add" puts it into the routine being edited, as row `row`.
+// Creates an exercise from the open editor: "Create and add" puts it into the routine being edited, as row `row`, with
+// no toast (D-066). Shift ends the tap burst (D-043): the next step may tap a button on the spot "Create and add" had.
 async function createExercise(page: Page, editor: Locator, name: string, row: number) {
   await editor.getByRole("button", { name: "New exercise" }).click();
   await editor.getByLabel("New exercise").fill(name);
   await andSettle(page, () => editor.getByRole("button", { name: "Create and add" }).click(), `"name":"${name}"`);
-  await expect(page.getByText(`Created "${name}"`)).toBeVisible();
   await expect(editor.getByText(`${row}. ${name}`)).toBeVisible();
-  await dismissToast(page, `Created "${name}"`);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
 }
 
 const mine = (page: Page) => page.getByRole("region", { name: "My exercises" });
@@ -383,30 +387,25 @@ async function renameExercise(page: Page, from: string, to: string) {
   await page.keyboard.press("Shift");
 }
 
-// Each Undo toast names the exercise it touches (D-040): a newer toast about the same exercise takes the older toast's
-// Undo away, so the older Undo never writes over the newer change; a toast about another exercise keeps its own. The
-// page's clock stands still from the first toast on and moves 1 s only, for the refresh that shows a's new name, so no
-// toast runs out (it stays 5 s) however slow the machine is.
-test("a newer toast about the same custom exercise takes the older toast's Undo away", async ({ signedInPage: page }) => {
+// One Undo toast at a time (D-066): a newer change's toast replaces the older one, about the same exercise or another,
+// so the older Undo never writes over the newer change. An Undo toast has no timer, so the clock runs as it is.
+test("a newer custom exercise toast replaces the older one", async ({ signedInPage: page }) => {
   const [a, b] = [exerciseName(), exerciseName()];
   const [a2, b2] = [`${a} renamed`, `${b} renamed`];
-  await page.clock.install();
   await openGym(page);
   await customExercises(page, [a, b]);
-  await pauseClock(page);
 
   // The same exercise: rename a, then delete it.
   await renameExercise(page, a, a2);
-  await page.clock.runFor(1000);
   await expect(undoIn(page, `Saved "${a2}"`)).toBeVisible();
   await andSettle(page, () => mine(page).getByRole("button", { name: `Delete ${a2}` }).click());
   await expect(undoIn(page, `Removed "${a2}"`)).toBeVisible();
-  await expectToastWithoutUndo(page, `Saved "${a2}"`);
+  await expect(toast(page, `Saved "${a2}"`)).toHaveCount(0);
 
-  // Another exercise: renaming b leaves the delete of a its Undo.
+  // Another exercise: renaming b replaces the delete of a's toast.
   await renameExercise(page, b, b2);
   await expect(undoIn(page, `Saved "${b2}"`)).toBeVisible();
-  await expect(undoIn(page, `Removed "${a2}"`)).toBeVisible();
+  await expect(toast(page, `Removed "${a2}"`)).toHaveCount(0);
 });
 
 // A double tap with the page's clock standing still (`page.clock`, installed before the page opens): the second tap comes
@@ -745,8 +744,9 @@ test("the custom exercise form opened again after another exercise's save still 
   // The second save goes once the first one answers, so its answer comes last.
   await andSettle(page, () => release(), `"name":"${bNew}"`);
   await expect(form).toBeHidden();
-  await expect(toast(page, `Saved "${aNew}"`)).toBeVisible();
+  // One toast at a time (D-066): the second save's answer comes last, so its toast replaces the first one's.
   await expect(toast(page, `Saved "${bNew}"`)).toBeVisible();
+  await expect(toast(page, `Saved "${aNew}"`)).toHaveCount(0);
   const userId = await signedInUserId(page);
   const { rows } = await asOwner((admin) =>
     admin.query("SELECT name FROM exercises WHERE user_id = $1 AND name = ANY($2) ORDER BY name", [userId, [a, b, aNew, bNew]]),
@@ -939,8 +939,8 @@ test("the day editor opened again after leaving the page, whose save then answer
 
 // "Create and add" inside the day editor answers only the opening it was sent from (D-047). Sent, then the editor's
 // Cancel and the editor opened again: the new opening starts with its own Save free, and the held answer changes nothing
-// in it. Its toasts still show: a new exercise stays in the library with its "Created" toast, whose Undo deletes it; a
-// lost answer says so in a toast. `name` is held from the first opening.
+// in it. Its toasts still show: a new exercise the screen no longer shows stays in the library with its "Created" toast,
+// whose Undo deletes it (D-066); a lost answer says so in a toast. `name` is held from the first opening.
 async function createHeldThenReopen(page: Page, name: string) {
   const release = await holdWrites(page, `"name":"${name}"`);
   let editor = await openEditor(page);
@@ -964,21 +964,18 @@ test("a Create and add answered after the day editor's Cancel leaves the editor 
   await openGym(page);
   const [name, other] = [exerciseName(), exerciseName()];
   const { editor, release } = await createHeldThenReopen(page, name);
-  // A new exercise made in the new opening goes out after the held one (server actions go one at a time) and into it.
-  await editor.getByRole("button", { name: "New exercise" }).click();
-  await editor.getByLabel("New exercise").fill(other);
-  await editor.getByRole("button", { name: "Create and add" }).click();
-  await andSettle(page, () => release(), `"name":"${other}"`);
-  await expect(toast(page, `Created "${name}"`)).toBeVisible();
-  await expect(toast(page, `Created "${other}"`)).toBeVisible();
-  await expect(editor.getByText(`8. ${other}`)).toBeVisible();
-  await expect(editor.getByRole("button", { name: /^Remove / })).toHaveCount(8);
-  await expect(editor.getByRole("button", { name: `Remove ${name}` })).toHaveCount(0);
+  await andSettle(page, () => release(), `"name":"${name}"`);
+  await expect(undoIn(page, `Created "${name}"`)).toBeVisible();
+  await expect(editor.getByRole("button", { name: /^Remove / })).toHaveCount(7);
   await expect(editor.getByRole("button", { name: "Save" })).toBeEnabled();
   await expect(editor.getByRole("alert")).toHaveCount(0);
-
   await andSettle(page, () => undoIn(page, `Created "${name}"`).click());
+  await expect(toast(page, `Created "${name}"`)).toHaveCount(0);
+
+  // A new exercise made in the new opening goes into it, with no toast.
+  await createExercise(page, editor, other, 8);
   await expect(editor.getByRole("button", { name: /^Remove / })).toHaveCount(8);
+  await expect(editor.getByRole("button", { name: `Remove ${name}` })).toHaveCount(0);
   const userId = await signedInUserId(page);
   const { rows } = await asOwner((admin) =>
     admin.query("SELECT name FROM exercises WHERE user_id = $1 AND name = ANY($2)", [userId, [name, other]]),
@@ -1014,7 +1011,6 @@ test("saving this week as a deload week turns the deload switch on without a rel
   // D-038: the whole week stays out of progress, as the card says.
   await expect(page.getByText("Deload weeks stay out of the progress chart and the week-before comparisons.")).toBeVisible();
   await expect(deloadSwitch).toBeChecked();
-  await dismissToast(page, "Saved deload weeks");
 
   // The workout is stored as a deload one: its card says so, also after a reload.
   await startWorkout(page, DAY);
@@ -1322,31 +1318,6 @@ test("Cancel on one device of a workout another device finished is refused, clos
   await expect(history(page).getByText("1 workout", { exact: true })).toBeVisible();
 });
 
-// D-046: the Undo of "Started" deletes the workout only while the server finds no set, so a set another device logged stays.
-test("Undo of Started after another device logged a set is refused with the server's reason, and the set stays", async ({ signedInPage: page, browser }) => {
-  await openGym(page);
-  await startWorkout(page, DAY);
-  // Held under the mouse, the toast keeps its Undo while the other device works.
-  await toast(page, `Started "${DAY}"`).hover();
-  // This page's own refresh first: after the other device's set, a refresh would show it here.
-  await refreshesDone(page);
-  const other = await otherDevice(browser, page);
-  await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
-  await logSet(other);
-  await expect(other.getByText(SET_LINE)).toBeVisible();
-  await other.context().close();
-
-  await andSettle(page, () => undoIn(page, `Started "${DAY}"`).click());
-  await expect(toast(page, "Sets are logged; use Cancel workout instead.")).toBeVisible();
-  // Read once the toast shows (its buttons render with it): a check that waits would pass once the toast runs out.
-  expect(await toast(page, "Sets are logged; use Cancel workout instead.").getByRole("button", { name: "Retry" }).count()).toBe(0);
-  await expect(page.getByRole("timer", { name: "Workout time" })).toBeVisible();
-  const userId = await signedInUserId(page);
-  expect(await setCount(userId)).toBe(1);
-  const { rows } = await asOwner((admin) => admin.query("SELECT duration_minutes FROM workout_sessions WHERE user_id = $1", [userId]));
-  expect(rows).toEqual([{ duration_minutes: null }]);
-});
-
 // D-034: the open workout follows the server, so this page shows what another device did after its next refresh, with
 // no reload: a pause, a set, and a Finish that takes the workout off the screen with a toast saying so.
 test("a workout paused, logged into and finished on another device shows so here after a refresh, with no reload", async ({
@@ -1357,7 +1328,6 @@ test("a workout paused, logged into and finished on another device shows so here
   await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   const refresh = async () => {
@@ -1374,7 +1344,7 @@ test("a workout paused, logged into and finished on another device shows so here
     await other.keyboard.press("Shift");
     await andSettle(other, () => other.getByRole("button", { name: "Pause", exact: true }).click());
     await logSet(other);
-    await expect(other.getByText("Added set 1")).toBeVisible();
+    await expect(other.getByText(SET_LINE)).toBeVisible();
 
     await refresh();
     await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
@@ -1396,7 +1366,6 @@ test("a workout paused, logged into and finished on another device shows so here
 test("a workout paused in one page shows the same paused time in another after its refresh", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   // Two minutes already counted, so a time of 0:00 cannot match by chance.
   const userId = await signedInUserId(page);
   await asOwner((admin) =>
@@ -1407,8 +1376,8 @@ test("a workout paused in one page shows the same paused time in another after i
   await expect(banner(other)).toBeVisible();
 
   await andSettle(page, () => page.getByRole("button", { name: "Pause", exact: true }).click());
-  await expect(page.getByText("Paused the timer")).toBeVisible();
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await openGym(other);
   const sub = banner(other).getByText(/· 0 sets logged · 2:\d\d$/);
   await expect(sub).toBeVisible();
@@ -1422,7 +1391,6 @@ test("finishing a workout with no sets removes it, with an Undo that brings it b
   const removed = "No sets logged: the workout was removed";
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
   await expect(page.getByText(removed)).toBeVisible();
   await expect(page.getByText("No finished workouts yet.")).toBeVisible();
@@ -1461,10 +1429,8 @@ test("a double tap on Start or on Finish writes once", async ({ signedInPage: pa
   await pickDay(page, DAY);
   const start = page.getByRole("region", { name: "Training days" }).getByRole("button", { name: `Start ${DAY}`, exact: true });
   expect(await guardedBurst(page, start)).toEqual({ writes: 1, clicks: 1 });
-  await expect(page.getByText(`Started "${DAY}"`)).toBeVisible();
-  await dismissToast(page, `Started "${DAY}"`);
+  await expect(page.getByRole("timer", { name: "Workout time" })).toBeVisible();
   await logSet(page);
-  await dismissToast(page, "Added set 1");
 
   const finish = page.getByRole("button", { name: "Finish workout" });
   await finish.scrollIntoViewIfNeeded();
@@ -1473,21 +1439,18 @@ test("a double tap on Start or on Finish writes once", async ({ signedInPage: pa
   await expect(history(page).getByText("1 workout", { exact: true })).toBeVisible();
 });
 
-// D-040: the day's Save toast names the day's row, so a newer save of the day takes the older Undo away. The page's
-// clock stands still from the first save on and moves 1 s only, for the refresh, so neither toast runs out.
-test("a second save of a day takes the first save's Undo away", async ({ signedInPage: page }) => {
+// One Undo toast at a time (D-066): a second save of the day replaces the first save's toast, so the older Undo never
+// writes over the newer save.
+test("a second save of a day replaces the first save's toast", async ({ signedInPage: page }) => {
   const id = randomUUID().slice(0, 8);
   const [first, second] = [`Upper ${id} one`, `Upper ${id} two`];
-  await page.clock.install();
   await openGym(page);
   const editor = await openEditor(page);
   await editor.getByLabel("Name", { exact: true }).fill(first);
-  await pauseClock(page);
   await andSettle(page, () => editor.getByRole("button", { name: "Save" }).click(), `"name":"${first}"`);
   await expect(editor).toBeHidden();
   await expect(undoIn(page, `Saved "${first}"`)).toBeVisible();
   await page.keyboard.press("Shift"); // ends the Save's tap burst (D-043)
-  await page.clock.runFor(1000); // the refresh that shows the day's new name
 
   await page.getByRole("button", { name: `Edit ${first}` }).click();
   await expect(editor).toBeVisible();
@@ -1495,7 +1458,7 @@ test("a second save of a day takes the first save's Undo away", async ({ signedI
   await andSettle(page, () => editor.getByRole("button", { name: "Save" }).click(), `"name":"${second}"`);
   await expect(editor).toBeHidden();
   await expect(undoIn(page, `Saved "${second}"`)).toBeVisible();
-  await expectToastWithoutUndo(page, `Saved "${first}"`);
+  await expect(toast(page, `Saved "${first}"`)).toHaveCount(0);
 });
 
 // A save refused because an exercise of the day was deleted elsewhere leaves the editor open; after the page's refresh
@@ -1554,19 +1517,13 @@ test("Start on another day after today's workout is finished is refused, and the
 });
 
 // D-040, D-047: an Undo the server refuses says why, in the server's words, with no Retry: the server has answered.
-// The page's clock stands still from Finish on and moves 1 s only, for the refresh, so the Removed toast does not run
-// out while the other device loads and starts its workout.
 test("Undo of a workout removed for having no sets, refused because another device started one, shows the server's reason", async ({ signedInPage: page, browser }) => {
   const removed = "No sets logged: the workout was removed";
-  await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
-  await pauseClock(page);
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
   await expect(page.getByText(removed)).toBeVisible();
   // This page's own refresh first: after the other device's Start, a refresh would show its workout here.
-  await page.clock.runFor(1000);
   await refreshesDone(page);
   const other = await otherDevice(browser, page);
   await startWorkout(other, DAY);
@@ -1585,7 +1542,6 @@ test("Undo of a workout removed on Finish because another device deleted its set
   const removed = "No sets logged: the workout was removed";
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
   await expect(page.getByText(SET_LINE)).toBeVisible();
   // This page's own refresh first: after the other device's delete, a refresh would take the set off this page.
@@ -1607,49 +1563,56 @@ test("Undo of a workout removed on Finish because another device deleted its set
   await expect(banner(page).getByText(`${DAY} · 0 sets logged`)).toBeVisible();
 });
 
-// D-040: a newer change to the workout takes the Undo away from the older toasts that touch it. The page's clock stands
-// still from the start on, so no toast runs out.
-test("Pause takes the Started toast's Undo away, and Resume the Paused toast's", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// D-066: the timer's Pause and Resume show no toast; each is a change, so it takes an older Undo toast away.
+test("Pause and Resume show no toast and take a set delete's Undo toast away", async ({ signedInPage: page }) => {
   await openGym(page);
-  await pauseClock(page);
   await startWorkout(page, DAY);
-  const started = `Started "${DAY}"`;
-  await expect(undoIn(page, started)).toBeVisible();
+  await logSet(page);
+  await andSettle(page, () => page.getByRole("button", { name: `Delete set 1 of ${EXERCISE}` }).click());
+  await expect(undoIn(page, "Removed set 1")).toBeVisible();
 
   await andSettle(page, () => page.getByRole("button", { name: "Pause", exact: true }).click());
-  await expect(undoIn(page, "Paused the timer")).toBeVisible();
-  await expectToastWithoutUndo(page, started);
+  await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await page.keyboard.press("Shift"); // ends the Pause's tap burst (D-043): Resume is on the same spot
 
   await andSettle(page, () => page.getByRole("button", { name: "Resume", exact: true }).click());
-  await expect(undoIn(page, "Resumed the timer")).toBeVisible();
-  await expectToastWithoutUndo(page, "Paused the timer");
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 });
 
-// D-039: a finished workout takes no set changes, so Finish takes the Undo away from its sets' toasts. The page's clock
-// stands still from the set on, so its toast does not run out.
-test("Finish takes the Undo away from an Added set toast", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// D-066: a set inside its target shows no toast; one below it says so, with an Undo that takes it away. Finish then
+// takes that toast away (D-039: a finished workout takes no set changes).
+test("a set below its target shows a toast whose Undo takes it away, and Finish takes the toast away", async ({ signedInPage: page }) => {
+  const below = /Set 1: 3 × 60 kg/;
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
-  await pauseClock(page);
-  await logSet(page);
-  await expect(undoIn(page, "Added set 1")).toBeVisible();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("3");
+  await page.getByLabel("Value").fill("60");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  const added = toast(page, /^Added set 1 \(below the \d+ – \d+ target\)/);
+  await expect(added.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByText(below)).toBeVisible();
+  await andSettle(page, () => added.getByRole("button", { name: "Undo" }).click());
+  await expect(page.getByText(below)).toBeHidden();
+  await expect(added).toHaveCount(0);
 
+  await page.keyboard.press("Shift"); // ends the Undo's tap burst (D-043)
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.getByText(below)).toBeVisible();
+  await expect(added).toBeVisible();
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
   await expect(undoIn(page, "Finished the workout")).toBeVisible();
-  await expectToastWithoutUndo(page, "Added set 1");
+  await expect(added).toHaveCount(0);
 });
 
 const notes = (page: Page) => page.getByLabel("Session notes (optional)");
 
-// GYMB-03: the notes are saved with the open workout, on leaving the field (with Undo) and before Exit or Finish.
-test("the workout's notes are kept when leaving it, after a reload and on Finish, with Undo", async ({ signedInPage: page }) => {
+// GYMB-03: the notes are saved with the open workout, on leaving the field (with no toast, D-066) and before Exit or Finish.
+test("the workout's notes are kept when leaving it, after a reload and on Finish", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await notes(page).fill("Felt strong");
   await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click(), "Felt strong");
   await expect(banner(page)).toBeVisible();
@@ -1657,14 +1620,15 @@ test("the workout's notes are kept when leaving it, after a reload and on Finish
   await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
   await expect(notes(page)).toHaveValue("Felt strong");
 
-  // Leaving the field saves the change, and its Undo brings the earlier notes back.
+  // Leaving the field saves the change, with no toast; typing the earlier notes back takes it back.
   await notes(page).fill("Felt strong, slept badly");
   await andSettle(page, () => notes(page).blur(), "slept badly");
-  await andSettle(page, () => undoIn(page, "Saved the notes").click());
-  await expect(notes(page)).toHaveValue("Felt strong");
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await openGym(page);
   await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
-  await expect(notes(page)).toHaveValue("Felt strong");
+  await expect(notes(page)).toHaveValue("Felt strong, slept badly");
+  await notes(page).fill("Felt strong");
+  await andSettle(page, () => notes(page).blur(), "Felt strong");
 
   // Finish saves notes typed and not saved yet.
   await logSet(page);
@@ -1680,7 +1644,6 @@ test("the workout's notes are kept when leaving it, after a reload and on Finish
 test("notes of only an invisible character do not stop Exit, Finish or Cancel", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await notes(page).fill("\u200B");
   await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click());
   await expect(banner(page)).toBeVisible();
@@ -1868,13 +1831,11 @@ test("a workout finished on another device before the first refresh after Start 
 test("notes refused because another page changed them show the other page's notes before the text typed here, and the next try saves both", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   const other = await page.context().newPage();
   await openGym(other);
   await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
   await notes(other).fill("From the other page");
   await andSettle(other, () => notes(other).blur(), "From the other page");
-  await expect(other.getByText("Saved the notes")).toBeVisible();
   await other.close();
 
   await notes(page).fill("From this page");
@@ -1893,38 +1854,6 @@ test("notes refused because another page changed them show the other page's note
   const userId = await signedInUserId(page);
   const { rows } = await asOwner((admin) => admin.query("SELECT notes FROM workout_sessions WHERE user_id = $1", [userId]));
   expect(rows).toEqual([{ notes: "From the other page From this page" }]);
-});
-
-// D-046: a refused Undo of "Saved the notes" takes the server's notes as the next save's start, as a refused save does.
-test("Undo of saved notes refused because another page changed them leaves the next save free to go", async ({ signedInPage: page }) => {
-  await openGym(page);
-  await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
-  await notes(page).fill("From this page");
-  await andSettle(page, () => notes(page).blur(), "From this page");
-  // Held under the mouse, the toast keeps its Undo while the other page works.
-  await toast(page, "Saved the notes").hover();
-  const other = await page.context().newPage();
-  await openGym(other);
-  await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
-  await expect(notes(other)).toHaveValue("From this page");
-  await notes(other).fill("From the other page");
-  await andSettle(other, () => notes(other).blur(), "From the other page");
-  await expect(other.getByText("Saved the notes")).toBeVisible();
-  await other.close();
-
-  await andSettle(page, () => undoIn(page, "Saved the notes").click());
-  await expect(toast(page, "These notes changed on another device. Check them and try again.")).toBeVisible();
-  await expect(notes(page)).toHaveValue("From this page");
-  // The refresh after the refusal brings the server's notes; React commits it a few tasks after its response.
-  await refreshesDone(page);
-  await page.evaluate(headIsQuiet);
-  await notes(page).fill("Second try");
-  await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click(), "Second try");
-  await expect(banner(page)).toBeVisible();
-  const userId = await signedInUserId(page);
-  const { rows } = await asOwner((admin) => admin.query("SELECT notes FROM workout_sessions WHERE user_id = $1", [userId]));
-  expect(rows).toEqual([{ notes: "Second try" }]);
 });
 
 // Server notes another device saved, written straight to the database: this page's next notes save is refused.
@@ -1958,7 +1887,6 @@ async function exitSaves(page: Page, saved: string) {
 test("notes refused while the field already holds the server's notes are not doubled", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await refreshesDone(page);
   await setServerNotes(page, "Shared");
   await refusedNotes(page, "Shared and more");
@@ -1969,7 +1897,6 @@ test("notes refused while the field already holds the server's notes are not dou
 test("a second notes refusal after the merged notes were saved elsewhere does not double them", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await refreshesDone(page);
   await setServerNotes(page, "X");
   await refusedNotes(page, "Mine");
@@ -1987,7 +1914,6 @@ test("a second notes refusal after the merged notes were saved elsewhere does no
 test("short server notes inside the typed text are still put first after a notes refusal [D-047]", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await refreshesDone(page);
   await setServerNotes(page, "5");
   await refusedNotes(page, "Bench 5x5");
@@ -1999,7 +1925,6 @@ test("short server notes inside the typed text are still put first after a notes
 test("server notes held as a whole word inside the typed text are not doubled after a notes refusal [D-047]", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await refreshesDone(page);
   await setServerNotes(page, "squat");
   await refusedNotes(page, "bench squat");
@@ -2043,7 +1968,6 @@ for (const { refusal, error, type } of NOT_ENDING) {
     await page.clock.install();
     await openGym(page);
     await startWorkout(page, DAY);
-    await dismissToast(page, `Started "${DAY}"`);
     await type(page);
     await pauseClock(page);
     const writes = countWrites(page);
@@ -2062,7 +1986,6 @@ for (const { refusal, error, type } of NOT_ENDING) {
 test("a notes save waiting behind a refusal that does not end the workout is sent, and Exit goes on", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await typeTooLong(page, "Held ");
   const release = await holdWrites(page, "Held ");
   await notes(page).blur();
@@ -2072,19 +1995,22 @@ test("a notes save waiting behind a refusal that does not end the workout is sen
   await release();
   await expect(banner(page)).toBeVisible();
   await expect(toast(page, `Too long (max ${GYM_LIMITS.sessionNotes})`)).toHaveCount(1);
-  await expect(toast(page, "Saved the notes")).toHaveCount(1);
   const userId = await signedInUserId(page);
   const { rows } = await asOwner((admin) => admin.query("SELECT notes FROM workout_sessions WHERE user_id = $1", [userId]));
   expect(rows).toEqual([{ notes: "Second try" }]);
 });
 
-// GYMB-05: Undo of "Added set" after another device deleted that set leaves nothing behind, not a row that is not saved.
+// GYMB-05: Undo of "Added set" (a set below its target, D-066) after another device deleted that set leaves nothing
+// behind, not a row that is not saved.
 test("Undo of an added set another device already deleted adds no row back", async ({ signedInPage: page, browser }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
-  await logSet(page);
-  await expect(undoIn(page, "Added set 1")).toBeVisible();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("3");
+  await page.getByLabel("Value").fill("60");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  const undo = undoIn(page, /^Added set 1 \(below/);
+  await expect(undo).toBeVisible();
   // This page's own refresh first: after the other device's delete, a refresh would take the set off this page.
   await refreshesDone(page);
   const other = await otherDevice(browser, page);
@@ -2094,20 +2020,21 @@ test("Undo of an added set another device already deleted adds no row back", asy
   await expect(other.getByText("Removed set 1")).toBeVisible();
   await other.context().close();
 
-  await andSettle(page, () => undoIn(page, "Added set 1").click());
+  await andSettle(page, () => undo.click());
   // A set logged next is the only row: the deleted one did not come back.
   await page.getByLabel("Value").fill("70");
+  await page.keyboard.press("Shift"); // ends the Undo's tap burst (D-043)
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
-  await expect(page.getByText(/Set 1: 5 × 70 kg/)).toBeVisible();
-  await expect(page.getByText(SET_LINE)).toBeHidden();
+  await expect(page.getByText(/Set 1: 3 × 70 kg/)).toBeVisible();
+  await expect(page.getByText(/Set 1: 3 × 60 kg/)).toBeHidden();
   expect(await setCount(await signedInUserId(page))).toBe(1);
 });
 
 // D-046: Undo of a deleted set whose number a set logged meanwhile took shows it under the number the server gave it.
-test("Undo of a deleted set 3 after a new set 3 was logged shows it as set 4, without a reload", async ({ signedInPage: page }) => {
+// The new set comes from another page: one logged here would take the delete's Undo toast away (D-066).
+test("Undo of a deleted set 3 after another page logged a new set 3 shows it as set 4, without a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
   for (const kg of ["60", "70"]) {
     await page.getByLabel("Value").fill(kg);
@@ -2117,9 +2044,14 @@ test("Undo of a deleted set 3 after a new set 3 was logged shows it as set 4, wi
   await expect(page.getByText(/Set 3: 5 × 70 kg/)).toBeVisible();
   await andSettle(page, () => page.getByRole("button", { name: `Delete set 3 of ${EXERCISE}` }).click());
   await expect(page.getByText(/Set 3: 5 × 70 kg/)).toBeHidden();
-  await page.getByLabel("Value").fill("80");
-  await page.keyboard.press("Shift");
-  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  const other = await page.context().newPage();
+  await openGym(other);
+  await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
+  await other.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await other.getByLabel("Value").fill("80");
+  await andSettle(other, () => other.getByRole("button", { name: "Log set" }).click());
+  await other.close();
+  // This page shows the new set 3 after its refresh, and the delete's Undo toast is still there.
   await expect(page.getByText(/Set 3: 5 × 80 kg/)).toBeVisible();
 
   await andSettle(page, () => undoIn(page, "Removed set 3").click());
@@ -2142,16 +2074,12 @@ test("Undo of a deleted set 3 after a new set 3 was logged shows it as set 4, wi
 });
 
 // D-047: the set leaves and its toast shows at once; a delete whose answer is lost puts the set back and takes the
-// toast away. The page's clock stands still, so the toast cannot have run out by itself.
+// toast away. An Undo toast has no timer (D-066), so only the lost answer takes it away.
 test("a set delete whose answer is lost takes its Removed set toast away and puts the set back", async ({ signedInPage: page }) => {
-  await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
-  await refreshesDone(page, { tick: 1000 });
-  await pauseClock(page);
+  await refreshesDone(page);
   const release = await holdWrites(page);
   await page.getByRole("button", { name: `Delete set 1 of ${EXERCISE}` }).click();
   await expect(page.getByText(SET_LINE)).toBeHidden();
@@ -2167,7 +2095,6 @@ test("a set delete whose answer is lost takes its Removed set toast away and put
 test("a set log whose answer is lost says it failed, and the workout's buttons work again [D-047]", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
   const release = await holdWrites(page);
@@ -2186,7 +2113,6 @@ test("a set log whose answer is lost says it failed, and the workout's buttons w
 test("a set log whose answer the page cannot read says it failed, and the workout's buttons work again [D-047]", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await changeAnswers(page, '"reps"', (text) => text.replace('"set":', '"unread":'));
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
@@ -2197,17 +2123,12 @@ test("a set log whose answer the page cannot read says it failed, and the workou
 });
 
 // D-046, D-047: a set already gone from the server (another device deleted it) counts as removed: the set stays off
-// the screen and its toast stays, with its Undo, and no failure shows. The page's clock stands still, so the toast
-// cannot have run out by itself.
+// the screen and its toast stays, with its Undo, and no failure shows.
 test("a set delete answered that the set is gone keeps its Removed set toast", async ({ signedInPage: page }) => {
-  await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
-  await refreshesDone(page, { tick: 1000 });
-  await pauseClock(page);
+  await refreshesDone(page);
   const userId = await signedInUserId(page);
   await asOwner((admin) =>
     admin.query("DELETE FROM workout_sets WHERE session_id IN (SELECT id FROM workout_sessions WHERE user_id = $1)", [userId]),
@@ -2224,13 +2145,9 @@ test("a set delete answered that the set is gone keeps its Removed set toast", a
 test("Undo of a deleted set refused because the workout was finished elsewhere shows the server's reason", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
   await andSettle(page, () => page.getByRole("button", { name: `Delete set 1 of ${EXERCISE}` }).click());
-  // Held under the mouse, the toast keeps its Undo while the workout is finished elsewhere; the page's own refresh is
-  // done first, so it cannot take the workout off the screen.
-  await toast(page, "Removed set 1").hover();
+  // The page's own refresh is done first, so it cannot take the workout off the screen.
   await refreshesDone(page);
   const userId = await signedInUserId(page);
   await asOwner((admin) => admin.query("UPDATE workout_sessions SET duration_minutes = 1 WHERE user_id = $1", [userId]));
@@ -2282,9 +2199,7 @@ test("the set form explains a value it refuses, and each new set starts with its
 test("a set far above the exercise's best asks for a second tap before it is logged", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
   const userId = await signedInUserId(page);
 
   await page.getByLabel("Value").fill("100");
@@ -2296,7 +2211,6 @@ test("a set far above the exercise's best asks for a second tap before it is log
   expect(await setCount(userId)).toBe(1);
   await page.keyboard.press("Shift"); // ends the first tap's burst (D-043)
   await andSettle(page, () => log.click());
-  await expect(page.getByText("Added set 2")).toBeVisible();
   await expect(page.getByText(/Set 2: 5 × 100 kg/)).toBeVisible();
   await expect(ask).toBeHidden();
   expect(await setCount(userId)).toBe(2);
@@ -2305,7 +2219,7 @@ test("a set far above the exercise's best asks for a second tap before it is log
   await page.getByLabel("Value").fill("150");
   await page.keyboard.press("Shift");
   await andSettle(page, () => log.click());
-  await expect(page.getByText("Added set 3")).toBeVisible();
+  await expect(page.getByText(/Set 3: 5 × 150 kg/)).toBeVisible();
 });
 
 // GYMB-04 (D-043): Log set and a set's Delete act once per tap burst.
@@ -2313,7 +2227,6 @@ test("a double tap on Log set or on a set's Delete writes once", async ({ signed
   await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
   // The first set's row pushes the button down, so a second tap that got through would land on the form above it.
@@ -2336,19 +2249,17 @@ test("a double tap on Log set or on a set's Delete writes once", async ({ signed
 test("sets logged from two pages into one workout are numbered in turn", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
   const other = await page.context().newPage();
   await openGym(other);
   await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
   await logSet(other);
-  await expect(other.getByText("Added set 2")).toBeVisible();
+  await expect(other.getByText(/Set 2: 5 × 60 kg/)).toBeVisible();
   await other.close();
 
   await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
-  await expect(page.getByText("Added set 3")).toBeVisible();
+  await expect(page.getByText(/Set 3: 5 × 60 kg/)).toBeVisible();
   await openGym(page);
   await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
@@ -2359,9 +2270,7 @@ test("sets logged from two pages into one workout are numbered in turn", async (
 test("an exercise taken off the day keeps its logged sets in the open workout", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await logSet(page);
-  await dismissToast(page, "Added set 1");
   await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click());
   await expect(banner(page)).toBeVisible();
 
@@ -2763,7 +2672,6 @@ test("a double tap on the banner's Resume resumes once", async ({ signedInPage: 
   await page.clock.install();
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click());
   // A new page, so Exit's own tap burst (its spot may hold the banner's Resume now) is over.
   await openGym(page);
@@ -2797,7 +2705,14 @@ const STALE_WRITES: {
     },
   },
   { write: "Finish", act: (other) => andSettle(other, () => other.getByRole("button", { name: "Finish workout" }).click()) },
-  { write: "a logged set", act: logSet },
+  {
+    write: "a logged set",
+    act: async (other) => {
+      await other.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+      await other.getByLabel("Value").fill("60");
+      await andSettle(other, () => other.getByRole("button", { name: "Log set" }).click());
+    },
+  },
   {
     write: "a set's Delete",
     act: async (other) => {
@@ -2873,7 +2788,6 @@ test("on a desktop, Delete of the Cancel question at the page's end scrolls only
   await page.setViewportSize({ width: 1280, height: 800 });
   await openGym(page);
   await startWorkout(page, DAY);
-  await dismissToast(page, `Started "${DAY}"`);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.getByRole("button", { name: "Cancel workout" }).click();
   const del = page.getByRole("button", { name: "Delete", exact: true });
