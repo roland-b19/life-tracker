@@ -34,7 +34,7 @@ last_verified: 2026-11-29
 | Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
 
 ## In progress
-- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188); PR 2 (compact Gym history, no zod in client code) is built on branch `feat/perf-pass-2`, its PR is not open yet (PR number: to fill in); still open: the measured numbers and the owner's approval of the new model's look ([plan](plans/performance-pass.md)).
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188); PR 2 (compact Gym history, no zod in client code) in review (PR #196), measured: `/gym` RSC payload 360,798 B to 116,058 B, about 31 KB gzip less initial JavaScript on each data page; still open: the owner's approval of the new model's look (front and back, light and dark, at 390 px) ([plan](plans/performance-pass.md)).
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
