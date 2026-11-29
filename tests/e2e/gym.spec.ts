@@ -1724,6 +1724,34 @@ test("editing a set keeps its number, flags it below the target, and Undo puts t
   await expect(page.getByText("Too heavy")).toBeVisible();
 });
 
+// D-076: the set form starts at the suggestion from the last normal workout (a deload session after it is left out, for
+// "Last time" too), and the owner can still change it.
+test("the set form starts at the suggestion, from the last workout that was not a deload one, and a first-time exercise starts empty", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -10), exercise: EXERCISE, load: 60, reps: 6 },
+    { date: addDays(today, -3), exercise: EXERCISE, load: 40, reps: 8, deload: true },
+  ]);
+  await startWorkout(page, DAY);
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await expect(page.getByText(/^Last time · /)).toBeVisible();
+  await expect(page.getByText("6 × 60 kg", { exact: true })).toBeVisible();
+  await expect(page.getByText("8 × 40 kg")).toBeHidden();
+  await expect(page.getByText("Suggested: 60 kg × 7", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Value")).toHaveValue("60");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("7");
+
+  // The form can be changed, and logs what it shows.
+  await page.getByLabel("Reps", { exact: true }).fill("8");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.getByText(/Set 1: 8 × 60 kg/)).toBeVisible();
+
+  // An exercise never done before starts as before: min reps, no load, no suggestion.
+  await page.getByRole("button", { name: `Show ${FLY}`, exact: true }).click();
+  await expect(page.getByLabel("Value")).toHaveValue("");
+  await expect(page.getByText(/^Suggested:/)).toHaveCount(1); // the first exercise's own line only
+});
+
 // D-080: Swap and Later for a busy machine are kept on the server with the open workout, so a reload and another device
 // see them, and the routine itself is never changed.
 test("Swap and Later reorder the open workout, survive a reload, show on a second page after its refresh, and leave the routine alone", async ({ signedInPage: page, browser }) => {

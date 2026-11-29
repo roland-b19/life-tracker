@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/gym-progress";
 import { GYM_LIMITS } from "@/lib/rules";
 import { Badge, Card, Field, SmallButton } from "../components/blocks";
 import { ListBox } from "../components/lists";
-import { emptyInput, ExerciseLogger } from "./exercise-logger";
+import { ExerciseLogger, startInput, suggestionFor } from "./exercise-logger";
 import type { SessionChange } from "@/lib/gym";
 import type { ExerciseItem, LibraryExercise, SplitDay, WorkoutItem, WorkoutSetData } from "./types";
 import { formatClock, type useWorkout } from "./use-workout";
@@ -99,7 +99,7 @@ export function ActiveWorkout({ w, day, history, library, busy }: { w: ReturnTyp
       <ListBox wash className="entries">
         {items.map((exercise) => {
           const id = exercise.exerciseId;
-          const input = w.inputStates[id] || emptyInput(exercise);
+          const input = w.inputStates[id] || startInput(exercise, suggestionFor(exercise, session, history));
           const editing = w.edit && session.sets.find((s) => s.id === w.edit?.id && s.exerciseId === id);
           const edit = w.edit && editing ? { set: editing, input: w.edit.input } : null;
           return (
@@ -120,7 +120,7 @@ export function ActiveWorkout({ w, day, history, library, busy }: { w: ReturnTyp
                   ? w.setEdit({ id: edit.set.id, input: { ...edit.input, ...change } })
                   : w.setInputStates((prev) => ({ ...prev, [id]: { ...input, ...change } }))
               }
-              onLog={(spot) => (edit ? w.saveEdit(spot) : w.logSet(exercise, spot))}
+              onLog={(spot) => (edit ? w.saveEdit(spot) : w.logSet(exercise, input, spot))}
               onEditSet={w.startEdit}
               onCancelEdit={() => w.setEdit(null)}
               onDeleteSet={(set, spot) => w.deleteSet(set, spot)}

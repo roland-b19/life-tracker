@@ -15,7 +15,7 @@ import { useOnce } from "../components/once";
 import { useRefreshesSent } from "../providers";
 import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
-import { emptyInput, canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
+import { canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
 import type { SessionChange } from "@/lib/gym";
 import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutItem, WorkoutSetData, WorkoutTimer } from "./types";
 import {
@@ -261,11 +261,11 @@ export function useWorkout({
 
   // The server numbers the set (D-040): two pages logging into one workout never repeat a number. The checks go back to
   // unchecked for the next set (D-039); reps and value stay, for straight sets. The new set shows on screen, and its
-  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast.
-  function logSet(exercise: ExerciseItem, spot?: Element | null) {
+  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast. `state` is
+  // the form as shown, the suggestion (D-076) included.
+  function logSet(exercise: ExerciseItem, state: SetInput, spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
-    const state = inputStates[exercise.exerciseId] || emptyInput(exercise);
     if (!canLog(state)) return; // the button stays disabled until the set is complete
     const failed = "Failed to add set";
     write(async () => {

@@ -2,6 +2,7 @@
 
 import { formatDMY } from "@/lib/format-date";
 import { setLoad, type HistoryEntry } from "@/lib/gym-progress";
+import { lastWorkout, suggestionText, suggestNextSet, type Suggestion } from "@/lib/gym-suggest";
 import { formatAmount } from "@/lib/number-format";
 import { AT_MOST_LOAD, GYM_LIMITS, NOT_NEGATIVE, REPS_RANGE, TWO_DECIMALS, twoDecimals, ZERO_LOAD } from "@/lib/rules";
 import { useRef, useState } from "react";
@@ -47,6 +48,20 @@ export function emptyInput(e: ExerciseItem): SetInput {
     loadValue: "",
     ...UNCHECKED,
   };
+}
+
+/**
+ * The set form an exercise starts at: the suggestion's load and reps (D-076), or, with none, a fresh form. The
+ * suggestion's unit is the one last time used, so it carries the unit too.
+ */
+export function startInput(e: ExerciseItem, suggestion: Suggestion | null): SetInput {
+  if (!suggestion) return emptyInput(e);
+  return { ...emptyInput(e), reps: String(suggestion.reps), loadType: suggestion.loadType, loadValue: suggestion.load > 0 ? String(suggestion.load) : "" };
+}
+
+/** The suggestion for an exercise of the open workout (D-076), with the slot's target and rep range. */
+export function suggestionFor(e: ExerciseItem, session: ActiveSessionData, history: HistoryEntry[]) {
+  return suggestNextSet(history, session, e.exerciseId, e);
 }
 
 /**
@@ -139,8 +154,8 @@ export function ExerciseLogger({
   const best = canLog(input) ? outlierBest(setLoad(input.loadType, input.loadValue || 0, 0), input.loadType, known) : null;
   // The same exercise the last time it was trained (this day first, any day otherwise): the numbers to beat
   // (a deload session's light loads are no number to beat, D-079)
-  const past = history.filter((h) => !h.isDeload && h.date < session.date && h.exercises.some((e) => e.id === exercise.exerciseId));
-  const last = past.find((h) => h.dayId === session.splitDayId) ?? past[0];
+  const last = lastWorkout(history, session, exercise.exerciseId);
+  const suggestion = edit ? null : suggestionFor(exercise, session, history);
   const lastSets = last?.exercises.find((e) => e.id === exercise.exerciseId)?.sets ?? [];
 
   return (
@@ -267,6 +282,7 @@ export function ExerciseLogger({
             <Toggle label="Good form" checked={input.isGoodForm} disabled={busy} onChange={(e) => onPatch({ isGoodForm: e.target.checked })} />
           </div>
 
+          {suggestion && <span className="muted">{suggestionText(suggestion)}</span>}
           {problem && <ErrorText>{problem}</ErrorText>}
           {best !== null && armed === asked && (
             <ErrorText>
