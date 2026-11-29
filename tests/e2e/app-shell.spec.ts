@@ -6,7 +6,6 @@ import {
   asOwner,
   countRefreshes,
   countWrites,
-  dismissToast,
   headIsQuiet,
   holdWrites,
   isRefresh,
@@ -137,25 +136,38 @@ test("an open page refreshes once at midnight in Bucharest [MIDNIGHT]", async ({
   expect(refreshes).toHaveLength(1);
 });
 
-test("a write while offline says nothing was saved and leaves the form open [X-OFFLINE, PROD-01, XR-01]", async ({ signedInPage: page }) => {
+test("a write while offline says nothing was saved and leaves the form open; a second try shows the same warning once, and it stays [X-OFFLINE, PROD-01, XR-01, D-050]", async ({
+  signedInPage: page,
+}) => {
   await page.clock.install();
   await openWishlist(page);
   await page.getByRole("button", { name: "Add item" }).click();
   await page.getByLabel("Name", { exact: true }).fill(itemName());
   await page.getByLabel("Price (RON)").fill("100");
   const refreshes = countRefreshes(page);
+  const offline = page.getByText("You're offline. Nothing was saved.");
   await page.context().setOffline(true);
   try {
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("You're offline. Nothing was saved.")).toBeVisible();
+    await expect(offline).toBeVisible();
     // Past the 600 ms after which a refresh would come
     await page.clock.runFor(2000);
+    // A second try, in a new tap burst (D-043): its warning is the same, so it is on screen once.
+    await page.keyboard.press("Shift");
+    const failed = page.waitForEvent("requestfailed");
+    await page.getByRole("button", { name: "Save" }).click();
+    await failed;
+    await page.clock.runFor(2000);
+    await expect(offline).toHaveCount(1);
   } finally {
     await page.context().setOffline(false);
   }
   await settled(page);
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(refreshes).toHaveLength(0);
+  // A warning has no timer: it stays until its ✕.
+  await page.clock.runFor(60_000);
+  await expect(offline).toBeVisible();
 });
 
 test("a refresh that comes due while offline runs once, on screen, when the device is back online", async ({ signedInPage: page }) => {
@@ -661,7 +673,6 @@ test("a restore that fails keeps a Retry, which restores [XR-08]", async ({ sign
   const name = itemName();
   await openWishlist(page);
   await addItem(page, name);
-  await dismissToast(page);
   await andSettle(page, () => page.getByRole("button", { name: `Delete ${name}` }).click());
   await expect(page.getByText(name, { exact: true })).toBeHidden();
   // The restore's answer is a server error
