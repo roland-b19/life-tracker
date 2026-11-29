@@ -475,13 +475,8 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect(await sessionsOf(userA)).toHaveLength(1);
   });
 
-  it("trims set and workout notes, saves a blank one as null and refuses one too long", async () => {
-    const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+  it("trims workout notes, saves a blank one as null and refuses one too long", async () => {
     const session = await begin(userA);
-    const log = (setOrder: number, notes: string) => addSetAction(setOf(session.id, ex, { setOrder, notes }));
-    expect(succeeded(await log(1, `  ${"a".repeat(255)}  `)).set.notes).toBe("a".repeat(255));
-    expect(await log(2, "a".repeat(256))).toEqual(refused("Too long (max 255)"));
-    expect(succeeded(await log(2, "   ")).set.notes).toBeNull();
     const save = (from: string | null, to: string) => saveSessionNotesAction({ id: session.id, notes: { from, to } });
     expect(await save(null, "b".repeat(501))).toEqual(refused("Too long (max 500)"));
     expect(succeeded(await save(null, ` ${"b".repeat(500)}\n`)).notes).toBe("b".repeat(500));

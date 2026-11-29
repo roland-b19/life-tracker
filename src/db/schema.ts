@@ -201,6 +201,7 @@ export const workoutSets = pgTable(
     isGoodForm: boolean("is_good_form").default(true).notNull(),
     flagAnomaly: boolean("flag_anomaly").default(false).notNull(),
     anomalyReason: varchar("anomaly_reason", { length: 50 }),
+    // Unused: nothing writes or reads set notes (D-079); the column stays because migrations are additive.
     notes: varchar("notes", { length: 255 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

@@ -499,7 +499,6 @@ export async function restoreWorkoutSession(userId: string, input: RestoreSessio
           loadValue: s.loadValue.toFixed(2),
           extraKg: s.extraKg.toFixed(2),
           anomalyReason: s.anomalyReason ?? null,
-          notes: s.notes ?? null,
         })),
       );
     }
@@ -621,7 +620,6 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
         isGoodForm: input.isGoodForm,
         flagAnomaly,
         anomalyReason,
-        notes: input.notes ?? null,
       })
       .onConflictDoNothing() // an id that is another user's row writes nothing
       .returning();
@@ -679,7 +677,6 @@ export async function getWorkoutSessionDetails(userId: string, sessionId: string
       isGoodForm: workoutSets.isGoodForm,
       flagAnomaly: workoutSets.flagAnomaly,
       anomalyReason: workoutSets.anomalyReason,
-      notes: workoutSets.notes,
       createdAt: workoutSets.createdAt,
     })
     .from(workoutSets)

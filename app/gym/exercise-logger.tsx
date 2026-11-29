@@ -21,7 +21,6 @@ export interface SetInput {
   isFailure: boolean;
   isPartial: boolean;
   isGoodForm: boolean;
-  notes: string;
 }
 
 /** The set checks, all off: each new set starts with them unchecked (D-039). */
@@ -34,7 +33,6 @@ export function emptyInput(e: ExerciseItem): SetInput {
     loadType: e.equipmentType === "cable" ? "plates" : e.equipmentType === "bodyweight" ? "bodyweight" : "kg",
     loadValue: "",
     ...UNCHECKED,
-    notes: "",
   };
 }
 

@@ -271,7 +271,6 @@ export function useWorkout({
         isFailure: state.isFailure,
         isPartial: state.isPartial,
         isGoodForm: state.isGoodForm,
-        notes: state.notes || undefined,
       }).catch(() => null);
       if (!res?.success) return refused(session.id, res?.error ?? failed);
       const logged: WorkoutSetData = {
@@ -291,7 +290,6 @@ export function useWorkout({
         isGoodForm: res.set.isGoodForm,
         flagAnomaly: res.set.flagAnomaly,
         anomalyReason: res.set.anomalyReason,
-        notes: res.set.notes,
         createdAt: res.set.createdAt,
       };
       setOpen((prev) => (prev?.id === session.id ? { ...prev, sets: [...prev.sets, logged] } : prev));
@@ -352,7 +350,6 @@ export function useWorkout({
               isGoodForm: set.isGoodForm,
               flagAnomaly: set.flagAnomaly,
               anomalyReason: set.anomalyReason as AnomalyReason,
-              notes: set.notes || undefined,
             }).catch(() => null);
             // A set logged meanwhile may have taken its number: the server gives it the next one.
             if (res?.success) putBackSet({ ...set, setOrder: res.set.setOrder, plateKg: res.set.plateKg });
@@ -495,7 +492,6 @@ export function useWorkout({
           isGoodForm: x.isGoodForm,
           flagAnomaly: x.flagAnomaly,
           anomalyReason: x.anomalyReason as AnomalyReason,
-          notes: x.notes,
         })),
       });
       if (!res.success) return res;

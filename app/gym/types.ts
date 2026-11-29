@@ -75,7 +75,6 @@ export interface WorkoutSetData {
   isGoodForm: boolean;
   flagAnomaly: boolean;
   anomalyReason?: string | null;
-  notes?: string | null;
   createdAt?: Date | string;
 }
 

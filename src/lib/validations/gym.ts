@@ -28,14 +28,6 @@ const weight = (max: number, tooBig?: string) => z.number().min(0, NOT_NEGATIVE)
 /** How far a set's time may sit outside its workout (before its start, after now): the device's clock may run a little off. */
 export const SET_TIME_SKEW_MS = 60_000;
 
-/** A note: trimmed, at most `max` characters, and null when nothing visible is left. */
-const note = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((s) => (visible(s) ? s : null))
-    .nullish();
 
 /**
  * A workout's notes as the server saves them (trimmed; null when nothing visible is left), by `sessionNoteValue`, the
@@ -71,7 +63,6 @@ const setFields = z.object({
   isGoodForm: z.boolean().default(true),
   flagAnomaly: z.boolean().default(false),
   anomalyReason: z.enum(["too_heavy"]).optional().nullable(),
-  notes: note(GYM_LIMITS.setNotes),
 });
 
 /** "1 plate = X kg" for one exercise (D-038): above 0, the column's two decimals; null clears it (the Undo of a first save). */

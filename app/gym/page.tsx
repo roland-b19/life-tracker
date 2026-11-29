@@ -71,7 +71,6 @@ export default async function GymPage() {
             isGoodForm: s.isGoodForm,
             flagAnomaly: s.flagAnomaly,
             anomalyReason: s.anomalyReason,
-            notes: s.notes,
           })),
         }
       }
