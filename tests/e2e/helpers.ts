@@ -131,12 +131,21 @@ export async function refreshesDone(page: Page, { tick = 0 } = {}) {
 /**
  * Signs the page out once its own refreshes are done (`refreshesDone`), and holds every refresh of the page on screen
  * after that: the app refreshes 600 ms after any answer, and a signed-out refresh goes to the sign-in form, so holding
- * it keeps on screen what a refused write left there.
+ * it keeps on screen what a refused write left there. The sign-out ends the session on the server (D-041) and then
+ * clears the cookies: clearing them is not enough, as the answer to a session check still on its way sets the session
+ * cookie again.
  */
 export async function signOutHere(page: Page) {
   await refreshesDone(page);
   const path = new URL(page.url()).pathname;
   await page.route((url) => url.pathname === path, (route) => (isRefresh(page, route.request()) ? undefined : route.fallback()));
+  const user = await signedInUserId(page);
+  await onNewConnection(page, async (api) => {
+    const { csrfToken } = await (await api.get("/api/auth/csrf")).json();
+    await api.post("/api/auth/signout", { form: { csrfToken, json: "true" } });
+  });
+  // NextAuth answers 200 to a refused token too, so the session's row is the proof.
+  expect((await asOwner((db) => db.query("SELECT 1 FROM user_sessions WHERE user_id = $1", [user]))).rowCount).toBe(0);
   await page.context().clearCookies();
 }
 
