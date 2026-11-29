@@ -2,10 +2,12 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import GitHubProvider from "next-auth/providers/github";
 import type { NextAuthOptions } from "next-auth";
+import { headers } from "next/headers";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { users } from "@/db/schema";
-import { endSession, startSession } from "@/server/sessions";
+import { deviceLabel } from "@/lib/device-label";
+import { endSession, sessionMaxAge, startSession } from "@/server/sessions";
 
 if (process.env.AUTH_DEV === "true" && process.env.NODE_ENV === "production") {
   throw new Error("AUTH_DEV must not be enabled in production.");
@@ -100,9 +102,7 @@ const providers =
 
 const isProduction = process.env.NODE_ENV === "production";
 
-// Azure: 4 hours. Free variant: 180 days for one personal user; the allowlist is rechecked on every session read.
-const sessionMaxAge = useGitHub ? 180 * 24 * 60 * 60 : 4 * 60 * 60;
-
+// The free variant's allowlist is rechecked on every session read.
 export const authOptions: NextAuthOptions = {
   providers,
   // Our own page also shows the AccessDenied result, instead of NextAuth's default error page.
@@ -156,7 +156,8 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user, account }) {
       if (user?.id) {
         token.userId = user.id;
-        token.sid = await startSession(user.id, sessionMaxAge);
+        // The sign-in request's own headers: the jwt callback runs inside its route handler.
+        token.sid = await startSession(user.id, sessionMaxAge, deviceLabel((await headers()).get("user-agent")));
       }
       if (account?.provider === "github") token.githubId = account.providerAccountId;
       return token;

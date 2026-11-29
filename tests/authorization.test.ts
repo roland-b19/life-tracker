@@ -9,6 +9,9 @@ import { refused, succeeded } from "./succeeded";
 import { db } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { exercisePlateWeights, weightEntries } from "@/db/schema";
+import { restoreDevicesAction, signOutDevicesAction } from "@/actions/sessions";
+import { listSessions, startSession } from "@/server/sessions";
+import { userSessions } from "@/db/schema";
 import { addMealAction, copyYesterdayMealsAction, deleteMealAction, deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
 import { moveExerciseBackAction, moveExerciseLaterAction, savePlateWeightAction, swapExerciseAction, unswapExerciseAction, updateSetAction } from "@/actions/gym";
 import { getDailyFoodSummary, listWeightEntries } from "@/lib/food";
@@ -33,6 +36,7 @@ describe("weight authorization", () => {
     // `health` is public on purpose: it answers {status:"ok"} and reads no data (tests/health.test.ts).
     expect(routeFiles).toEqual([
       "auth/[...nextauth]/route.ts",
+      "export/route.ts",
       "health/route.ts",
     ]);
   });
@@ -322,5 +326,49 @@ describe("swap and later authorization (D-080)", () => {
     succeeded(await moveExerciseLaterAction(slot));
     succeeded(await moveExerciseBackAction(slot));
     succeeded(await unswapExerciseAction(slot));
+  });
+});
+
+describe("device sign-out authorization (D-088)", () => {
+  const rowsOf = (userId: string) => listSessions(userId).then((rows) => rows.map((r) => r.id).sort());
+
+  it("lets the owner sign out other devices and put them back, refuses another user and a signed-out caller, and never ends this device", async () => {
+    const owner = authState.id;
+    // This device's own row, under the id the stand-in session names.
+    await db.insert(userSessions).values({ id: authState.sid, userId: owner, device: "Mac · Chrome" });
+    const phone = await startSession(owner, 4 * 60 * 60, "iPhone · Safari");
+    const tablet = await startSession(owner, 4 * 60 * 60, "iPad · Safari");
+    const all = [authState.sid, phone, tablet].sort();
+
+    authState.id = "";
+    expect(await signOutDevicesAction({ ids: [phone] })).toEqual(refused(SIGNED_OUT));
+    expect(await restoreDevicesAction({ rows: [] })).toEqual(refused(SIGNED_OUT));
+    expect(await rowsOf(owner)).toEqual(all);
+
+    // Another user: the owner's rows are out of reach, and an id that exists cannot be restored over.
+    const other = (authState.id = await seedUser(`s-${randomUUID()}`));
+    expect(succeeded(await signOutDevicesAction({ ids: [phone, tablet] })).ended).toEqual([]);
+    const [row] = await listSessions(owner);
+    const asked = { id: row.id, device: row.device, createdAt: row.createdAt.toISOString(), lastSeenAt: row.lastSeenAt.toISOString() };
+    expect(await restoreDevicesAction({ rows: [asked] })).toEqual(refused("These devices could not be signed back in."));
+    expect(await rowsOf(owner)).toEqual(all);
+    expect(await rowsOf(other)).toEqual([]);
+
+    // The owner: never this device, then the others, then Undo puts exactly those back.
+    authState.id = owner;
+    expect(await signOutDevicesAction({ ids: [authState.sid, phone] })).toEqual(refused("Use Sign out in the menu to leave this device."));
+    expect(await rowsOf(owner)).toEqual(all);
+    const ended = succeeded(await signOutDevicesAction({ ids: [phone, tablet] })).ended;
+    expect(ended.map((r) => r.id).sort()).toEqual([phone, tablet].sort());
+    expect(await rowsOf(owner)).toEqual([authState.sid]);
+    succeeded(await restoreDevicesAction({ rows: ended }));
+    expect(await rowsOf(owner)).toEqual(all);
+  });
+
+  it("refuses a malformed request", async () => {
+    expect((await signOutDevicesAction({ ids: ["nope"] })).success).toBe(false);
+    expect((await signOutDevicesAction({ ids: [] })).success).toBe(false);
+    expect((await signOutDevicesAction(undefined)).success).toBe(false);
+    expect((await restoreDevicesAction({ rows: [{ id: randomUUID(), device: "x".repeat(81), createdAt: "2026-01-01T00:00:00Z", lastSeenAt: "2026-01-01T00:00:00Z" }] })).success).toBe(false);
   });
 });

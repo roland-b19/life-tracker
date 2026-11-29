@@ -489,6 +489,8 @@ export const userSessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).defaultNow().notNull(),
+    /** "iPhone · Safari", read from the browser at sign-in (D-088); null for a session from before that. */
+    device: varchar("device", { length: 80 }),
   },
   (table) => [index("user_sessions_user_idx").on(table.userId)],
 );

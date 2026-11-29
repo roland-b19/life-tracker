@@ -303,6 +303,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .pane .item-total{font-size:clamp(2rem,9vw,2.7rem);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
 .pane .item-currency{color:var(--tint)}
 .pane .item-link{color:var(--text);font-weight:600;text-decoration:none}
+.pane .export-link{font-size:.875rem;padding-block:.7rem;margin-block:-.7rem;padding-inline:.5rem;margin-inline:-.5rem}
 .pane .dot{width:7px;height:7px;border-radius:50%;background:var(--tint);display:inline-block}
 .pane .error{margin:.75rem 0 0;color:var(--text);font-size:.875rem;font-weight:400}
 .pane .signin-card{max-width:22rem;margin:0 auto;text-align:center;display:grid;gap:.9rem}
@@ -809,6 +810,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">R5</span><span>Long lists: 10 rows, then a centred More button under the last row; it opens the full list in a modal (<code>useMoreDialog</code>; Health meals, Gym history).</span></li>
     <li><span class="rid">R6</span><span>Empty list: <code>.empty-note</code>, <code>--secondary</code> 0.9375rem, centred, padding 1.5rem 0, keeping one row height (<code>--row-h</code>, 3.75rem).</span></li>
     <li><span class="rid">R7</span><span>Group label: 0.75rem/700, 0.06em, uppercase, <code>--secondary</code>, 0.25rem above its rows.</span></li>
+    <li><span class="rid">R8</span><span>A download link (the Export card, D-087) is <code>.item-link</code> (600, <code>--text</code>, no underline, 0.875rem) in a row's right side, labelled "Download" with the full name in its <code>aria-label</code>. <code>.export-link</code> pads it 0.7rem above and below and 0.5rem aside with the same negative margin, so the hit area reaches 44pt and the row stays as tall.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="surface">
@@ -819,6 +821,14 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
         <div class="entry"><div class="entry-main"><span class="entry-title">Greek yogurt</span><span class="entry-meta num">180 kcal · P 17</span><span class="entry-meta num">C 6 · F 10</span></div><button type="button" class="delete-icon-btn" aria-label="Edit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button></div>
       </div>
       <div class="more-btn"><button type="button" class="btn-sm">More</button></div>
+    </div>
+  </div></div>
+  <div class="duo"><div class="pane">
+    <div class="surface"><p class="section-title">Export</p>
+      <div class="entries">
+        <div class="entry"><div class="entry-main"><span><strong class="entry-title">All data</strong> <span class="mutedt">(JSON)</span></span></div><a class="item-link export-link" href="#lists" aria-label="Download All data (JSON)">Download</a></div>
+        <div class="entry"><div class="entry-main"><span><strong class="entry-title">Meals</strong> <span class="mutedt">(CSV)</span></span></div><a class="item-link export-link" href="#lists" aria-label="Download Meals (CSV)">Download</a></div>
+      </div>
     </div>
   </div></div>
   <div class="duo"><div class="pane">

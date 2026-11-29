@@ -10,6 +10,8 @@ import { users } from "@/db/schema";
  */
 export const authState = {
   id: "",
+  /** This device's session id, for the actions that must not touch it. */
+  sid: "00000000-0000-4000-8000-00000000c0de",
   UnauthorizedError: class UnauthorizedError extends Error {
     constructor() {
       super("Authentication required.");
@@ -24,6 +26,10 @@ export const authModule = {
   requireUser: async () => {
     if (!authState.id) throw new authState.UnauthorizedError();
     return authState.id;
+  },
+  requireSession: async () => {
+    if (!authState.id) throw new authState.UnauthorizedError();
+    return { userId: authState.id, sid: authState.sid };
   },
 };
 

@@ -37,16 +37,16 @@ last_verified: 2026-11-30
 | Merge on green: GitHub auto-merge merges a PR once `checks` passes (D-072) | done 2026-11-29 |
 | Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | done 2026-11-29 (PR #197; migration 0034 ran on live 2026-11-29) |
 | Tasks History card and closed past days (D-074, D-075) | done 2026-11-30 (PR #201; migration 0035 ran on live 2026-11-29) |
-| Gym: next-set suggestion, PR marks, Progress chart measures, set edit, Swap and Later, the review's small fixes (D-076 to D-080) | built, PR #202 pending the owner's live migration 0036 and the merge |
+| Gym: next-set suggestion, PR marks, Progress chart measures, set edit, Swap and Later, the review's small fixes (D-076 to D-080) | done 2026-11-30 (PR #202; migration 0036 ran on live 2026-11-30) |
 | Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals, food-data-only assistant (D-081 to D-086) | done 2026-11-30 (PR #203; no migration) |
+| Settings: Devices card (D-088), Export card (D-087) | built on `feat/settings-review`, PR pending the owner's live migration 0037 and the merge |
 
 ## In progress
-- The Gym plan (D-076 to D-080) is built on `feat/gym-progression`: PR #202 pending the owner's live migration 0036 and the merge. The Health plan is done and merged (PR #203). One approved plan is not built: Settings, an Export card and a Devices card (D-087 to D-089, [plan](plans/settings-review.md)), built after the Gym PR merges because of the migration numbering. The app as a whole: no reminders, notifications or new pages (D-090). Each plan is built and merged on its own.
+- The Gym plan (D-076 to D-080) is done and merged (PR #202), as is the Health plan (PR #203). The Settings plan (D-087 to D-089) is built on `feat/settings-review` (Devices, D-088, migration 0037; Export, D-087): PR pending the owner's live migration 0037 and the merge. After it no approved plan is left to build: the page-by-page review's four plans are built. The app as a whole: no reminders, notifications or new pages (D-090).
 
 ## Next steps
-1. The owner runs migration 0036 on live, then the Gym PR merges.
-2. Build the Settings plan (migration 0037) after the Gym PR merges.
-3. The owner runs the Settings migration (0037) on live before its PR merges.
+1. The owner runs migration 0037 on live.
+2. The Settings PR merges.
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
@@ -64,4 +64,4 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
-Data migrations the owner runs on live: 0036 (Gym: `workout_session_changes`, two default exercise renames) pending. 0033, 0034 and 0035 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30). Between running 0036 and the new deploy going live, do not open `/gym`: the old code's lazy seed would re-create the two renamed defaults under their old names.
+Data migrations the owner runs on live: 0037 (Settings: `user_sessions.device`, nullable) pending, to run before the Settings PR merges. 0033 to 0036 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30, 0036 on 2026-11-30).

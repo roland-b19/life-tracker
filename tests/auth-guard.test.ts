@@ -116,7 +116,18 @@ describe("session rows (X-SESSION, MORE-01, PROD-02)", () => {
     await expect(auth.requirePageUser("/gym")).rejects.toThrow("redirect:/signin?next=%2Fgym");
     signedIn(laptop);
     expect(await auth.requireUser()).toBe(userId);
-    await expect(auth.requirePageUser()).resolves.toEqual({ id: userId, name: "Ana" });
+    await expect(auth.requirePageUser()).resolves.toEqual({ id: userId, name: "Ana", sid: laptop });
+  });
+
+  it("a device signed out by its row and put back by Undo is refused, then works again (D-088)", async () => {
+    const sid = await sessions.startSession(userId, GITHUB_MAX_AGE, "iPhone · Safari");
+    signedIn(sid);
+    expect(await auth.requireUser()).toBe(userId);
+    const ended = await sessions.endSessions(userId, [sid]);
+    await expect(auth.requireUser()).rejects.toThrow("Authentication required.");
+    expect(await sessions.restoreSessions(userId, ended)).toBe(true);
+    expect(await auth.requireUser()).toBe(userId);
+    expect((await rowsOf(userId)).find((r) => r.id === sid)?.device).toBe("iPhone · Safari");
   });
 
   it("only the row's own user ends it, and a row answers only for its own user", async () => {

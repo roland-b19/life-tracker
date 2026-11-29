@@ -3,11 +3,13 @@
 import { useRef, useState } from "react";
 import { AddButton, Card, Dashboard, DashboardMain, EmptyNote, Field, FormModal, Page, type FormOpening } from "../components/blocks";
 import { AppearanceCard } from "../components/appearance-card";
+import { DevicesCard, type Device } from "./devices-card";
 import { refusal } from "../components/forms";
 import { ListBox, RowActions } from "../components/lists";
 import { undoWith, useToast } from "../components/toast";
 import { useOnce } from "../components/once";
 import { useServerState } from "../components/server-state";
+import { ExportCard } from "./export-card";
 import { connectClaudeAction, disconnectClaudeAction, restoreClaudeConnectionAction } from "@/actions/claude-connection";
 import { isClaudeEnabled } from "@/lib/features";
 import { appDay, formatDMY } from "@/lib/format-date";
@@ -15,12 +17,14 @@ import { appDay, formatDMY } from "@/lib/format-date";
 interface SettingsClientProps {
   userName: string;
   initialConnectedAt: string | null;
+  devices: Device[];
+  currentDeviceId: string;
 }
 
 /** What a Claude toast touches (D-040): the one connection row the user has. */
 const touches = ["claude_connections:*"];
 
-export function SettingsClient({ userName, initialConnectedAt }: SettingsClientProps) {
+export function SettingsClient({ userName, initialConnectedAt, devices, currentDeviceId }: SettingsClientProps) {
   const [connectedAt, setConnectedAt] = useServerState(initialConnectedAt);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [token, setToken] = useState("");
@@ -95,6 +99,7 @@ export function SettingsClient({ userName, initialConnectedAt }: SettingsClientP
       <Dashboard>
         <DashboardMain>
           <AppearanceCard />
+          <ExportCard />
           {isClaudeEnabled() && (
             <Card
               id="claude-title"
@@ -127,6 +132,7 @@ export function SettingsClient({ userName, initialConnectedAt }: SettingsClientP
               </ListBox>
             </Card>
           )}
+          <DevicesCard initialDevices={devices} currentId={currentDeviceId} />
         </DashboardMain>
       </Dashboard>
 

@@ -4,6 +4,11 @@ import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 import type { Account, User } from "next-auth";
 
+// The jwt callback reads the sign-in request's user agent from next/headers; the real request scope is covered by
+// tests/e2e/settings.spec.ts (the Devices test), which signs in through the running app.
+const request = vi.hoisted(() => ({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1" }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": request.userAgent }) }));
+
 const env = process.env as Record<string, string | undefined>;
 const KEYS = ["AUTH_DEV", "AUTH_PROVIDER", "AUTH_GITHUB_ID", "AUTH_GITHUB_SECRET", "OWNER_ALLOWLIST", "AUTH_ISSUER"];
 
@@ -95,6 +100,14 @@ describe("GitHub sign-in with an owner allowlist", () => {
     // A token refresh keeps its sid and adds no row.
     expect((await jwt({ ...phone }, false)).sid).toBe(phone.sid);
     expect(await rows()).toHaveLength(before.length + 2);
+    // Each sign-in names its device from the request's user agent.
+    request.userAgent = "";
+    const unknown = await jwt({}, true);
+    const devices = Object.fromEntries(
+      (await db.select().from(userSessions).where(eq(userSessions.userId, user.id))).map((r) => [r.id, r.device]),
+    );
+    expect(devices[phone.sid!]).toBe("iPhone · Safari");
+    expect(devices[unknown.sid!]).toBe("Unknown device");
 
     await authOptions.events!.signOut!({ token: phone, session: undefined } as never);
     const after = await rows();

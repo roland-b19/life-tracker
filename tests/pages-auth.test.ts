@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 // The session row check (D-041) is its own query: stand it in, so a signed-in render still touches nothing else.
-vi.mock("@/server/sessions", () => ({ isSessionLive: async () => state.live }));
+vi.mock("@/server/sessions", () => ({ isSessionLive: async () => state.live, listSessions: async () => [] }));
 // Any query an anonymous visitor's page makes would go through `db`: touching it at all is a failure.
 vi.mock("@/server/db", () => ({
   db: new Proxy({}, { get: () => (state.dbTouched++, () => { throw new Error("db read"); }) }),
@@ -70,9 +70,9 @@ describe("pages require a session", () => {
 
   it("returns the signed-in user, with a default name", async () => {
     state.session = { user: { id: "u1", name: "Ana" }, sid: "s1" };
-    await expect(requirePageUser()).resolves.toEqual({ id: "u1", name: "Ana" });
+    await expect(requirePageUser()).resolves.toEqual({ id: "u1", name: "Ana", sid: "s1" });
     state.session = { user: { id: "u1", name: null }, sid: "s1" };
-    await expect(requirePageUser()).resolves.toEqual({ id: "u1", name: "User" });
+    await expect(requirePageUser()).resolves.toEqual({ id: "u1", name: "User", sid: "s1" });
   });
 
   it("Settings renders for a signed-in user with the Claude flag off, without reading the Claude connection", async () => {
