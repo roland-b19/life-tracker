@@ -24,7 +24,7 @@ import { useServerState } from "../components/server-state";
 import { useDeviceState } from "../components/device-state";
 import { HistoryCard } from "./history-card";
 import { WeightCard, type WeightEntry } from "./weight-card";
-import { ShoppingTab, type ShoppingItemData } from "./shopping-tab";
+import { ShoppingTab, type BoughtBefore, type ShoppingItemData } from "./shopping-tab";
 import { DeleteButton, EditButton, ListBox, useMoreDialog } from "../components/lists";
 import {
   setWaterAction,
@@ -87,6 +87,7 @@ interface FoodClientProps {
   shoppingCategories: string[];
   /** The user's units in order, without the built-in "pcs". */
   shoppingUnits: string[];
+  boughtBefore: BoughtBefore[];
   /** Whether yesterday has meals: today's meal list then offers to copy them. */
   copyableMeals: boolean;
   /** The 40 latest distinct named foods with their latest amounts, newest first: the meal form's recent foods (D-081). */
@@ -142,6 +143,7 @@ export function FoodClient({
   initialShoppingList,
   shoppingCategories: initialCategories,
   shoppingUnits: initialUnits,
+  boughtBefore,
   copyableMeals,
   recentFoods,
 }: FoodClientProps) {
@@ -676,7 +678,7 @@ export function FoodClient({
         </Dashboard>
       )}
 
-      <ShoppingTab active={activeTab === "shopping"} initialItems={initialShoppingList} initialCategories={initialCategories} initialUnits={initialUnits} />
+      <ShoppingTab active={activeTab === "shopping"} initialItems={initialShoppingList} initialCategories={initialCategories} initialUnits={initialUnits} boughtBefore={boughtBefore} />
 
       {isClaudeEnabled() && activeTab === "chat" && (
         <Card id="chat-title" title="Food assistant">

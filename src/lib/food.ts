@@ -284,6 +284,9 @@ const onList = (userId: string) => and(eq(shoppingItems.userId, userId), isNull(
 /** One item on the list per name (any case) and unit (D-053): the rows an add, a restore or a unit change merges. */
 const itemKey = (row: { name: string; unit: string }) => `${row.name.toLowerCase()}\u0000${row.unit}`;
 
+/** The most bought items the page sends for the form's suggestions. */
+const MAX_SHOPPING_HISTORY = 200;
+
 const ITEM_NOT_SAVED = "This item could not be saved.";
 
 const tooMuch = (name: string, amount: number, unit: string) =>
@@ -299,6 +302,30 @@ export async function getShoppingList(userId: string) {
     .where(onList(userId))
     .orderBy(shoppingItems.category, shoppingItems.name)
     .then((rows) => rows.sort(compareShopping));
+}
+
+/**
+ * Items bought before, for the Shopping form's suggestions (D-084): history rows and bought rows still on the list, one
+ * per name (any case) and unit with the category of the latest one, the latest bought first, at most 200, in one query.
+ */
+export async function getShoppingHistoryNames(userId: string) {
+  const boughtAt = sql<Date>`coalesce(${shoppingItems.checkedAt}, ${shoppingItems.createdAt})`;
+  const latest = db
+    .selectDistinctOn([sql`lower(${shoppingItems.name})`, shoppingItems.unit], {
+      name: shoppingItems.name,
+      unit: shoppingItems.unit,
+      category: shoppingItems.category,
+      boughtAt: boughtAt.as("bought_at"),
+    })
+    .from(shoppingItems)
+    .where(and(eq(shoppingItems.userId, userId), or(eq(shoppingItems.isHistory, true), and(eq(shoppingItems.isBought, true), isNull(shoppingItems.clearedAt)))))
+    .orderBy(sql`lower(${shoppingItems.name})`, shoppingItems.unit, desc(boughtAt))
+    .as("latest");
+  return db
+    .select({ name: latest.name, unit: latest.unit, category: latest.category })
+    .from(latest)
+    .orderBy(desc(latest.boughtAt))
+    .limit(MAX_SHOPPING_HISTORY);
 }
 
 /**

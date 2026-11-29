@@ -34,10 +34,12 @@ import {
   addShoppingItem,
   copyMeals,
   deleteMeal,
+  deleteShoppingItem,
   getDailyFoodSummary,
   getNutritionTargets,
   clearBoughtShoppingItems,
   getShoppingCategories,
+  getShoppingHistoryNames,
   getShoppingList,
   getDailyMetricsHistory,
   getDailyNutritionHistory,
@@ -307,6 +309,38 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect((await getPastFoods(userA, 40, { named: true })).map((f) => f.name)).toEqual(["Rice"]);
     expect((await getPastFoods(userA)).map((f) => f.name.toLowerCase()).sort()).toEqual(["meal", "rice"]); // the assistant's call is unchanged
     expect((await getPastFoods(userB, 40, { named: true })).map((f) => f.name)).toEqual(["Other's"]);
+  });
+
+  it("lists the items bought before, one per name and unit with the latest category, newest first, up to 200, each user only their own [D-084]", async () => {
+    const buy = async (userId: string, name: string, unit: string, category: string, at: string) => {
+      const item = await addItem(userId, { name, amount: 1, unit, category });
+      await toggleShoppingItem(userId, item.id, true);
+      await admin.query("UPDATE shopping_items SET checked_at = $2 WHERE id = $1", [item.id, at]);
+      return item;
+    };
+    const milk = await buy(userA, "Milk", "l", "dairy", "2026-10-01T10:00:00Z");
+    await clearBoughtShoppingItems(userA, [milk.id]); // history
+    await buy(userA, "MILK", "l", "other", "2026-10-03T10:00:00Z"); // bought, still on the list: the latest Milk
+    await buy(userA, "Bread", "pcs", "bakery", "2026-10-02T10:00:00Z");
+    await buy(userA, "Milk", "pcs", "dairy", "2026-10-04T10:00:00Z"); // another unit is another entry
+    await addItem(userA, { name: "Eggs", amount: 1, unit: "pcs", category: "dairy" }); // not bought
+    const gone = await addItem(userA, { name: "Gone", amount: 1, unit: "pcs", category: "other" });
+    await deleteShoppingItem(userA, gone.id); // deleted, never bought
+    await buy(userB, "Other's", "pcs", "other", "2026-10-05T10:00:00Z");
+    expect(await getShoppingHistoryNames(userA)).toEqual([
+      { name: "Milk", unit: "pcs", category: "dairy" },
+      { name: "MILK", unit: "l", category: "other" },
+      { name: "Bread", unit: "pcs", category: "bakery" },
+    ]);
+    expect(await getShoppingHistoryNames(userB)).toEqual([{ name: "Other's", unit: "pcs", category: "other" }]);
+
+    await admin.query(
+      "INSERT INTO shopping_items (user_id, name, unit, category, is_bought, is_history, cleared_at, checked_at) SELECT $1, 'Bulk ' || g, 'pcs', 'other', true, true, now(), '2026-09-01'::timestamptz + make_interval(mins => g) FROM generate_series(1, 250) g",
+      [userA],
+    );
+    const names = await getShoppingHistoryNames(userA);
+    expect(names).toHaveLength(200);
+    expect(names[0].name).toBe("Milk"); // newest first; the oldest are cut
   });
 
   it("deletes a shopping item softly, and Undo brings it back exactly, bought state included", async () => {
