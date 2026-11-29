@@ -28,12 +28,13 @@ last_verified: 2026-11-29
 | Functional audit fixes, open copies kept in sync, the midnight rollover, no swipe navigation (D-034 to D-047) | done 2026-11-27 (parts M and A to F, the owner's round and the last edges, PR #181, all in `main`) |
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 | Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
+| Vitest files run in parallel, a database per worker (D-067) | done 2026-11-29 |
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 | Workflow update: each session does only its own model's work; every other step, a skill's agents included, goes to a subagent with the table's model and effort (`CLAUDE.md`, Model and effort) | done 2026-11-29 |
 | Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
 
 ## In progress
-- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 can start once the data-storage PR #195 merges (toast-feedback is in); the Gym history sets now carry `plateKg` ([plan](plans/performance-pass.md)).
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 can start (the data storage fixes and toast-feedback are in); the Gym history sets now carry `plateKg` ([plan](plans/performance-pass.md)).
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
@@ -50,7 +51,6 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 - Units of measure (Gym, Shopping).
 - Animations.
 - New features.
-- Vitest files in parallel, one test database per worker (about 20 s off each `npm run check`; rejected for now in D-060).
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 
 ## Open questions
@@ -60,5 +60,4 @@ None.
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
-Data migrations the owner runs on live:
-- `0033_keep_history` (data storage PR #195, D-052 to D-055): additive. Adds table `todo_completions`, columns `todos.original_due_date`, `shopping_items.is_history` and `workout_sets.plate_kg`, backfills them (one completion per ticked task, bought cleared rows marked history, plate kg from the exercise's plate weight), and puts a unique index on `push_subscriptions.endpoint` after deleting the older row of any shared endpoint (push is off on Vercel, so the table is expected to be empty). The app role gets SELECT, INSERT and DELETE on `todo_completions` (no UPDATE). Not yet run on live: the owner runs it from their Mac right before merging PR #195, and avoids Tasks ticks and Clear bought between the migration and the merge (the old code would delete the backfilled history and write no completion), `scripts/backup-now.sh` first (D-008), then `npm run db:migrate` with the owner URL typed into the hidden prompt. Tested on a scratch copy by `tests/migration-0033.test.ts`. Going back: revert the code; the new table and columns stay, unused and harmless, and no down migration is needed.
+Data migrations the owner runs on live: none waiting (0033 ran on live on 2026-11-29).
