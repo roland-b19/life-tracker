@@ -306,3 +306,104 @@ test("a token save lost after Cancel shows as a toast, not in the form [D-047]",
   await expect(form.getByLabel("Token")).toHaveValue("");
   await expect(form.getByRole("alert")).toHaveCount(0);
 });
+
+// The Devices card (D-088).
+import { newDevice, onNewConnection, signedInUserId } from "./helpers";
+
+const devicesCard = (page: Page) => page.getByRole("region", { name: "Devices", exact: true });
+const deviceRows = (page: Page) => devicesCard(page).locator(".item-row");
+
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const WINDOWS_EDGE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";
+
+// Signs the page's user in once more, as a device with this user agent, through NextAuth's own endpoint; answers the
+// cookies of that sign-in (the new device's session token).
+async function signInAs(page: Page, userAgent: string) {
+  return onNewConnection(page, async (api) => {
+    const name = (await (await api.get("/api/auth/session")).json()).user.name as string;
+    const { csrfToken } = await (await api.get("/api/auth/csrf")).json();
+    const response = await api.post("/api/auth/callback/credentials", { headers: { "user-agent": userAgent }, form: { csrfToken, name, json: "true" } });
+    expect(response.ok()).toBe(true);
+    return (await api.storageState()).cookies;
+  });
+}
+
+const sessionCount = async (page: Page) => {
+  const user = await signedInUserId(page);
+  return (await asOwner((db) => db.query("SELECT 1 FROM user_sessions WHERE user_id = $1", [user]))).rowCount;
+};
+
+test("the Devices card has no serious violations with other devices listed", { tag: "@a11y" }, async ({ signedInPage: page }) => {
+  await signInAs(page, IPHONE);
+  await signInAs(page, WINDOWS_EDGE);
+  await openSettings(page);
+  await expect(deviceRows(page)).toHaveCount(3);
+  await expectNoSeriousViolations(page);
+});
+
+test("the Devices card lists the live sessions, signs a device out or all the others, each with Undo that brings them back working", async ({ signedInPage: page, browser }) => {
+  const phoneCookies = await signInAs(page, IPHONE);
+  await signInAs(page, WINDOWS_EDGE);
+  // The phone's own browser: it holds the phone's session token and nothing else of the page.
+  const phone = await newDevice(browser, page);
+  await phone.addCookies(phoneCookies);
+  const phonePage = await phone.newPage();
+  const phoneIsSignedIn = async () => {
+    await phonePage.goto("/settings");
+    return new URL(phonePage.url()).pathname === "/settings";
+  };
+  try {
+    await openSettings(page);
+    // Newest use first, this device marked and without a button.
+    await expect(deviceRows(page)).toHaveCount(3);
+    await expect(deviceRows(page).nth(0)).toContainText("Windows · Edge");
+    await expect(deviceRows(page).nth(1)).toContainText("iPhone · Safari");
+    await expect(deviceRows(page).nth(2)).toContainText("This device");
+    await expect(deviceRows(page).nth(2).getByRole("button")).toHaveCount(0);
+    await expect(devicesCard(page).getByText("This device")).toHaveCount(1);
+    expect(await phoneIsSignedIn()).toBe(true);
+
+    // One device: gone at once, its token refused, and Undo brings it back working.
+    await andSettle(page, () => devicesCard(page).getByRole("button", { name: "Sign out iPhone · Safari" }).click());
+    await expect(toast(page, "Signed out iPhone · Safari")).toBeVisible();
+    await expect(deviceRows(page)).toHaveCount(2);
+    expect(await sessionCount(page)).toBe(2);
+    expect(await phoneIsSignedIn()).toBe(false);
+    await andSettle(page, () => undoIn(page, "Signed out iPhone · Safari").click());
+    await expect(deviceRows(page)).toHaveCount(3);
+    await expect(deviceRows(page).nth(1)).toContainText("iPhone · Safari");
+    expect(await sessionCount(page)).toBe(3);
+    expect(await phoneIsSignedIn()).toBe(true);
+
+    // Everywhere else: this device stays, and Undo brings the others back, also after a reload.
+    await andSettle(page, () => devicesCard(page).getByRole("button", { name: "Sign out everywhere else" }).click());
+    await expect(toast(page, "Signed out 2 devices")).toBeVisible();
+    await expect(deviceRows(page)).toHaveCount(1);
+    await expect(deviceRows(page).first()).toContainText("This device");
+    await expect(devicesCard(page).getByRole("button", { name: "Sign out everywhere else" })).toBeHidden();
+    expect(await sessionCount(page)).toBe(1);
+    expect(await phoneIsSignedIn()).toBe(false);
+    await andSettle(page, () => undoIn(page, "Signed out 2 devices").click());
+    await expect(deviceRows(page)).toHaveCount(3);
+    expect(await phoneIsSignedIn()).toBe(true);
+    await page.reload();
+    await expect(deviceRows(page)).toHaveCount(3);
+  } finally {
+    await phone.close();
+  }
+});
+
+// The proof that the sign-in request's own user agent is read (the callback test mocks it): a real browser signs in
+// through the form, and its row is named after that browser, not "Unknown device".
+test("a sign-in through the form names this device after the browser", async ({ page }) => {
+  await signInThroughForm(
+    page,
+    "/settings",
+    async (landed) => {
+      await expect(devicesCard(landed)).toBeVisible();
+      await expect(deviceRows(landed)).toHaveCount(1);
+      await expect(deviceRows(landed).first()).toContainText(/^(Mac|Windows|Linux) · Chrome/);
+      await expect(deviceRows(landed).first()).toContainText("This device");
+    },
+  );
+});

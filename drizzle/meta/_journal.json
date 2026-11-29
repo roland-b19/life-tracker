@@ -260,6 +260,13 @@
       "when": 1795986492686,
       "tag": "0036_gym_swaps",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795993102440,
+      "tag": "0037_session_device",
+      "breakpoints": true
     }
   ]
 }
