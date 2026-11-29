@@ -248,12 +248,12 @@ export function TodosClient({
   const drop = (task: TodoItem) => updateList(task.space, (list) => list.filter((t) => t.id !== task.id));
 
   // What the server needs to put a task back as it was.
-  const snapshot = ({ id, space, title, isRecurring, recurrencePattern, dueDate, reminderTime, isCompleted, isCarriedOver, category, createdAt, placedAt, completedAt }: TodoItem) => ({
-    id, space, title, isRecurring, recurrencePattern, dueDate, reminderTime, isCompleted, isCarriedOver, category, createdAt, placedAt, completedAt,
+  const snapshot = ({ id, space, title, isRecurring, recurrencePattern, dueDate, originalDueDate, reminderTime, isCompleted, isCarriedOver, category, createdAt, placedAt, completedAt }: TodoItem) => ({
+    id, space, title, isRecurring, recurrencePattern, dueDate, originalDueDate, reminderTime, isCompleted, isCarriedOver, category, createdAt, placedAt, completedAt,
   });
 
   // Nothing waits on the network: the row leaves and the toast shows at once; a failed delete puts the row back.
-  // Undo restores the same task.
+  // Undo restores the same task, with the days it was ticked that the delete answered (D-052).
   const handleDeleteTodo = (target: TodoItem) => {
     drop(target);
     const saved = deleteTodoAction(target.id).catch(() => null);
@@ -269,7 +269,8 @@ export function TodosClient({
           if ((await deleted) === "gone") return true; // deleted elsewhere: Undo must not bring it back
           // Only onto the list it was on, if that is still the one on screen.
           if (shows(target)) putBack(target);
-          const back = await restoreTodoAction(snapshot(target)).catch(() => null);
+          const completions = await saved.then((res) => (res?.success ? res.completions : []));
+          const back = await restoreTodoAction({ ...snapshot(target), completions }).catch(() => null);
           if (back?.success) keepCategory(target);
           else if (shows(target)) drop(target);
           return back;

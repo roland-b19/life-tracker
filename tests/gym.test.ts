@@ -614,6 +614,85 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect(await getPlateWeights(userB)).toEqual({}); // per user
   });
 
+  describe("a plate set keeps the kg of one plate it was logged with (D-054)", () => {
+    const plateSet = (sessionId: string, ex: string, over: Partial<AddSetInput> = {}) => setOf(sessionId, ex, { loadType: "plates", loadValue: 3, ...over });
+    const storedKg = async (setId: string) => (await admin.query("SELECT plate_kg FROM workout_sets WHERE id = $1", [setId])).rows[0].plate_kg as string | null;
+
+    it("a set logged at 10 kg per plate stays at 10 after the value changes to 15; one logged with none follows the value set later", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 10 }));
+      const at10 = succeeded(await addSetAction(plateSet(session.id, ex))).set;
+      expect(at10.plateKg).toBe("10.00");
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 15 }));
+      const at15 = succeeded(await addSetAction(plateSet(session.id, ex))).set;
+      expect(await storedKg(at10.id)).toBe("10.00");
+      expect(await storedKg(at15.id)).toBe("15.00");
+      // A kg set stores none, even with a plate weight.
+      expect(await storedKg(succeeded(await addSetAction(setOf(session.id, ex))).set.id)).toBeNull();
+      // No value yet: stored empty, so it follows the value set later.
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: null }));
+      const none = succeeded(await addSetAction(plateSet(session.id, ex))).set;
+      expect(await storedKg(none.id)).toBeNull();
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 20 }));
+      const plates = await getPlateWeights(userA);
+      const read = (x: { plateKg: string | null }) => ({ exerciseId: ex, loadType: "plates", load: 3, plateKg: x.plateKg === null ? null : Number(x.plateKg) });
+      expect(setKg(read(at10), plates)).toBe(30);
+      expect(setKg(read(none), plates)).toBe(60);
+      expect(setKg(read(none), {})).toBeNull();
+      expect(setKg(read(at10), {})).toBe(30); // its own kg, even once the exercise has none
+    });
+
+    it("Undo of a deleted workout keeps each set's plate kg; Undo of one deleted set re-adds it at its own kg", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 10 }));
+      const a = succeeded(await addSetAction(plateSet(session.id, ex))).set;
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 15 }));
+      const b = succeeded(await addSetAction(plateSet(session.id, ex))).set;
+      const { sets } = (await getWorkoutSessionDetails(userA, session.id))!;
+      expect(sets.map((x) => x.plateKg)).toEqual(["10.00", "15.00"]);
+      succeeded(await cancelSessionAction({ id: session.id }));
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 20 }));
+      const undo = {
+        id: session.id, createdAt: session.createdAt, date: session.date, splitDayId: session.splitDayId, isDeload: false, notes: null,
+        sets: sets.map((x) => ({
+          id: x.id, createdAt: x.createdAt, exerciseId: x.exerciseId, setOrder: x.setOrder, reps: x.reps, loadType: "plates" as const,
+          loadValue: Number(x.loadValue), plateKg: x.plateKg === null ? null : Number(x.plateKg),
+        })),
+      };
+      succeeded(await restoreSessionAction(undo));
+      expect(await storedKg(a.id)).toBe("10.00");
+      expect(await storedKg(b.id)).toBe("15.00");
+      // One deleted set goes back through addSetAction with the plate kg it had, not the value as it is now.
+      succeeded(await deleteSetAction(a.id));
+      const again = succeeded(await addSetAction(plateSet(session.id, ex, { id: a.id, setOrder: 1, plateKg: 10 }))).set;
+      expect(await storedKg(again.id)).toBe("10.00");
+    });
+
+    it("a plate kg sent with a new set must fit the plate weight's bound, and a set that is not a plate set ignores it", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 20 }));
+      for (const plateKg of [0, -1, 100.5, 2.555]) expect(await addSetAction(plateSet(session.id, ex, { plateKg }))).toMatchObject({ success: false });
+      const kgSet = succeeded(await addSetAction(setOf(session.id, ex, { setOrder: 1, plateKg: 7 }))).set;
+      expect(await storedKg(kgSet.id)).toBeNull();
+    });
+
+    it("a restore writes only the caller's own rows, and a plate kg beyond the schema's bound is refused", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const set = (over: Record<string, unknown>) => ({ id: randomUUID(), exerciseId: ex, setOrder: 1, reps: 5, loadType: "plates" as const, loadValue: 3, ...over });
+      for (const plateKg of [0, -1, 100.5, 2.555]) expect(await restoreSessionAction({ date: TODAY, isDeload: false, sets: [set({ plateKg })] })).toMatchObject({ success: false });
+      expect(await sessionsOf(userA)).toEqual([]);
+      authState.id = userB;
+      succeeded(await restoreSessionAction({ date: TODAY, isDeload: false, sets: [set({ plateKg: 100 }), set({ setOrder: 2, loadType: "kg", plateKg: 7 })] }));
+      authState.id = userA;
+      const rows = (await admin.query("SELECT user_id, plate_kg FROM workout_sets ORDER BY set_order")).rows;
+      // A kg set stores no plate kg whatever was sent; nothing lands in userA's rows.
+      expect(rows).toEqual([{ user_id: userB, plate_kg: "100.00" }, { user_id: userB, plate_kg: null }]);
+    });
+  });
+
   // The forms check before sending, with the schema's own words, so the user reads one message for one problem (U5).
   it("says a set's reps and load limits, a day's routine and name, a new exercise's name and the deload order in the server's words", async () => {
     const day = await trainingDay(userA);
@@ -1563,7 +1642,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       const list = await getWorkoutHistory(userA, "2026-01-01");
       expect(list.map((h) => h.date)).toEqual(["2026-11-03", "2026-11-01"]);
       expect(list[0]).toMatchObject({ durationMinutes: 55, isDeload: false });
-      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40 }]);
+      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40, plateKg: null }]);
       expect(list.some((h) => h.id === open.id)).toBe(false);
       expect((await getWorkoutHistory(userA, "2026-11-02")).map((h) => h.date)).toEqual(["2026-11-03"]);
       expect(await getWorkoutHistory(userB, "2026-01-01")).toEqual([]);
@@ -1574,9 +1653,9 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     it("joins finished and open workouts, oldest first, with names, loads and the deload flag", () => {
       const history: HistorySession[] = [
         { id: "s2", date: "2026-11-05", durationMinutes: 50, isDeload: true, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45 }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45, plateKg: null }] }] },
         { id: "s1", date: "2026-11-03", durationMinutes: 55, isDeload: false, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40 }, { reps: 7, loadType: "kg", load: 40 }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null }, { reps: 7, loadType: "kg", load: 40, plateKg: null }] }] },
       ];
       const open = { id: "s3", date: "2026-11-07", isDeload: false, splitDayId: "d", splitDayName: "Push",
         sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5" }] };
@@ -1591,7 +1670,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
   describe("progress calculations", () => {
     const set = (date: string, load: number, reps: number, over: Partial<HistorySet> = {}): HistorySet => ({
       date, sessionId: "s", isDeload: false, dayId: "d", dayName: "Push", exerciseId: "e1", exerciseName: "Bench",
-      setOrder: 1, reps, loadType: "kg", load, ...over,
+      setOrder: 1, reps, loadType: "kg", load, plateKg: null, ...over,
     });
 
     it("finds the Sunday of a week (the week runs Sunday to Saturday)", () => {

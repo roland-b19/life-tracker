@@ -62,6 +62,7 @@ export default async function GymPage() {
             setOrder: s.setOrder,
             reps: s.reps,
             loadType: s.loadType,
+            plateKg: s.plateKg,
             loadValue: s.loadValue,
             extraKg: s.extraKg,
             isFailure: s.isFailure,

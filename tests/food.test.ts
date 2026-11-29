@@ -544,7 +544,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await getShoppingList(userA)).toHaveLength(600);
     });
 
-    it("keeps only the last Clear bought's batch: each clear deletes the rows taken off before it [HSHOP-09]", async () => {
+    it("keeps every Clear bought batch as history; a clear deletes only the other rows taken off [HSHOP-09]", async () => {
       const [first, gone] = await boughtRows(userA, 2);
       const [kept] = await boughtRows(userB, 1);
       succeeded(await clearBoughtItemsAction({ itemIds: [first] }));
@@ -552,15 +552,46 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await rowCount(userA)).toBe(2); // both still there for their Undo
       const [second] = await boughtRows(userA, 1);
       succeeded(await clearBoughtItemsAction({ itemIds: [second] }));
-      expect(await rowCount(userA)).toBe(1);
-      expect(await restoreShoppingItemsAction({ itemIds: [first, gone] })).toEqual(refused("Item not found."));
+      expect(await rowCount(userA)).toBe(2); // both batches stay, the deleted row is gone
+      const history = async () => (await admin.query("SELECT id FROM shopping_items WHERE user_id = $1 AND is_history ORDER BY id", [userA])).rows.map((r) => r.id).sort();
+      expect(await history()).toEqual([first, second].sort());
+      expect(await restoreShoppingItemsAction({ itemIds: [gone] })).toEqual(refused("Item not found."));
+      // Undo of the last clear brings its rows back and they stop being history.
       expect(succeeded(await restoreShoppingItemsAction({ itemIds: [second] })).items.map((i) => i.id)).toEqual([second]);
+      expect(await history()).toEqual([first]);
       // A clear that takes nothing off deletes nothing; another user's rows are never touched.
       succeeded(await deleteShoppingItemAction(second));
       succeeded(await clearBoughtItemsAction({ itemIds: [randomUUID()] }));
-      expect(await rowCount(userA)).toBe(1);
+      expect(await rowCount(userA)).toBe(2);
       expect(await rowCount(userB)).toBe(1);
       expect((await getShoppingList(userB)).map((i) => i.id)).toEqual([kept]);
+      expect((await getShoppingList(userA)).map((i) => i.id)).toEqual([]);
+    });
+
+    it("renames and unit moves leave history rows as they were; Undo of the last clear after a rename brings the category and unit back [HSHOP-10]", async () => {
+      succeeded(await addShoppingCategoryAction({ name: "cat-x" }));
+      succeeded(await addShoppingCategoryAction({ kind: "unit", name: "u-x" }));
+      const id = (
+        await admin.query(
+          "INSERT INTO shopping_items (user_id, name, amount, unit, category, is_bought, checked_at) VALUES ($1, 'Old', 3, 'u-x', 'cat-x', true, now()) RETURNING id",
+          [userA],
+        )
+      ).rows[0].id;
+      const before = (await admin.query("SELECT category, unit, amount FROM shopping_items WHERE id = $1", [id])).rows[0];
+      succeeded(await clearBoughtItemsAction({ itemIds: [id] }));
+      const live = succeeded(await addShoppingItemAction({ name: "Live", amount: 500, unit: before.unit, category: before.category })).item;
+      const state = async () => (await admin.query("SELECT category, unit, amount FROM shopping_items WHERE id = $1", [id])).rows[0];
+      succeeded(await renameShoppingCategoryAction({ from: before.category, to: "renamed-cat" }));
+      succeeded(await renameShoppingCategoryAction({ kind: "unit", from: before.unit, to: "renamed-unit" }));
+      expect(await state()).toEqual(before);
+      expect((await getShoppingList(userA)).find((i) => i.id === live.id)).toMatchObject({ category: "renamed-cat", unit: "renamed-unit" });
+      succeeded(await deleteShoppingCategoryAction({ name: "renamed-cat" }));
+      expect(await state()).toEqual(before);
+      // Undo of the clear: the row is back on the list under its own category and unit, which are listed again.
+      const back = succeeded(await restoreShoppingItemsAction({ itemIds: [id] })).items;
+      expect(back[0]).toMatchObject({ category: before.category, unit: before.unit });
+      expect(await getShoppingCategories(userA)).toContain(before.category);
+      expect(await getShoppingCategories(userA, "unit")).toContain(before.unit);
     });
 
     it("a reorder with another user's category names changes nothing of theirs", async () => {

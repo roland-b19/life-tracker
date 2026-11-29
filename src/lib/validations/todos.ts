@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { categorySchema } from "./categories";
+import { addDays, toISODate } from "@/lib/format-date";
 import { FUTURE_DATE, isoDate, newId, uuid, visible } from "./common";
 
 const todoSpaceSchema = z.enum(["personal", "business"]);
@@ -28,15 +29,28 @@ export const addTodoSchema = todoFields.extend({ id: newId });
 // A time the screen sends back (Undo) can be a minute ahead of the server clock, never more: a year-2099 time would pin a task on top for good.
 const notInFuture = z.coerce.date().refine((d) => d.getTime() <= Date.now() + 60_000, FUTURE_DATE);
 
-/** Undo of a delete: the same row back, with its id. */
-export const restoreTodoSchema = todoFields.extend({
-  id: uuid,
-  isCompleted: z.boolean(),
-  isCarriedOver: z.boolean(),
-  completedAt: notInFuture.nullable().optional(), // when the box last changed, so Undo keeps the list order
-  createdAt: notInFuture,
-  placedAt: notInFuture.optional(), // its place in the list, so Undo keeps the order
-});
+/** The most completion days a delete answers and an Undo takes back. */
+export const MAX_COMPLETIONS = 5000;
+
+/** A day a task was ticked (D-052). */
+// A tick is stamped on the server's today; one made just before midnight can show tomorrow's day on a clock a bit ahead, never more.
+const EARLIEST_TIME = new Date("2000-01-01T00:00:00Z");
+const sane = notInFuture.refine((d) => d.getTime() >= EARLIEST_TIME.getTime(), "Date is too far in the past");
+const completionSchema = z.object({ day: isoDate.refine((day) => day <= addDays(toISODate(), 1), FUTURE_DATE), completedAt: sane });
+
+/** Undo of a delete: the same row back, with its id and the days it was ticked. */
+export const restoreTodoSchema = todoFields
+  .extend({
+    id: uuid,
+    isCompleted: z.boolean(),
+    isCarriedOver: z.boolean(),
+    completedAt: notInFuture.nullable().optional(), // when the box last changed, so Undo keeps the list order
+    createdAt: notInFuture,
+    placedAt: notInFuture.optional(), // its place in the list, so Undo keeps the order
+    originalDueDate: isoDate.nullable().optional(), // the first due date of a carried-over task
+    completions: z.array(completionSchema).max(MAX_COMPLETIONS).optional(), // the days it was ticked
+  })
+  .refine((t) => !t.originalDueDate || t.originalDueDate <= t.dueDate, { path: ["originalDueDate"], message: "The first due date cannot be after the due date" });
 
 export const toggleTodoSchema = z.object({
   id: uuid,
@@ -69,6 +83,7 @@ export type TodoSpace = z.infer<typeof todoSpaceSchema>;
 // Callers that never file a task (tests, the carry-over) can leave the category out: it is then "other".
 export type AddTodoInput = Omit<z.infer<typeof todoFields>, "category"> & { category?: string };
 export type RestoreTodoInput = z.infer<typeof restoreTodoSchema>;
+export type TodoCompletion = z.infer<typeof completionSchema>;
 export type ToggleTodoInput = z.infer<typeof toggleTodoSchema>;
 export type UpdateTodoInput = z.infer<typeof updateTodoSchema>;
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;

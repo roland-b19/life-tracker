@@ -187,6 +187,8 @@ export const workoutSets = pgTable(
     reps: integer("reps").notNull(),
     loadType: varchar("load_type", { length: 20 }).notNull(), // 'kg', 'plates', 'bodyweight'
     loadValue: numeric("load_value", { precision: 6, scale: 2 }).notNull(),
+    // What one plate weighed when the set was logged (D-054); null for kg and bodyweight sets.
+    plateKg: numeric("plate_kg", { precision: 6, scale: 2 }),
     extraKg: numeric("extra_kg", { precision: 5, scale: 2 }).default("0").notNull(),
     isFailure: boolean("is_failure").default(true).notNull(),
     isPartial: boolean("is_partial").default(false).notNull(),
@@ -312,6 +314,8 @@ export const shoppingItems = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     // Set when a bought item is cleared: hidden from the list, kept so Undo can restore it.
     clearedAt: timestamp("cleared_at", { withTimezone: true }),
+    // A bought item that was cleared and is kept as history, apart from the list (D-053).
+    isHistory: boolean("is_history").default(false).notNull(),
   },
   (table) => [index("shopping_items_user_idx").on(table.userId)],
 );
@@ -370,6 +374,8 @@ export const todos = pgTable(
     isRecurring: boolean("is_recurring").default(false).notNull(),
     recurrencePattern: varchar("recurrence_pattern", { length: 20 }).default("none").notNull(), // 'daily' | 'none'
     dueDate: date("due_date").notNull(),
+    // The day a carried-over task was first due (D-052); null for a task that was never carried.
+    originalDueDate: date("original_due_date"),
     reminderTime: varchar("reminder_time", { length: 10 }), // e.g. "09:00"
     isCompleted: boolean("is_completed").default(false).notNull(),
     // When the box last changed (ticked or unticked). A repeating task is done only if it was ticked today: the next day it reads as open.
@@ -381,6 +387,22 @@ export const todos = pgTable(
     category: varchar("category", { length: 50 }).default("other").notNull(),
   },
   (table) => [index("todos_user_space_due_idx").on(table.userId, table.space, table.dueDate)],
+);
+
+/** One row per day a task was ticked, so a repeating task keeps its history (D-052). */
+export const todoCompletions = pgTable(
+  "todo_completions",
+  {
+    todoId: uuid("todo_id")
+      .notNull()
+      .references(() => todos.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.todoId, table.day] }), index("todo_completions_user_idx").on(table.userId)],
 );
 
 /**
@@ -413,6 +435,8 @@ export const pushSubscriptions = pgTable(
     authKey: varchar("auth_key", { length: 255 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
+  // One row per endpoint: a device belongs to one user at a time (D-055).
+  (table) => [uniqueIndex("push_subscriptions_endpoint_uniq").on(table.endpoint)],
 );
 
 // The owner's Claude subscription token for the in-app Assistant, AES-256-GCM encrypted (src/lib/claude-connection.ts).

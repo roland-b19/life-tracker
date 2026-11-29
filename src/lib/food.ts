@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -232,7 +232,7 @@ export async function getDailyMetricsHistory(userId: string, today: string) {
 /**
  * Shopping List Operations
  */
-/** The user's items still on the list; cleared ones stay (for now only the last Clear bought's batch; D-053 will keep every bought one) so Undo can restore them. */
+/** The user's items still on the list. A row taken off it stays: a deleted or merged one until the next Clear bought, a cleared one for good as history (D-053). */
 const onList = (userId: string) => and(eq(shoppingItems.userId, userId), isNull(shoppingItems.clearedAt));
 
 /** One item on the list per name (any case) and unit (D-053): the rows an add, a restore or a unit change merges. */
@@ -452,8 +452,8 @@ export async function getShoppingCategories(userId: string, kind: ShoppingKind =
 /**
  * A new user's two lists start with the defaults. Only a user with no name in either list and no shopping item yet
  * counts as new, so a list the user emptied stays empty (D-053).
- * shortcut: a user who empties both lists and has no item row left (not even the last cleared batch) looks new and gets
- * the defaults again; store a "seeded" flag (a migration) if that annoys.
+ * Cleared items stay as history rows for good, so only a user who never had any shopping item (and has both lists empty)
+ * looks new.
  */
 async function seedShoppingNames(userId: string) {
   const { rows } = await db.execute<{ fresh: boolean }>(sql`select not exists (select 1 from ${shoppingCategories} where ${shoppingCategories.userId} = ${userId})
@@ -495,7 +495,7 @@ type ShoppingChange = CategoryChange & {
 const UNIT_FACTOR: Record<string, Record<string, number>> = { g: { kg: 0.001 }, kg: { g: 1000 }, ml: { l: 0.001 }, l: { ml: 1000 } };
 
 /**
- * Re-files the user's items (history included) from one name to another; `only` limits it to those ids (Undo).
+ * Re-files the user's items from one name to another, never a history row (D-053); `only` limits it to those ids (Undo).
  * Returns the ids moved; a unit change also returns its merges and converted amounts (see `moveUnit`).
  */
 async function moveShoppingItems(
@@ -511,7 +511,7 @@ async function moveShoppingItems(
   const rows = await tx
     .update(shoppingItems)
     .set({ category: to })
-    .where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.category, from), only && inArray(shoppingItems.id, only)))
+    .where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.category, from), eq(shoppingItems.isHistory, false), only && inArray(shoppingItems.id, only)))
     .returning({ id: shoppingItems.id });
   return { itemIds: rows.map((r) => r.id) };
 }
@@ -529,7 +529,7 @@ async function moveUnit(tx: Tx, userId: string, from: string, to: string, only?:
   const rows = await tx
     .select()
     .from(shoppingItems)
-    .where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.unit, from), only && inArray(shoppingItems.id, only)));
+    .where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.unit, from), eq(shoppingItems.isHistory, false), only && inArray(shoppingItems.id, only)));
   const there = await tx.select().from(shoppingItems).where(and(onList(userId), eq(shoppingItems.unit, to)));
   const byKey = new Map(there.map((r) => [itemKey(r), r]));
   const itemIds: string[] = [];
@@ -560,7 +560,7 @@ async function moveUnit(tx: Tx, userId: string, from: string, to: string, only?:
     if (row.clearedAt === null && (raw < 0.01 || raw > MAX_SHOPPING_AMOUNT))
       throw new Refusal(`"${row.name}" would be ${formatAmount(raw, 3)} ${to}; an amount is between 0,01 and ${formatAmount(MAX_SHOPPING_AMOUNT, 0)}.`);
     amounts.push({ id: row.id, amount });
-    // A cleared row is history: it keeps the nearest amount the column allows.
+    // A row taken off the list (not history) keeps the nearest amount the column allows.
     const next = Math.min(MAX_SHOPPING_AMOUNT, Math.max(0.01, roundTo(raw, 2)));
     await tx.update(shoppingItems).set({ unit: to, amount: next.toFixed(2) }).where(and(eq(shoppingItems.id, row.id), eq(shoppingItems.userId, userId)));
   }
@@ -569,7 +569,7 @@ async function moveUnit(tx: Tx, userId: string, from: string, to: string, only?:
   return { itemIds: [...itemIds, ...merges.flatMap((m) => [m.id, m.into])], merges, amounts };
 }
 
-/** Renames on all the user's items, history included; renaming onto an existing name merges the two. */
+/** Renames on the user's items except history (D-053); renaming onto an existing name merges the two. */
 export async function renameShoppingCategory(userId: string, from: string, to: string, kind: ShoppingKind = "category") {
   const { table } = DIMS[kind];
   return db.transaction(async (tx): Promise<ShoppingChange | null> => {
@@ -581,7 +581,7 @@ export async function renameShoppingCategory(userId: string, from: string, to: s
   });
 }
 
-/** Deletes a name; its items, history included, move to the fallback. */
+/** Deletes a name; its items, except history (D-053), move to the fallback. */
 export async function deleteShoppingCategory(userId: string, name: string, kind: ShoppingKind = "category") {
   const { table, fallback } = DIMS[kind];
   return db.transaction(async (tx): Promise<ShoppingChange | null> => {
@@ -637,7 +637,7 @@ export async function revertShoppingCategory(userId: string, input: RevertShoppi
     // Never the name just put back: a revert that names the same one twice must not delete it.
     let keptCurrent = false;
     if (dropCurrent && current !== fallback && current !== name) {
-      const [used] = await tx.select({ id: shoppingItems.id }).from(shoppingItems).where(and(eq(shoppingItems.userId, userId), eq(column, current))).limit(1);
+      const [used] = await tx.select({ id: shoppingItems.id }).from(shoppingItems).where(and(eq(shoppingItems.userId, userId), eq(shoppingItems.isHistory, false), eq(column, current))).limit(1);
       if (used) keptCurrent = true;
       else await tx.delete(table).where(ownCategory(userId, current, kind));
     }
@@ -675,22 +675,20 @@ export async function deleteShoppingItem(userId: string, itemId: string) {
 }
 
 /**
- * Takes the given bought items off the list (only those: the screen may show fewer than the server holds); they stay
- * in the table so Undo can restore them. For now only this batch stays (D-053 will keep every bought row): every row taken off the list before it (an
- * earlier batch, a deleted or merged item) is deleted for good.
+ * Takes the given bought items off the list (only those: the screen may show fewer than the server holds) and keeps
+ * them as history for good (D-053), which Undo of this clear can still bring back. Every row taken off the list before
+ * it that is not history (a deleted or merged item, which Undo could bring back until now) is deleted for good.
  */
 export async function clearBoughtShoppingItems(userId: string, itemIds: string[]) {
   return db.transaction(async (tx) => {
     await lockShopping(tx, userId);
     const cleared = await tx
       .update(shoppingItems)
-      .set({ clearedAt: new Date() })
+      .set({ clearedAt: new Date(), isHistory: true })
       .where(and(onList(userId), eq(shoppingItems.isBought, true), inArray(shoppingItems.id, itemIds)))
       .returning();
     if (cleared.length > 0)
-      await tx
-        .delete(shoppingItems)
-        .where(and(eq(shoppingItems.userId, userId), isNotNull(shoppingItems.clearedAt), notInArray(shoppingItems.id, cleared.map((c) => c.id))));
+      await tx.delete(shoppingItems).where(and(eq(shoppingItems.userId, userId), isNotNull(shoppingItems.clearedAt), eq(shoppingItems.isHistory, false)));
     return cleared;
   });
 }
@@ -698,7 +696,8 @@ export async function clearBoughtShoppingItems(userId: string, itemIds: string[]
 /**
  * Undoes a delete or a clear: puts the user's items back on the list. An item whose name and unit are on the list
  * again (added since) merges into that row instead (D-053), which takes its category; a sum past the cap refuses the
- * whole Undo. Answers the rows now on the list and how many merged.
+ * whole Undo. A history row (the last clear's) stops being history, and its category and unit are added to the user's
+ * lists again when a rename or delete took them away meanwhile. Answers the rows now on the list and how many merged.
  */
 export async function restoreShoppingItems(userId: string, itemIds: string[]) {
   return db.transaction(async (tx) => {
@@ -709,6 +708,8 @@ export async function restoreShoppingItems(userId: string, itemIds: string[]) {
     const items = new Map<string, typeof shoppingItems.$inferSelect>();
     const back: string[] = [];
     let merged = 0;
+    for (const category of new Set(rows.map((r) => r.category))) await ensureShoppingCategory(userId, category, "category", tx);
+    for (const unit of new Set(rows.map((r) => r.unit))) await ensureShoppingCategory(userId, unit, "unit", tx);
     for (const row of rows) {
       const same = byKey.get(itemKey(row));
       if (row.clearedAt === null || !same) {
@@ -725,10 +726,12 @@ export async function restoreShoppingItems(userId: string, itemIds: string[]) {
         .returning();
       byKey.set(itemKey(into), into);
       items.set(into.id, into);
+      // The merged row stays off the list, but its clear is undone: the next Clear bought deletes it.
+      if (row.isHistory) await tx.update(shoppingItems).set({ isHistory: false }).where(and(eq(shoppingItems.id, row.id), eq(shoppingItems.userId, userId)));
       merged++;
     }
     if (back.length > 0)
-      for (const row of await tx.update(shoppingItems).set({ clearedAt: null }).where(and(inArray(shoppingItems.id, back), eq(shoppingItems.userId, userId))).returning()) items.set(row.id, row);
+      for (const row of await tx.update(shoppingItems).set({ clearedAt: null, isHistory: false }).where(and(inArray(shoppingItems.id, back), eq(shoppingItems.userId, userId))).returning()) items.set(row.id, row);
     return { items: [...items.values()], merged };
   });
 }

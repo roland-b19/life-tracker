@@ -31,10 +31,10 @@ last_verified: 2026-11-29
 | Vitest files run in parallel, a database per worker (D-067) | done 2026-11-29 |
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 | Workflow update: each session does only its own model's work; every other step, a skill's agents included, goes to a subagent with the table's model and effort (`CLAUDE.md`, Model and effort) | done 2026-11-29 |
+| Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
 
 ## In progress
-- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 waits for the data-storage plan to merge (toast-feedback is in) ([plan](plans/performance-pass.md)).
-- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user, PR #186), PR 2 (a daily tick carries its day, a restored custom exercise keeps its plate weight, Tasks, categories and Food updates name the user, PR #192) and PR 3 (the empty routine, the server's workout day, PR #189) are in; PR 4 carries migration 0033, which the owner runs on live before it merges, and comes last.
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 can start (the data storage fixes and toast-feedback are in); the Gym history sets now carry `plateKg` ([plan](plans/performance-pass.md)).
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
@@ -59,3 +59,5 @@ None.
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
+
+Data migrations the owner runs on live: none waiting (0033 ran on live on 2026-11-29).

@@ -12,7 +12,7 @@ import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
 import { savePlateWeightAction } from "@/actions/gym";
 import { addDays, formatDM, weekStart } from "@/lib/format-date";
-import { deloadWeeksIn, exerciseMeasure, exerciseSeries, type Measure, type PlateWeights } from "@/lib/gym-progress";
+import { deloadWeeksIn, exerciseMeasure, exerciseSeries, setKg, type Measure, type PlateWeights } from "@/lib/gym-progress";
 import type { HistorySet } from "@/lib/gym";
 import { formatAmount } from "@/lib/number-format";
 import { TWO_DECIMALS, twoDecimals } from "@/lib/validations/common";
@@ -104,7 +104,7 @@ export function ProgressPanel({
   const plateKg = plates[chosen];
   const plateProblem = plateKgProblem(editing?.kg ?? "");
   const usesPlates = sets.some((s) => s.exerciseId === chosen && s.loadType === "plates");
-  const platesLeftOut = measure === "kg" && !plateKg && sets.some((s) => s.exerciseId === chosen && s.loadType === "plates" && !deload.has(weekStart(s.date)));
+  const platesLeftOut = measure === "kg" && sets.some((s) => s.exerciseId === chosen && s.loadType === "plates" && setKg(s, plates) === null && !deload.has(weekStart(s.date)));
 
   /** Puts one exercise's plate weight on the screen (null: none). */
   const showPlate = (id: string, kg: number | null) =>

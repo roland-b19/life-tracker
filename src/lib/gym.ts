@@ -495,8 +495,9 @@ export async function restoreWorkoutSession(userId: string, input: RestoreSessio
     if (!session) return null;
     if (input.sets.length) {
       await tx.insert(workoutSets).values(
-        input.sets.map((s) => ({
+        input.sets.map(({ plateKg, ...s }) => ({
           ...s,
+          plateKg: s.loadType === "plates" && plateKg != null ? plateKg.toFixed(2) : null,
           sessionId: session.id,
           userId,
           loadValue: s.loadValue.toFixed(2),
@@ -585,6 +586,14 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
     const flagAnomaly = input.flagAnomaly || below;
     const anomalyReason = input.anomalyReason ?? (below ? "too_heavy" : null);
     const extraKg = input.loadType === "bodyweight" ? 0 : input.extraKg;
+    // A plate set keeps the kg of one plate as it is now (D-054), or as the Undo of its delete sends it, so a later change of "1 plate = X kg" leaves it alone.
+    const [plate] =
+      input.loadType === "plates" && input.plateKg === undefined
+        ? await tx
+            .select({ kg: exercisePlateWeights.kg })
+            .from(exercisePlateWeights)
+            .where(and(eq(exercisePlateWeights.userId, userId), eq(exercisePlateWeights.exerciseId, input.exerciseId)))
+        : [];
     // A new set takes the next number of its exercise in this workout. Undo of a delete brings its own back, unless a set
     // logged meanwhile took it: then it takes the next one too, so no two sets of an exercise share a number.
     const taken = await tx
@@ -608,6 +617,7 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
         setOrder,
         reps: input.reps,
         loadType: input.loadType,
+        plateKg: input.loadType !== "plates" ? null : input.plateKg !== undefined ? (input.plateKg === null ? null : input.plateKg.toFixed(2)) : (plate?.kg ?? null),
         loadValue: input.loadValue.toFixed(2),
         extraKg: extraKg.toFixed(2),
         isFailure: input.isFailure,
@@ -665,6 +675,7 @@ export async function getWorkoutSessionDetails(userId: string, sessionId: string
       setOrder: workoutSets.setOrder,
       reps: workoutSets.reps,
       loadType: workoutSets.loadType,
+      plateKg: workoutSets.plateKg,
       loadValue: workoutSets.loadValue,
       extraKg: workoutSets.extraKg,
       isFailure: workoutSets.isFailure,
@@ -814,7 +825,8 @@ export interface HistorySession {
   dayName: string | null;
   durationMinutes: number | null;
   isDeload: boolean;
-  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number }[] }[];
+  /** `plateKg`: what one plate weighed when a plate set was logged (D-054), null when the exercise had no weight yet. */
+  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number; plateKg: number | null }[] }[];
 }
 
 /**
@@ -835,6 +847,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
       exerciseName: exercises.name,
       reps: workoutSets.reps,
       loadType: workoutSets.loadType,
+      plateKg: workoutSets.plateKg,
       loadValue: workoutSets.loadValue,
       extraKg: workoutSets.extraKg,
     })
@@ -859,7 +872,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
     sessions.set(r.id, s);
     let ex = s.exercises.find((e) => e.id === r.exerciseId);
     if (!ex) s.exercises.push((ex = { id: r.exerciseId, name: r.exerciseName, sets: [] }));
-    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg) });
+    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg) });
   }
   return [...sessions.values()];
 }
@@ -877,4 +890,6 @@ export interface HistorySet {
   loadType: string;
   /** loadValue plus the extra kg, as one number. */
   load: number;
+  /** What one plate weighed when a plate set was logged (D-054); null: it follows the exercise's current plate weight. */
+  plateKg: number | null;
 }

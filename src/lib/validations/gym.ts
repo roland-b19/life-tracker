@@ -123,14 +123,19 @@ const setFields = z.object({
   notes: note(GYM_LIMITS.setNotes),
 });
 
-/** A new set: a kg or plates set needs a value above 0, as in the set form; a bodyweight set may add nothing. */
-export const addSetSchema = setFields.refine((s) => s.loadType === "bodyweight" || s.loadValue > 0, { message: ZERO_LOAD, path: ["loadValue"] });
-
 /** "1 plate = X kg" for one exercise (D-038): above 0, the column's two decimals; null clears it (the Undo of a first save). */
 export const savePlateWeightSchema = z.object({
   exerciseId: uuid,
   kg: z.number().positive(MORE_THAN_ZERO).max(GYM_LIMITS.plateKg, AT_MOST_PLATE_KG).refine(twoDecimals, TWO_DECIMALS).nullable(),
 });
+
+/**
+ * A new set: a kg or plates set needs a value above 0, as in the set form; a bodyweight set may add nothing. Undo of a
+ * deleted plate set also sends its plate kg, to bring it back as it was (D-054); a set of another load type ignores it.
+ */
+export const addSetSchema = setFields
+  .extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })
+  .refine((s) => s.loadType === "bodyweight" || s.loadValue > 0, { message: ZERO_LOAD, path: ["loadValue"] });
 
 // The server files a workout on its own today (D-054); a `date` sent by an older page is dropped here.
 export const addSessionSchema = z.object({
@@ -178,7 +183,9 @@ export const restoreSessionSchema = z.object({
   timerSeconds: z.number().int().min(0).max(1_000_000).default(0),
   timerRunning: z.boolean().default(false),
   // A set put back as it was stored, so the new-set rule of addSetSchema does not apply.
-  sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true })).max(300),
+  // The plate kg each plate set was logged with (D-054), as the delete answered it; the same bound as the exercise's own
+  // plate weight, and only for the caller's own rows, which are all this ever writes.
+  sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true }).extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })).max(300),
 });
 
 export const addCustomExerciseSchema = z.object({

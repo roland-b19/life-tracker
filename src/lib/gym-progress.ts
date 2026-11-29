@@ -33,11 +33,15 @@ export function deloadWeeksIn(chosen: string[], sets: HistorySet[]): Set<string>
 const inDeloadWeek = (date: string, deload: Set<string>) => deload.has(weekStart(date));
 
 /**
- * A set's kg for the progress figures, or null when it has none (D-038): a plate set counts once its exercise has a
- * plate weight, a bodyweight set by the kg it adds, and only when it adds some.
+ * A set's kg for the progress figures, or null when it has none (D-038): a plate set counts by the kg of one plate it
+ * was logged with, or by the exercise's current plate weight when it has none stored (D-054) and null when there is
+ * neither; a bodyweight set by the kg it adds, and only when it adds some.
  */
-export function setKg(s: Pick<HistorySet, "exerciseId" | "loadType" | "load">, plates: PlateWeights): number | null {
-  if (s.loadType === "plates") return plates[s.exerciseId] ? roundTo(s.load * plates[s.exerciseId], 2) : null;
+export function setKg(s: Pick<HistorySet, "exerciseId" | "loadType" | "load"> & { plateKg?: number | null }, plates: PlateWeights): number | null {
+  if (s.loadType === "plates") {
+    const plate = s.plateKg ?? plates[s.exerciseId];
+    return plate ? roundTo(s.load * plate, 2) : null;
+  }
   if (s.loadType === "bodyweight") return s.load > 0 ? s.load : null;
   return s.load;
 }
@@ -47,8 +51,12 @@ export function setKg(s: Pick<HistorySet, "exerciseId" | "loadType" | "load">, p
  * plates against kg; null when it was only done in deload weeks.
  */
 export function exerciseUnit(sets: HistorySet[], exerciseId: string, deload: Set<string>) {
+  return latestSet(sets, exerciseId, deload)?.loadType ?? null;
+}
+
+function latestSet(sets: HistorySet[], exerciseId: string, deload: Set<string>) {
   // sets arrive oldest first
-  return [...sets].reverse().find((s) => s.exerciseId === exerciseId && !inDeloadWeek(s.date, deload))?.loadType ?? null;
+  return [...sets].reverse().find((s) => s.exerciseId === exerciseId && !inDeloadWeek(s.date, deload));
 }
 
 /** What an exercise's chart shows: kg, plates (no plate weight yet), or a bodyweight exercise's reps or added kg. */
@@ -60,10 +68,10 @@ export type Measure = "kg" | "plates" | "reps" | "added";
  * was only done in deload weeks.
  */
 export function exerciseMeasure(sets: HistorySet[], exerciseId: string, { plates, deload }: ProgressRules, bodyweight: "reps" | "added"): Measure | null {
-  const unit = exerciseUnit(sets, exerciseId, deload);
-  if (unit === null) return null;
-  if (unit === "bodyweight") return bodyweight;
-  return unit === "plates" && !plates[exerciseId] ? "plates" : "kg";
+  const latest = latestSet(sets, exerciseId, deload);
+  if (!latest) return null;
+  if (latest.loadType === "bodyweight") return bodyweight;
+  return latest.loadType === "plates" && setKg(latest, plates) === null ? "plates" : "kg";
 }
 
 function measured(s: HistorySet, measure: Measure, plates: PlateWeights): number | null {
@@ -121,7 +129,7 @@ type OpenWorkout = {
   isDeload: boolean;
   splitDayId?: string | null;
   splitDayName?: string | null;
-  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; loadValue: string; extraKg: string }[];
+  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; plateKg?: string | null; loadValue: string; extraKg: string }[];
 };
 
 /**
@@ -139,8 +147,9 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
     const [dayId, dayName] = [open.splitDayId ?? null, open.splitDayName ?? null];
     for (const x of open.sets) {
       const { exerciseId, setOrder, reps, loadType } = x;
+      const plateKg = x.plateKg == null ? null : Number(x.plateKg);
       const exerciseName = names.get(exerciseId) ?? "Exercise";
-      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, load: setLoad(loadType, x.loadValue, x.extraKg) });
+      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, load: setLoad(loadType, x.loadValue, x.extraKg) });
     }
   }
   return sets.sort((a, b) => a.date.localeCompare(b.date));
