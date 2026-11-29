@@ -1,6 +1,5 @@
 "use client";
 
-import { toISODate } from "@/lib/format-date";
 import {
   NOTES_CHANGED,
   SET_GONE,
@@ -214,7 +213,7 @@ export function useWorkout({
     if (day.isRest) return;
     const failed = "Failed to start workout";
     write(async () => {
-      const res = await addSessionAction({ id: crypto.randomUUID(), date: toISODate(), splitDayId: day.id, isDeload: isDeloadMode }).catch(() => null);
+      const res = await addSessionAction({ id: crypto.randomUUID(), splitDayId: day.id, isDeload: isDeloadMode }).catch(() => null);
       if (!res?.success) return warn(res?.error ?? failed);
       const { session, sets, timer, from, splitDayName: name } = res;
       const started: ActiveSessionData = {

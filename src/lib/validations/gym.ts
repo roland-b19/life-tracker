@@ -134,10 +134,9 @@ export const savePlateWeightSchema = z.object({
   kg: z.number().positive(MORE_THAN_ZERO).max(GYM_LIMITS.plateKg, AT_MOST_PLATE_KG).refine(twoDecimals, TWO_DECIMALS).nullable(),
 });
 
-// The day is optional here so that a missing one is refused with words of its own, not zod's "Required".
+// The server files a workout on its own today (D-054); a `date` sent by an older page is dropped here.
 export const addSessionSchema = z.object({
   id: newId,
-  date: isoDate,
   splitDayId: uuid.optional().nullable(),
   isDeload: z.boolean().default(false),
 });

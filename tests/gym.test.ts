@@ -73,6 +73,9 @@ import { dayProblem, exerciseNameProblem } from "../app/gym/day-editor";
 import { deloadProblem } from "../app/gym/deload-card";
 import { setText } from "../app/gym/types";
 import { resetDb } from "./db";
+import { seedUpperLowerSplit } from "./split-fixture";
+import { db } from "@/server/db";
+import { DEFAULT_EXERCISES, ensureDefaultExercises } from "@/lib/gym-seed";
 
 const TODAY = toISODate();
 const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
@@ -80,11 +83,11 @@ const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
 describe("Gym module: Data Access, Logic & Authorization", () => {
   /** The first training day of a user's seeded routine (a workout starts only on one, D-039). */
   const trainingDay = async (userId: string) => (await getUserSplitWithDays(userId))!.days.find((d) => !d.isRest && d.exercises.length > 0)!;
-  /** What Start sends for that day. */
-  const startInput = async (userId: string, date = TODAY) => ({ date, isDeload: false, splitDayId: (await trainingDay(userId)).id });
-  /** Starts a workout in the data layer (which has no today check) and answers its row. */
+  /** What Start sends for that day (the server files the workout on its own today, D-054). */
+  const startInput = async (userId: string) => ({ isDeload: false, splitDayId: (await trainingDay(userId)).id });
+  /** Starts a workout in the data layer, which files it on the day it is given, and answers its row. */
   const begin = async (userId: string, date = TODAY, isDeload = false) =>
-    (await addWorkoutSession(userId, { ...(await startInput(userId, date)), isDeload }))!.session;
+    (await addWorkoutSession(userId, { ...(await startInput(userId)), date, isDeload }))!.session;
   /** A logged set's input, 8 × 40 kg unless told otherwise. */
   const setOf = (sessionId: string, exerciseId: string, more: Partial<AddSetInput> = {}): AddSetInput => ({
     sessionId, exerciseId, setOrder: 1, reps: 8, loadType: "kg", loadValue: 40, extraKg: 0,
@@ -119,6 +122,10 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     await resetDb(admin);
     userA = await seedUser(`user-a-${randomUUID()}`);
     userB = await seedUser(`user-b-${randomUUID()}`);
+    // A new account starts empty (D-051); these tests run on the owner's Upper / Lower routine.
+    await ensureDefaultExercises();
+    await seedUpperLowerSplit(db.$client, userA);
+    await seedUpperLowerSplit(db.$client, userB);
     authState.id = userA;
   });
 
@@ -126,29 +133,44 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     await admin.end();
   });
 
-  it("seeds default exercises and 5-day split on first split query", async () => {
-    const split = await getUserSplitWithDays(userA);
-    expect(split).not.toBeNull();
-    expect(split?.name).toBe("Upper / Lower 5-Day");
-    expect(split?.days).toHaveLength(7);
-
-    // Verify Sunday is Upper (chest) with 7 exercises
-    const sun = split?.days.find((d) => d.dayOfWeek === 0);
-    expect(sun?.name).toBe("Upper (chest)");
-    expect(sun?.isRest).toBe(false);
-    expect(sun?.exercises.length).toBe(7);
-
-    // Verify Tuesday is rest
-    const tue = split?.days.find((d) => d.dayOfWeek === 2);
-    expect(tue?.isRest).toBe(true);
-    expect(tue?.exercises.length).toBe(0);
+  it("a new account gets an empty routine: seven rest days named Rest, no exercises", async () => {
+    await resetDb(admin); // nothing references the shared catalog now, so it can go; the next beforeEach restores it
+    await admin.query("DELETE FROM exercises WHERE user_id IS NULL");
+    const fresh = await seedUser(`fresh-${randomUUID()}`);
+    const split = await getUserSplitWithDays(fresh);
+    expect((await admin.query("SELECT 1 FROM exercises WHERE user_id IS NULL")).rowCount).toBe(0); // no catalog seeded
+    expect(split?.name).toBe("My routine");
+    expect(split?.isActive).toBe(true);
+    expect(split?.days.map((d) => d.dayOfWeek)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    for (const day of split!.days) expect(day).toMatchObject({ name: "Rest", isRest: true, exercises: [] });
+    expect(await getUserSplitWithDays(fresh)).toMatchObject({ id: split!.id });
+    expect((await admin.query("SELECT 1 FROM workout_splits WHERE user_id = $1", [fresh])).rowCount).toBe(1);
   });
 
-  it("a first visit loading the split and the exercise list together seeds every default exactly once", async () => {
-    const [split, list] = await Promise.all([getUserSplitWithDays(userA), getExercises(userA)]);
-    expect(split?.days).toHaveLength(7);
+  it("two first visits at once build one routine", async () => {
+    const fresh = await seedUser(`fresh-${randomUUID()}`);
+    await Promise.all([getUserSplitWithDays(fresh), getUserSplitWithDays(fresh)]);
+    expect((await admin.query("SELECT 1 FROM workout_splits WHERE user_id = $1", [fresh])).rowCount).toBe(1);
+    expect((await admin.query("SELECT 1 FROM workout_split_days WHERE user_id = $1", [fresh])).rowCount).toBe(7);
+  });
+
+  it("an account that has the Upper / Lower routine keeps it on its next visit", async () => {
+    const before = await getUserSplitWithDays(userA);
+    expect(before?.name).toBe("Upper / Lower 5-Day");
+    expect(before?.days).toHaveLength(7);
+    const sun = before?.days.find((d) => d.dayOfWeek === 0);
+    expect(sun).toMatchObject({ name: "Upper (chest)", isRest: false });
+    expect(sun?.exercises).toHaveLength(7);
+    expect(before?.days.find((d) => d.dayOfWeek === 2)).toMatchObject({ isRest: true, exercises: [] });
+    expect(await getUserSplitWithDays(userA)).toEqual(before);
+    expect((await admin.query("SELECT 1 FROM workout_splits WHERE user_id = $1", [userA])).rowCount).toBe(1);
+  });
+
+  it("two first visits to the exercise list seed every default exactly once", async () => {
+    await admin.query("DELETE FROM exercises WHERE user_id IS NULL");
+    const [list] = await Promise.all([getExercises(userA), getExercises(userB)]);
     const names = list.filter((e) => e.userId === null).map((e) => e.name);
-    expect(names.length).toBeGreaterThan(0);
+    expect(names).toHaveLength(DEFAULT_EXERCISES.length);
     expect(new Set(names).size).toBe(names.length);
     expect(await getExercises(userA)).toHaveLength(list.length);
   });
@@ -306,9 +328,9 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
   it("starts a workout only on a training day of the user's own routine", async () => {
     const rest = (await getUserSplitWithDays(userA))!.days.find((d) => d.isRest)!;
     const noDay = refused("Pick a training day to start a workout.");
-    expect(await addSessionAction({ date: TODAY, isDeload: false, splitDayId: rest.id })).toEqual(refused("A rest day has no workout. Pick a training day."));
-    expect(await addSessionAction({ date: TODAY, isDeload: false })).toEqual(noDay);
-    expect(await addSessionAction({ date: TODAY, isDeload: false, splitDayId: null })).toEqual(noDay);
+    expect(await addSessionAction({ isDeload: false, splitDayId: rest.id })).toEqual(refused("A rest day has no workout. Pick a training day."));
+    expect(await addSessionAction({ isDeload: false })).toEqual(noDay);
+    expect(await addSessionAction({ isDeload: false, splitDayId: null })).toEqual(noDay);
     expect(await addSessionAction({ ...(await startInput(userB)) })).toEqual(refused("This day is no longer in your routine."));
     expect(await sessionsOf(userA)).toEqual([]);
     expect(await sessionsOf(userB)).toEqual([]);
@@ -331,7 +353,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
 
   describe("Start on another day while today has a workout (D-039: one per date)", () => {
     const dayNamed = async (name: string) => (await getUserSplitWithDays(userA))!.days.find((d) => d.name === name)!;
-    const startOn = (splitDayId: string) => addSessionAction({ id: randomUUID(), date: TODAY, isDeload: false, splitDayId });
+    const startOn = (splitDayId: string) => addSessionAction({ id: randomUUID(), isDeload: false, splitDayId });
 
     it("is refused, naming today's workout, whether it is running, paused or finished, and nothing changes", async () => {
       const [upper, legs] = [await dayNamed("Upper (chest)"), await dayNamed("Legs (hamstrings)")];
@@ -401,7 +423,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       at(0);
       const first = await done(userA, "2026-11-20");
       at(5);
-      const again = (await addWorkoutSession(userA, await startInput(userA, "2026-11-20")))!;
+      const again = (await addWorkoutSession(userA, { ...(await startInput(userA)), date: "2026-11-20" }))!;
       expect(again).toMatchObject({ from: "finished", session: { id: first.id, durationMinutes: null }, timer: { seconds: 0, running: true } });
       at(8);
       expect((await getOpenWorkoutSession(userA))!.timer).toEqual({ seconds: 180, running: true });
@@ -409,7 +431,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       // Paused, then Start again: it runs on from where it stopped
       await pauseSessionAction({ id: first.id });
       at(20);
-      expect((await addWorkoutSession(userA, await startInput(userA, "2026-11-20")))!).toMatchObject({ from: "paused", timer: { seconds: 180, running: true } });
+      expect((await addWorkoutSession(userA, { ...(await startInput(userA)), date: "2026-11-20" }))!).toMatchObject({ from: "paused", timer: { seconds: 180, running: true } });
     });
   });
 
@@ -922,10 +944,13 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     });
   });
 
-  it("starts a workout only for today (a day of slack either side)", async () => {
+  it("a `date` sent by an old page is ignored: the workout is today's", async () => {
     const input = await startInput(userA);
-    expect(await addSessionAction({ ...input, date: addDays(TODAY, -5) })).toEqual(refused("A workout can only be started for today."));
-    expect(await addSessionAction({ ...input, date: addDays(TODAY, 5) })).toEqual(refused("A workout can only be started for today."));
+    for (const date of [addDays(TODAY, -5), addDays(TODAY, 5)]) {
+      const { session } = succeeded(await addSessionAction({ ...input, id: randomUUID(), date }));
+      expect(session.date).toBe(TODAY);
+      await cancelWorkoutSession(userA, session.id);
+    }
   });
 
   it("refuses a custom exercise whose name exists, ignoring case, among the defaults and the user's own", async () => {

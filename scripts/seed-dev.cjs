@@ -4,8 +4,10 @@
 // Usage: npm run seed:dev [-- <dev user name> ...]   (default user: "demo"; sign in with that name)
 // Only runs against a local database with dev sign-in on. Weight, water and steps fill only the days
 // that have no entry; meals, shopping and tasks only fill when the user has none yet; workouts fill only the training days
-// without a session (the user must have opened Gym once, which creates the split). Nothing is overwritten.
+// without a session; the user gets the Upper / Lower routine unless a routine with exercises exists (the exercise catalog
+// must exist: open the Gym page once). Nothing is overwritten.
 const { Client } = require("pg");
+const { seedUpperLowerSplit } = require("./upper-lower-split.cjs");
 
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ["demo"];
 // SEED_DAYS=730 gives about two years of history (for the cost-guard measurements); the default keeps the sample small.
@@ -299,7 +301,6 @@ async function seedGym(db, userId) {
       WHERE d.user_id = $1 AND NOT d.is_rest GROUP BY d.id`,
     [userId],
   );
-  if (!days.length) return "gym: skipped (open the Gym page once so the routine exists)";
   const byWeekday = new Map(days.map((d) => [d.day_of_week, d]));
   let sessions = 0;
   const WEEKS = DAYS > 90 ? Math.floor(DAYS / 7) : 8;
@@ -349,15 +350,17 @@ async function main() {
 }
 
 async function seedUser(db, name) {
+  // The same row dev sign-in creates for this name.
+  const { rows } = await db.query(
+    `INSERT INTO users (issuer, subject) VALUES ('dev', $1)
+     ON CONFLICT (issuer, subject) DO UPDATE SET subject = EXCLUDED.subject RETURNING id`,
+    [name],
+  );
+  const userId = rows[0].id;
+  // The routine fixture runs its own transaction, so it goes before this one.
+  const split = await seedUpperLowerSplit(db, userId);
   try {
     await db.query("BEGIN");
-    // The same row dev sign-in creates for this name.
-    const { rows } = await db.query(
-      `INSERT INTO users (issuer, subject) VALUES ('dev', $1)
-       ON CONFLICT (issuer, subject) DO UPDATE SET subject = EXCLUDED.subject RETURNING id`,
-      [name],
-    );
-    const userId = rows[0].id;
     const done = [
       await seedWeight(db, userId),
       await seedWaterAndSteps(db, userId),
@@ -367,7 +370,7 @@ async function seedUser(db, name) {
       await seedFixtureDay(db, userId),
       await seedWishlist(db, userId),
       await seedCustomExercises(db, userId),
-      await seedGym(db, userId),
+      split === "no-catalog" ? "gym: skipped (open the Gym page once so the exercise catalog exists)" : await seedGym(db, userId),
     ];
     await db.query("COMMIT");
     console.log(`Seeded dev user "${name}" (today ${today}):\n  ${done.join("\n  ")}`);

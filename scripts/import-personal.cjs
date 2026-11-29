@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Loads one person's real wishlist and tasks from a local JSON file into their account. The data never lives in git:
-// the default file `.local/personal-data.json` is gitignored. Gym needs no import (opening Gym creates the routine).
+// the default file `.local/personal-data.json` is gitignored. Gym needs no import (opening Gym creates an empty routine).
 // Usage: DATABASE_URL_MIGRATE=<owner url> node scripts/import-personal.cjs [--dry-run] [--file <path>] [--subject <github id>]
 // Idempotent: an item or task whose name already exists for the user (any case) is skipped, nothing is deleted.
 // Tasks are listed by `placed_at`, newest on top, so it gets the same offset as `created_at`: the first entry of a list stays on top.

@@ -2,6 +2,7 @@ import { NOTHING_TO_SAVE, TWO_DECIMALS } from "../../src/lib/validations/common"
 import { alreadyExists } from "../../src/lib/validations/result";
 import { GYM_LIMITS, NOTES_CHANGED, WORKOUT_ENDED_ELSEWHERE, WORKOUT_FINISHED, WORKOUT_GONE, ZERO_LOAD } from "../../src/lib/validations/gym";
 import { randomUUID } from "node:crypto";
+import { seedUpperLowerSplit } from "../split-fixture";
 import { expect, type Browser, type Locator, type Page, type Request } from "@playwright/test";
 import { addDays, formatDMY, toISODate, weekStart } from "../../src/lib/format-date";
 import {
@@ -33,15 +34,33 @@ import {
   undoIn,
 } from "./helpers";
 
-// A new user gets the default split (Upper / Lower 5-Day) when the page first loads. The day the page selects at load
-// depends on the date and some days are rest days, so the spec always picks a day by its name, never by the date.
+// The tests run on the owner's routine, the Upper / Lower 5-Day split (`openGym` gives each page's user the fixture,
+// `scripts/upper-lower-split.cjs`); a new account starts with an empty routine (D-051). The day the page selects at
+// load depends on the date and some days are rest days, so the spec always picks a day by its name, never by the date.
 const DAY = "Upper (chest)"; // Sunday; 7 exercises, the first is "Incline barbell press" (a barbell: its load is in kg)
 const EXERCISE = "Incline barbell press";
 const FLY = "Cable fly (push down)"; // the second exercise of DAY
 // The set line in the workout card, in the app's number format (D-037).
 const SET_LINE = /Set 1: 5 × 60 kg/;
 
+// Pages whose user already has the routine.
+const withRoutine = new WeakSet<Page>();
+
+// Gives the page's user the Upper / Lower routine, once per page. A fresh test database has no exercise catalog yet
+// ("no-catalog"): the Gym page seeds it when it loads, so load it once and seed again.
+async function giveRoutine(page: Page) {
+  if (withRoutine.has(page)) return;
+  const userId = await signedInUserId(page);
+  if ((await asOwner((admin) => seedUpperLowerSplit(admin, userId))) === "no-catalog") {
+    await page.goto("/gym");
+    await expect(page.getByRole("region", { name: "Training days" })).toBeVisible();
+    await asOwner((admin) => seedUpperLowerSplit(admin, userId));
+  }
+  withRoutine.add(page);
+}
+
 async function openGym(page: Page) {
+  await giveRoutine(page);
   await page.goto("/gym");
   await expect(page).toHaveURL(/\/gym$/);
   await expect(page.getByRole("region", { name: "Training days" })).toBeVisible();
@@ -126,6 +145,22 @@ test("the Gym page has no serious violations, also with a day's editor open and 
 
   await startWorkout(page, DAY);
   await expectNoSeriousViolations(page);
+});
+
+// D-051: a new account starts with an empty routine: seven rest days, nothing to start, the shared catalog to pick from.
+test("a new account's routine has seven rest days and no Start button, and the exercise list holds the catalog", async ({ signedInPage: page }) => {
+  await page.goto("/gym");
+  const days = page.getByRole("region", { name: "Training days" });
+  await expect(days).toBeVisible();
+  await expect(days.locator("button[aria-pressed]")).toHaveCount(7);
+  await expect(page.getByRole("button", { name: /^Start/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Edit Rest" }).click();
+  const editor = page.getByRole("dialog", { name: /^Edit / });
+  await editor.getByLabel("Rest day").uncheck();
+  await expect(editor.getByText("No exercises yet.")).toBeVisible();
+  await expect(editor.locator("option", { hasText: EXERCISE })).toHaveCount(1);
+  await expect(editor.locator("option", { hasText: FLY })).toHaveCount(1);
 });
 
 test("a signed-in user starts a workout, logs a set and finishes it, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
