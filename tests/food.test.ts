@@ -19,7 +19,7 @@ import {
 } from "@/lib/validations/food";
 import { db } from "@/server/db";
 import { addDays, toISODate } from "@/lib/format-date";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { dailyMetrics, weightEntries } from "@/db/schema";
 import {
   addShoppingItem,
@@ -1117,23 +1117,26 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(succeeded(await addMealAction({ date: today, name: "  Rice  ", calories: 1, protein: 0, carbs: 0, fat: 0 })).meal?.name).toBe("Rice");
     });
 
-    it("keeps only the last 7 days of water and steps, per owner", async () => {
+    it("keeps every day of water and steps, and the 7-day history reads only its window (D-050)", async () => {
       const today = toISODate();
-      // Days older than the window are already there (as before the cleanup); writing today drops them, and only for the writer.
-      const rows = [-9, -7, -6, -3, 0].map((d) => ({ date: addDays(today, d), waterMl: 100, steps: 100 }));
-      await db.insert(dailyMetrics).values(rows.map((r) => ({ ...r, userId: userA })));
-      await db.insert(dailyMetrics).values({ userId: userB, date: addDays(today, -9), waterMl: 5, steps: 5 });
-
+      const old = addDays(today, -30);
+      // Only today can be written through the page, so the old day is already in the table.
+      await db.insert(dailyMetrics).values([
+        { userId: userA, date: old, waterMl: 500, steps: 4000 },
+        { userId: userB, date: old, waterMl: 5, steps: 5 },
+      ]);
       authState.id = userA;
-      succeeded(await setWaterAction({ date: today, waterMl: { from: 100, to: 250 } }));
-      expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([today, addDays(today, -3), addDays(today, -6)]);
-      expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userA))).toHaveLength(3); // pruned in the table, not just hidden
-      expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userB))).toHaveLength(1);
-      expect(await getDailyMetricsHistory(userB, today)).toEqual([]);
 
-      await db.insert(dailyMetrics).values({ userId: userA, date: addDays(today, -8), waterMl: 1, steps: 1 });
-      succeeded(await updateStepsAction({ date: today, steps: { from: 100, to: 7000 } }));
-      expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userA))).toHaveLength(3);
+      // Saving a later day, as the writer and as another user, deletes no older row of anyone.
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 250 } }));
+      succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 7000 } }));
+      authState.id = userB;
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 100 } }));
+
+      const [kept] = await db.select().from(dailyMetrics).where(and(eq(dailyMetrics.userId, userA), eq(dailyMetrics.date, old)));
+      expect(kept).toMatchObject({ waterMl: 500, steps: 4000 });
+      expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userB))).toHaveLength(2);
+      expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([today]);
     });
 
     it("keeps every weigh-in forever, and a page read can be bounded", async () => {

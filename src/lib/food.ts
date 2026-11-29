@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -205,7 +205,6 @@ async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "
         .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
         .returning();
       if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
-      await pruneMetrics(tx, userId, date);
     }
     const targets = goal === undefined ? null : await updateNutritionTargets(userId, { [metric]: goal }, tx);
     return { metrics, targets };
@@ -218,11 +217,10 @@ export const updateDailyWater = (userId: string, date: string, waterMl?: ValueCh
 export const updateDailySteps = (userId: string, date: string, steps?: ValueChange, goal?: ValueChange) =>
   saveDayMetric(userId, date, "steps", steps, goal);
 
-/** Health keeps water and steps for the last 7 days only (the 7-day average): older rows go when a day is written. */
-const pruneMetrics = (tx: Pick<typeof db, "delete">, userId: string, date: string) =>
-  tx.delete(dailyMetrics).where(and(eq(dailyMetrics.userId, userId), lt(dailyMetrics.date, addDays(date, -6))));
-
-/** The days with water or steps logged in the last 7 days up to `today`, newest first. */
+/**
+ * The days with water or steps logged in the last 7 days up to `today`, newest first. Only the read is bounded: every
+ * older day stays in the table (D-050).
+ */
 export async function getDailyMetricsHistory(userId: string, today: string) {
   return db
     .select({ date: dailyMetrics.date, waterMl: dailyMetrics.waterMl, steps: dailyMetrics.steps })
