@@ -281,6 +281,10 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .pane .split-day-card.selected{background:linear-gradient(var(--highlight-open),var(--highlight-open)) var(--surface-secondary)}
 .pane .split-day-card .btn-sm{background:var(--surface-solid)}
 .pane .split-day-select{flex:1;min-height:44px;display:flex;align-items:center;gap:.5rem;font-weight:700;text-align:left}
+.pane .exercise-meta{font-size:.875rem}
+.pane .set-flag{margin-left:.5rem}
+.pane .exercise-actions{display:flex;gap:.5rem}
+.pane .exercise-swap{display:grid;gap:.5rem;justify-items:start;width:100%}
 .pane .history-entry{border-radius:.75rem;padding:.5rem .6rem;display:flex;align-items:center;gap:.6rem}
 .pane .history-entry.open{background-color:var(--highlight-open)}
 .pane .history-chevron{color:var(--secondary);width:14px;height:14px}
@@ -731,7 +735,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">G2</span><span>Thumb (<code>::before</code>): <code>--surface-solid</code>, <code>--card-edge</code>, <code>--card-shadow</code>, radius 0.7rem, placed by <code>translateX(calc(var(--i) * (100% + gap)))</code>; it jumps, no slide.</span></li>
     <li><span class="rid">G3</span><span>Items are clear: min-height 2.25rem, 0.9375rem/600, <code>--secondary</code>; the active one is <code>--text</code> with a 6px <code>--tint</code> dot after the label. Idle hover: <code>--highlight</code> + <code>--text</code>.</span></li>
     <li><span class="rid">G4</span><span>Five or more items, or a phone ≤30rem: <code>.dense</code>, 0.8125rem. <code>.has-short</code> swaps to short labels below a 29rem container.</span></li>
-    <li><span class="rid">G5</span><span>Used for: Personal / Business, Daily / Today, Today / Shop / AI, the Wishlist price range, chart ranges, the Auto / Light / Dark switch.</span></li>
+    <li><span class="rid">G5</span><span>Used for: Personal / Business, Daily / Today, Today / Shop / AI, the Wishlist price range, chart ranges, the Gym progress chart's measure (Heaviest / e1RM / Volume, under the period switch), the Auto / Light / Dark switch.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="col">
@@ -779,13 +783,15 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
   <h2>Badges and tags</h2>
   <ul class="rules">
     <li><span class="rid">D1</span><span>A badge is flat (P5): padding <code>calc(.25rem + .5px) .65rem calc(.25rem - .5px)</code> (centres the caps), border <code>--edge</code> (transparent), radius 0.6rem, <code>--text</code> 0.75rem/700, uppercase, 0.04em.</span></li>
-    <li><span class="rid">D2</span><span>Kinds: <code>info</code> <code>--tint-subtle</code> (Today, an exercise count, a price, a reminder time, Tasks' Carried over); <code>warning</code> and <code>danger</code> a <code>-subtle</code> fill + a 6px dot of the status color + the word (Wishlist range 250-750 and 750+, a set anomaly); <code>rest</code> <code>--highlight-fill</code> (Rest, Deload, muscle tags, Wishlist range &lt; 250).</span></li>
+    <li><span class="rid">D2</span><span>Kinds: <code>info</code> <code>--tint-subtle</code> (Today, an exercise count, a price, a reminder time, Tasks' Carried over, Gym's Done on a day trained this week and PR on a record set or workout); <code>warning</code> and <code>danger</code> a <code>-subtle</code> fill + a 6px dot of the status color + the word (Wishlist range 250-750 and 750+, a set anomaly); <code>rest</code> <code>--highlight-fill</code> (Rest, Deload, muscle tags, Wishlist range &lt; 250).</span></li>
     <li><span class="rid">D3</span><span>The Wishlist list's range badges drop their dot (<code>.item-range::before</code>) and share one width in their own column; the filter keeps the dot (D-029).</span></li>
     <li><span class="rid">D4</span><span>Gym muscle tags (<code>.muscle-tag</code>, a rest badge) share one width, the longest label's ("Hamstrings"): <code>min-width: calc(10ch + .4em + 1.3rem + 2px)</code>, text centred, the tag left-aligned in its column, under the exercise name (D-031).</span></li>
+    <li><span class="rid">D5</span><span>Gym's PR badge is an <code>info</code> badge. On a set row it follows the set's text with <code>.set-flag</code> (<code>margin-left: 0.5rem</code>, as the Anomaly flag does); on a History workout it sits in the row like any other badge (D-077). Done sits beside Today on a day card. Deload in the open workout is the rest badge already listed.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="col">
-      <div class="row"><span class="badge badge-info">Today</span><span class="badge badge-info num">6</span><span class="badge badge-info num">649 RON</span><span class="badge badge-info num">08:30</span><span class="badge badge-info">Carried over</span></div>
+      <div class="row"><span class="badge badge-info">Today</span><span class="badge badge-info num">6</span><span class="badge badge-info num">649 RON</span><span class="badge badge-info num">08:30</span><span class="badge badge-info">Carried over</span><span class="badge badge-info">Done</span></div>
+      <div class="row"><span class="num">Set 2: 8 × 72.5 kg<span class="badge badge-info set-flag">PR</span></span><span class="num">Set 3: 6 × 80 kg<span class="badge badge-danger set-flag">Anomaly</span></span></div>
       <div class="row"><span class="badge badge-rest">Rest</span><span class="badge badge-rest">Deload</span><span class="badge badge-warning">250-750</span><span class="badge badge-danger">750+</span><span class="badge badge-danger">Anomaly</span></div>
       <div class="row"><span class="badge badge-warning item-range">250-750</span><span class="badge badge-danger item-range">750+</span><span class="ann">in the Wishlist list: no dot</span></div>
       <div class="stack"><span class="badge badge-rest muscle-tag">Chest</span><span class="badge badge-rest muscle-tag">Hamstrings</span><span class="badge badge-rest muscle-tag">Back</span></div>
@@ -874,7 +880,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">Q1</span><span>Progress bar: track 0.45rem <code>--separator</code>, radius 1rem; fill <code>--tint</code>; over target <code>.over</code> → <code>--danger</code>, always with a word.</span></li>
     <li><span class="rid">Q2</span><span>Ring: track <code>--separator</code>, fill <code>--tint</code> with a round cap, value 1.75rem/800 in <code>--text</code>; on Tasks the ring is centred on the whole card, the title top left and the count under it; it shrinks below 132px on a narrow card (D-030). The ring counts up from 0 (900ms).</span></li>
     <li><span class="rid">Q3</span><span>Bars (<code>.hbars</code>): track 0.6rem <code>--separator</code>, fill <code>--tint</code>, value <code>--secondary</code> 600.</span></li>
-    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). a second line (Weight's trend) is drawn over the first in <code>--text</code> (<code>.line-path-second</code>); a goal is a dashed <code>--secondary</code> line, stroke 1.5 (<code>.line-goal</code>, D-083). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
+    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). A second line (Weight's trend) is drawn over the first in <code>--text</code> (<code>.line-path-second</code>); a goal is a dashed <code>--secondary</code> line, stroke 1.5 (<code>.line-goal</code>, D-083). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
     <li><span class="rid">Q5</span><span>The muscle map keeps its own group colors (not the palette) (D-022).</span></li>
   </ul>
   <div class="duo"><div class="pane">
@@ -969,6 +975,8 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">PG1</span><span>Training day cards: <code>--surface-secondary</code>, radius 0.85rem, padding 0.5rem 0.75rem 0.5rem 1rem, raised; the chosen day takes the <code>--highlight-open</code> wash (H1); their Start is <code>--surface-solid</code> (B9); the whole-row select is clear with min-height 44px (D-033).</span></li>
     <li><span class="rid">PG2</span><span>Deload card: a card with the Edit button centred on the whole card (a grid spanning two rows; the head is <code>display: contents</code>) and the Deload session check under the text, its text one card padding from the bottom (D-031–D-033).</span></li>
     <li><span class="rid">PG3</span><span>A started workout: each exercise card's title is plain text with a fold arrow box beside it (W2, W4), the muscle tag right under it; sets in <code>--highlight</code> bands; the set form is Reps, Value, Unit; Log set is full width (B2, B3); the timer is 1.25rem/600, faded to 0.5 when paused, and keeps counting while the app is closed (D-031); the session actions sit in a centred max-content column.</span></li>
+    <li><span class="rid">PG7</span><span>Under an exercise's title in the open workout: the tag, then the meta line <code>.exercise-meta</code> (0.875rem, <code>--secondary</code>, "N/target sets · min – max reps", the count tabular; "Instead of X" on a swapped slot), then <code>.exercise-actions</code> (a flex row, gap 0.5rem) of small secondary buttons: Swap (Swap back once swapped, off when the exercise has sets) and Later (Back once moved). Swap opens <code>.exercise-swap</code> (grid, gap 0.5rem, full width): a "Swap for" select field with muscle-group optgroups, then a small Swap exercise button (D-080). They reuse the small button (B-rules) and the field and select recipe; no new component.</span></li>
+    <li><span class="rid">PG8</span><span>Editing a logged set reuses the set form: the button reads "Save set N" in place of Log set and a secondary Cancel edit sits under it. A plan's target on a day's exercise rows ("3 × 8 – 12") is <code>.entry-side</code>, muted and tabular.</span></li>
     <li><span class="rid">PG4</span><span>Routine rows and custom exercises: <code>--surface-solid</code>, radius 0.85rem, raised, with a drag handle (a dragged row gets z-index 2). My exercises: tag under the name, equipment on the next line in <code>.entry-detail</code>.</span></li>
     <li><span class="rid">PG5</span><span>Muscle map: the stage is a <code>--highlight</code> panel 32rem tall; the back button (<code>.muscle-move</code>) is <code>--surface-secondary</code> with the card's corners, active 8%; chips are pills, a picked one <code>--tint-subtle</code> and raised; each exercise shows name, tag, then one line per split day (D-032).</span></li>
     <li><span class="rid">PG6</span><span>History: a neutral open wash (H2), not turquoise (D-031, D-033).</span></li>
@@ -984,6 +992,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
         <div class="row" style="justify-content:space-between"><span class="session-timer">24:18</span><button type="button" class="btn-sm">Pause</button></div>
         <p class="section-title" style="margin-top:1rem">Bench press <button type="button" class="fold lone" aria-expanded="true" aria-label="Hide"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></button></p>
         <div style="margin:.4rem 0 .8rem"><span class="badge badge-rest muscle-tag">Chest</span></div>
+        <div class="col" style="gap:.4rem;margin:-.4rem 0 .8rem"><span class="muted exercise-meta"><span class="num">1/3</span> sets · 8 – 12 reps</span><span class="muted exercise-meta">Instead of Dumbbell press</span><div class="exercise-actions"><button type="button" class="btn-sm secondary">Swap back</button><button type="button" class="btn-sm secondary">Later</button></div><div class="exercise-swap"><label>Swap for<select><option>Incline press</option></select></label><button type="button" class="btn-sm">Swap exercise</button></div></div>
         <div class="history-exercise" style="background:var(--highlight)">Set 1 · 8 × 70 kg</div>
         <div class="history-exercise">Set 2 · 8 × 70 kg</div>
         <div class="row" style="margin-top:.8rem;flex-wrap:nowrap"><input placeholder="Reps" aria-label="reps"><input placeholder="Value" aria-label="value"><select aria-label="unit"><option>kg</option></select></div>
