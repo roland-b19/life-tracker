@@ -8,6 +8,7 @@ import { ListBox, RowActions } from "../components/lists";
 import { undoWith, useToast } from "../components/toast";
 import { useOnce } from "../components/once";
 import { useServerState } from "../components/server-state";
+import { ExportCard } from "./export-card";
 import { connectClaudeAction, disconnectClaudeAction, restoreClaudeConnectionAction } from "@/actions/claude-connection";
 import { isClaudeEnabled } from "@/lib/features";
 import { appDay, formatDMY } from "@/lib/format-date";
@@ -95,6 +96,7 @@ export function SettingsClient({ userName, initialConnectedAt }: SettingsClientP
       <Dashboard>
         <DashboardMain>
           <AppearanceCard />
+          <ExportCard />
           {isClaudeEnabled() && (
             <Card
               id="claude-title"
