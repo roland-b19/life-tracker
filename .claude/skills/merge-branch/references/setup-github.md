@@ -26,7 +26,7 @@ Run once per project, when merge-branch finds the project isn't set up. Each ste
          - run: <the one check command>
      # CI runs only the fast checks; end-to-end tests run locally at a feature's end (the verify skill).
    ```
-4. **Record it.** On the KB conventions page, check that the Checks entry names this command (verify's setup step 7 fills it; fill it here if that hasn't run), and keep "Merge on green: off" unless the user turns it on.
+4. **Record it.** On the KB conventions page, check that the Checks entry names this command (verify's setup step 7 fills it; fill it here if that hasn't run), and keep "Merge on green: off" unless the user turns it on. Turning it on also turns on the repo's auto-merge, a repo setting that needs the user's OK: `gh repo edit --enable-auto-merge`.
 5. **First PR.** Take the workflow, the check command and the record to the default branch with merge-branch; when this setup is part of a larger change (such as installing the workflow), that change's pull request is the first PR. Its CI run is the first proof that the workflow works, so the steps below wait for it to be green.
 6. **Protect the default branch.** This changes the repo's settings. Replace `main` with the default branch. Show the user every setting that would change, including the merge methods turned off, and go on only on their OK. First the merge settings, which merge-branch's cleanup relies on (`delete_branch_on_merge`):
 

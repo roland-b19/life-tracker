@@ -53,7 +53,7 @@ last_verified: 2026-11-29
     - **Before the first run:** `docker compose up`; `npx playwright install chromium` once (about 150 MB). The test database is created and migrated by `tests/global-setup.ts` (D-018), so there is no migrate step.
     - **Deviations from the verify skill's generic text:** specs live in `tests/e2e/`, not `e2e/`; there are four Chromium projects, not three browsers; CI runs e2e, although the CI template in the merge-branch `setup-github.md` reference says CI runs only the fast checks. This page wins for this project: the skills stay generic, so do not "fix" CI back.
   - **Targets:** a phone-width browser (375px) and desktop Chrome, in dark and light mode. The e2e projects are `desktop` (Desktop Chrome) and `phone` (Chromium at 375×812, no touch emulation) in the dark scheme, and `desktop-light` and `phone-light`, the same two in the light scheme (Playwright's default scheme is light, so the dark ones set it). Run count: 311 tests (275 on `desktop`, the 12 `@a11y` ones again on each of `phone`, `desktop-light` and `phone-light`).
-- **Merge on green:** off
+- **Merge on green:** on (D-072). The repo allows GitHub auto-merge; merge-branch arms it once the PR is open, and GitHub merges when `checks` passes and the branch is up to date with `main`.
 
 Deprecated patterns: none.
 

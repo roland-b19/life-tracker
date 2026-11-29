@@ -38,8 +38,8 @@ The branch must already contain the target, merged locally, before the PR merges
 1. Push: `git push -u origin <branch>`.
 2. If the branch has no PR yet, open one: `gh pr create --base <main> --title "<what the change does>" --body-file <absolute path of .pr-body.md>`. An existing PR picks up the push by itself; when the body changed, update it with `gh pr edit <number> --body-file <absolute path of .pr-body.md>`.
 3. Wait for CI. If the app running this session watches the PR's CI for you (the Claude desktop app does), leave the waiting to it. Otherwise run `gh pr checks <number> --watch --fail-fast`, in the background when CI takes more than two minutes. When a check fails, read `gh run view <run-id> --log-failed`, fix the cause, run the checks locally, commit, and go back to step 4.1.
-4. Report the PR link, and the CI result once it is in. Say the PR waits for the user's review and their word to merge, or, with "Merge on green: on", go to Part B once CI is green. Post `/code-review` findings on the PR (`/code-review --comment`) only when the user asks.
+4. Report the PR link, and the CI result once it is in. Say the PR waits for the user's review and their word to merge. With "Merge on green: on", arm GitHub's auto-merge instead, once per PR: `gh pr merge <number> --auto --merge --match-head-commit "$(git rev-parse HEAD)"`. It stays armed through later pushes, and GitHub merges when the required checks pass; if the target moves first, GitHub waits until step 3 brings the branch up to date and it is pushed. Post `/code-review` findings on the PR (`/code-review --comment`) only when the user asks.
 
 ## Part B: merge the PR
 
-When the user says merge (or the KB conventions page says "Merge on green: on" and CI is green), read `.claude/skills/merge-branch/references/merge.md` and follow it.
+When the user says merge, read `.claude/skills/merge-branch/references/merge.md` and follow it. With "Merge on green: on", GitHub merges by itself (step 4.4): once the PR shows merged, follow it from step 6.
