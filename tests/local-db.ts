@@ -16,7 +16,8 @@ export function localTestDatabase() {
   const cwd = process.cwd().split(path.sep);
   const at = cwd.lastIndexOf("worktrees");
   const worktree = at > 0 && cwd[at - 1] === ".claude" ? cwd[at + 1] : undefined;
-  // Postgres names are at most 63 bytes; the base name takes 16 and the underscore one.
+  // Postgres names are at most 63 bytes; the base name `life_tracker_test` takes 17, the underscore one, and a Vitest worker's `_wN`
+  // suffix 3 (17 + 1 + 40 + 3 = 61).
   const slug = worktree?.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
   const appUrl = new URL(baseUrl);
@@ -29,18 +30,44 @@ export function localTestDatabase() {
   return { name, appUrl: appUrl.href, ownerUrl: ownerUrl.href };
 }
 
-// Creates the database when it is missing (the Docker init script only makes the main one) and brings it up to date; a
-// no-op when it is current. Local Docker only: it runs as the local superuser.
-export async function prepareLocalTestDatabase() {
-  const { name, ownerUrl } = localTestDatabase();
+// Every URL the tests connect to must be on this machine: the tests empty tables and the e2e specs clean up as the owner.
+export function assertLocalDatabase(url: string) {
+  const parsed = new URL(url);
+  // pg lets a `host` or `hostaddr` query parameter override the URL's host, so those are refused too.
+  const overridesHost = [...parsed.searchParams.keys()].some((key) => ["host", "hostaddr"].includes(key.toLowerCase()));
+  if (overridesHost || !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) {
+    throw new Error("The tests only run against a local database.");
+  }
+}
+
+// The database one Vitest worker uses: the base URL with `_w<worker>` added to the database name (tests/worker-databases.ts).
+// Always adds the suffix, so pass the unsuffixed base URL (tests/setup.ts keeps it in TEST_BASE_DATABASE_URL).
+export function workerUrl(url: string, worker: string | number) {
+  const result = new URL(url);
+  result.pathname += `_w${worker}`;
+  return result.href;
+}
+
+// Creates the database named by ownerUrl when it is missing (the Docker init script only makes the main one) and brings
+// it up to date; a no-op when it is current. ownerUrl must be a user that may create databases and run migrations.
+// Both names are quoted into SQL, so only [a-z0-9_] is accepted.
+export async function prepareDatabase(ownerUrl: string, owner?: string) {
+  const name = new URL(ownerUrl).pathname.slice(1);
+  if (!/^[a-z0-9_]+$/.test(name)) throw new Error(`Refusing database name "${name}": only [a-z0-9_] is allowed.`);
+  if (owner !== undefined && !/^[a-z0-9_]+$/.test(owner)) throw new Error(`Refusing owner "${owner}": only [a-z0-9_] is allowed.`);
+
   const maintenanceUrl = new URL(ownerUrl);
   maintenanceUrl.pathname = "/postgres";
   const admin = new Pool({ connectionString: maintenanceUrl.href, max: 1 });
   try {
     const found = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [name]);
     if (found.rowCount === 0) {
-      // The name is derived from a folder name reduced to [a-z0-9_], so it is safe to quote into the statement.
-      await admin.query(`CREATE DATABASE "${name}" OWNER life_tracker_owner`);
+      try {
+        await admin.query(`CREATE DATABASE "${name}"${owner ? ` OWNER ${owner}` : ""}`);
+      } catch (error) {
+        // Two sessions preparing the same database at once: the loser finds it already there.
+        if ((error as { code?: string }).code !== "42P04") throw error;
+      }
     }
   } finally {
     await admin.end();
@@ -56,4 +83,9 @@ export async function prepareLocalTestDatabase() {
   } finally {
     await db.end();
   }
+}
+
+// The local test database of this checkout; local Docker only: it runs as the local superuser.
+export async function prepareLocalTestDatabase() {
+  await prepareDatabase(localTestDatabase().ownerUrl, "life_tracker_owner");
 }

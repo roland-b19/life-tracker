@@ -47,8 +47,6 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Create test role
         run: psql "$DATABASE_URL" -c "CREATE ROLE life_tracker_app LOGIN PASSWORD 'ci';"
-      - name: Migrate database
-        run: npm run db:migrate
       # The one check command (see docs/kb/conventions.md): lint, typecheck, tests and the KB check.
       - name: Fast checks
         run: npm run check
