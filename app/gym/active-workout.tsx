@@ -69,6 +69,8 @@ export function ActiveWorkout({ w, day, history, busy }: { w: ReturnType<typeof 
         {items.map((exercise) => {
           const id = exercise.exerciseId;
           const input = w.inputStates[id] || emptyInput(exercise);
+          const editing = w.edit && session.sets.find((s) => s.id === w.edit?.id && s.exerciseId === id);
+          const edit = w.edit && editing ? { set: editing, input: w.edit.input } : null;
           return (
             <ExerciseLogger
               key={exercise.id}
@@ -76,11 +78,18 @@ export function ActiveWorkout({ w, day, history, busy }: { w: ReturnType<typeof 
               session={session}
               history={history}
               input={input}
+              edit={edit}
               open={w.openEx.includes(id)}
               busy={busy}
               onToggle={() => w.setOpenEx((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))}
-              onPatch={(change) => w.setInputStates((prev) => ({ ...prev, [id]: { ...input, ...change } }))}
-              onLog={(spot) => w.logSet(exercise, spot)}
+              onPatch={(change) =>
+                edit
+                  ? w.setEdit({ id: edit.set.id, input: { ...edit.input, ...change } })
+                  : w.setInputStates((prev) => ({ ...prev, [id]: { ...input, ...change } }))
+              }
+              onLog={(spot) => (edit ? w.saveEdit(spot) : w.logSet(exercise, spot))}
+              onEditSet={w.startEdit}
+              onCancelEdit={() => w.setEdit(null)}
               onDeleteSet={(set, spot) => w.deleteSet(set, spot)}
             />
           );

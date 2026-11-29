@@ -79,6 +79,13 @@ export const addSetSchema = setFields
   .extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })
   .refine((s) => s.loadType === "bodyweight" || s.loadValue > 0, { message: ZERO_LOAD, path: ["loadValue"] });
 
+/**
+ * An edit of a logged set: the fields the set form changes. The set keeps its number, time, unit and plate kg; the
+ * server decides the too-heavy flag. Undo sends the values the edit answered. A kg or plates set needs a load above 0
+ * (the server knows the set's unit).
+ */
+export const updateSetSchema = setFields.pick({ reps: true, loadValue: true, extraKg: true, isFailure: true, isPartial: true, isGoodForm: true }).extend({ id: uuid });
+
 // The server files a workout on its own today (D-054); a `date` sent by an older page is dropped here.
 export const addSessionSchema = z.object({
   id: newId,
@@ -163,6 +170,7 @@ export const saveSplitDaySchema = z.object({
 });
 
 export type AddSetInput = z.infer<typeof addSetSchema>;
+export type UpdateSetInput = z.infer<typeof updateSetSchema>;
 export type AddSessionInput = z.infer<typeof addSessionSchema>;
 export type RestoreSessionInput = z.infer<typeof restoreSessionSchema>;
 export type FinishSessionInput = z.infer<typeof finishSessionSchema>;

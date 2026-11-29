@@ -10,6 +10,7 @@ import {
   addSessionSchema,
   finishSessionSchema,
   addSetSchema,
+  updateSetSchema,
   restoreDeloadWeeksSchema,
   restoreSessionSchema,
   saveDeloadWeeksSchema,
@@ -30,6 +31,7 @@ import {
   deleteWorkoutSet,
   finishWorkoutSession,
   addWorkoutSet,
+  updateWorkoutSet,
   reopenWorkoutSession,
   restoreDeloadWeeks,
   restoreWorkoutSession,
@@ -141,6 +143,16 @@ export async function addSetAction(rawInput: unknown) {
     const set = await addWorkoutSet(userId, addSetSchema.parse(rawInput));
     if (!set) throw new Refusal("This set could not be saved.");
     return { set };
+  });
+}
+
+/** Edit of a logged set of the open workout, and the Undo of that edit (it sends the old values); answers the set and the values it had. */
+export async function updateSetAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    const updated = await updateWorkoutSet(userId, updateSetSchema.parse(rawInput));
+    if (!updated) throw new Refusal(SET_GONE);
+    return updated;
   });
 }
 

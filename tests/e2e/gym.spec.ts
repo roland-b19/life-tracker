@@ -1679,6 +1679,51 @@ test("a set below its target shows a toast whose Undo takes it away, and Finish 
   await expect(added).toHaveCount(0);
 });
 
+// D-079: a logged set of the open workout is edited in the set form; it keeps its number, the server flags it as for a
+// new set, and the Undo toast puts the old values back.
+test("editing a set keeps its number, flags it below the target, and Undo puts the old values back, also after a reload", async ({ signedInPage: page }) => {
+  const edited = /Set 1: 3 × 62[.,]5 kg/;
+  await openGym(page);
+  await startWorkout(page, DAY);
+  await logSet(page);
+  await expect(page.getByText(SET_LINE)).toBeVisible();
+
+  // Cancel edit leaves the set as it was and the form back to a new set's.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await expect(page.getByLabel("Value")).toHaveValue("60");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("5");
+  await expect(page.getByLabel("Unit")).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(page.getByRole("button", { name: "Log set" })).toBeVisible();
+  await expect(page.getByText(SET_LINE)).toBeVisible();
+
+  // Save: the same set, new values, flagged below its target, with an Undo toast and no second set.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("3");
+  await page.getByLabel("Value").fill("62.5");
+  await andSettle(page, () => page.getByRole("button", { name: "Save set 1" }).click());
+  await expect(page.getByText(edited)).toBeVisible();
+  await expect(page.getByText("Too heavy")).toBeVisible();
+  await expect(page.getByText(/^Set \d+:/)).toHaveCount(1);
+  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log set" })).toBeVisible();
+  await expect(undoIn(page, "Saved set 1")).toBeVisible();
+  await openGym(page);
+  await banner(page).getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await expect(page.getByText(edited)).toBeVisible();
+
+  // Edit again, and Undo that edit: the old values come back, the flag goes.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("5");
+  await andSettle(page, () => page.getByRole("button", { name: "Save set 1" }).click());
+  await expect(page.getByText("Too heavy")).toBeHidden();
+  await page.keyboard.press("Shift"); // ends the save's tap burst (D-043)
+  await andSettle(page, () => undoIn(page, "Saved set 1").click());
+  await expect(page.getByText(edited)).toBeVisible();
+  await expect(page.getByText("Too heavy")).toBeVisible();
+});
+
 const notes = (page: Page) => page.getByLabel("Session notes (optional)");
 
 // GYMB-03: the notes are saved with the open workout, on leaving the field (with no toast, D-066) and before Exit or Finish.

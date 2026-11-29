@@ -10,15 +10,17 @@ import { db } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { exercisePlateWeights, weightEntries } from "@/db/schema";
 import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
-import { savePlateWeightAction } from "@/actions/gym";
+import { savePlateWeightAction, updateSetAction } from "@/actions/gym";
 import { listWeightEntries } from "@/lib/food";
 import { FUTURE_DATE } from "@/lib/validations/common";
-import { TWO_DECIMALS, WEIGHT_ENTRY_GONE } from "@/lib/rules";
+import { SET_GONE, TWO_DECIMALS, WEIGHT_ENTRY_GONE } from "@/lib/rules";
 import { addDays, toISODate } from "@/lib/format-date";
-import { addCustomExercise, EXERCISE_GONE, getExercises, getPlateWeights } from "@/lib/gym";
+import { addCustomExercise, addWorkoutSession, addWorkoutSet, EXERCISE_GONE, getExercises, getPlateWeights, getUserSplitWithDays, getWorkoutSessionDetails } from "@/lib/gym";
 import { SIGNED_OUT } from "@/lib/validations/result";
 import { securityHeaders } from "../next.config";
+import { ensureDefaultExercises } from "@/lib/gym-seed";
 import { resetDb } from "./db";
+import { seedUpperLowerSplit } from "./split-fixture";
 
 const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
 
@@ -234,5 +236,33 @@ describe("plate weight authorization (GYMC-05)", () => {
     authState.id = "";
     expect(await savePlateWeightAction({ exerciseId: shared, kg: 10 })).toEqual(refused(SIGNED_OUT));
     expect(await getPlateWeights(owner)).toEqual({});
+  });
+});
+
+describe("edit set authorization", () => {
+  const edit = (id: string) => ({ id, reps: 10, loadValue: 45, extraKg: 0, isFailure: false, isPartial: false, isGoodForm: true });
+  /** A set in the user's open workout, 8 x 40 kg. */
+  async function loggedSet(userId: string) {
+    await ensureDefaultExercises();
+    await seedUpperLowerSplit(db.$client, userId); // a workout starts only on a training day (D-039)
+    const day = (await getUserSplitWithDays(userId))!.days.find((d) => !d.isRest && d.exercises.length > 0)!;
+    const started = (await addWorkoutSession(userId, { date: toISODate(), isDeload: false, splitDayId: day.id }))!;
+    const set = (await addWorkoutSet(userId, {
+      sessionId: started.session.id, exerciseId: day.exercises[0].exerciseId, setOrder: 1, reps: 8, loadType: "kg", loadValue: 40, extraKg: 0,
+      isFailure: true, isPartial: false, isGoodForm: true, flagAnomaly: false,
+    }))!;
+    return { sessionId: started.session.id, setId: set.id };
+  }
+
+  it("lets the owner edit a set, refuses another user and a signed-out caller, and leaves the set as it was", async () => {
+    const owner = (authState.id = await seedUser(`e-${randomUUID()}`));
+    const { sessionId, setId } = await loggedSet(owner);
+    authState.id = await seedUser(`f-${randomUUID()}`);
+    expect(await updateSetAction(edit(setId))).toEqual(refused(SET_GONE));
+    authState.id = "";
+    expect(await updateSetAction(edit(setId))).toEqual(refused(SIGNED_OUT));
+    expect((await getWorkoutSessionDetails(owner, sessionId))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
+    authState.id = owner;
+    expect(succeeded(await updateSetAction(edit(setId))).set).toMatchObject({ reps: 10, loadValue: "45.00" });
   });
 });

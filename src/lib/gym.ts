@@ -17,6 +17,7 @@ import {
   AddSessionInput,
   FinishSessionInput,
   AddSetInput,
+  UpdateSetInput,
   RestoreDeloadWeeksInput,
   RestoreSessionInput,
   SaveSessionNotesInput,
@@ -24,7 +25,7 @@ import {
   SaveSplitDayInput,
   SET_TIME_SKEW_MS,
 } from "./validations/gym";
-import { alreadyExists, GYM_LIMITS, NAME_SPACES, NOTES_CHANGED, WORKOUT_FINISHED, WORKOUT_GONE } from "./rules";
+import { alreadyExists, GYM_LIMITS, NAME_SPACES, NOTES_CHANGED, WORKOUT_FINISHED, WORKOUT_GONE, ZERO_LOAD } from "./rules";
 import { Refusal } from "./validations/result";
 import { setLoad } from "./gym-progress";
 import { DEFAULT_EXERCISES, ensureDefaultExercises, ensureUserSplit, lockUser } from "./gym-seed";
@@ -542,6 +543,16 @@ export async function getOpenWorkoutSession(userId: string) {
 }
 
 /**
+ * The too-heavy check of a set, for a new set and an edited one alike: reps under the day's minimum for the exercise
+ * (`minReps`, null when the day has none) flag it, whatever the client says; a flag the client sends (Undo of a delete)
+ * stays.
+ */
+function anomalyOf(reps: number, minReps: number | null, sent: { flagAnomaly?: boolean; anomalyReason?: "too_heavy" | null } = {}) {
+  const below = minReps !== null && reps < minReps;
+  return { flagAnomaly: !!sent.flagAnomaly || below, anomalyReason: sent.anomalyReason ?? (below ? ("too_heavy" as const) : null) };
+}
+
+/**
  * Log a workout set with automatic '!!' anomaly detection. Only into the user's own open workout (D-039), at a time
  * within it, with an exercise the user can see. With the id the device made (D-040) a set sent twice is one row: the
  * repeat answers the row the first one made; an id that is another user's row creates nothing and answers null.
@@ -576,10 +587,7 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
     if (!exercise) throw new Refusal(EXERCISE_GONE);
     if (input.createdAt && !withinWorkout(input.createdAt, session.createdAt)) throw new Refusal("A set's time must fall within its workout.");
 
-    // Automatic anomaly check: if reps < target min reps
-    const below = session.minReps !== null && input.reps < session.minReps;
-    const flagAnomaly = input.flagAnomaly || below;
-    const anomalyReason = input.anomalyReason ?? (below ? "too_heavy" : null);
+    const { flagAnomaly, anomalyReason } = anomalyOf(input.reps, session.minReps, input);
     const extraKg = input.loadType === "bodyweight" ? 0 : input.extraKg;
     // A plate set keeps the kg of one plate as it is now (D-054), or as the Undo of its delete sends it, so a later change of "1 plate = X kg" leaves it alone.
     const [plate] =
@@ -643,6 +651,47 @@ export async function deleteWorkoutSet(userId: string, setId: string) {
     if (found.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
     const [deleted] = await tx.delete(workoutSets).where(and(eq(workoutSets.id, setId), eq(workoutSets.userId, userId))).returning();
     return deleted;
+  });
+}
+
+/**
+ * Change reps, load and the set checks of a set of the user's open workout (the set form's fields: its number, time,
+ * unit and plate kg stay). The too-heavy flag is set again as for a new set. A finished workout's sets are history
+ * (D-039) and are refused; undefined when the set is not the user's (or already gone). Answers the set as saved and the
+ * values it had, which Undo sends back.
+ */
+export async function updateWorkoutSet(userId: string, input: UpdateSetInput) {
+  return db.transaction(async (tx) => {
+    await lockUser(tx, "session", userId); // a Finish at the same moment lands before the edit (refused) or after it
+    const [found] = await tx
+      .select({ set: workoutSets, durationMinutes: workoutSessions.durationMinutes, minReps: workoutSplitDayExercises.minReps })
+      .from(workoutSets)
+      .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
+      .leftJoin(
+        workoutSplitDayExercises,
+        and(eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId), eq(workoutSplitDayExercises.exerciseId, workoutSets.exerciseId)),
+      )
+      .where(and(eq(workoutSets.id, input.id), eq(workoutSets.userId, userId)));
+    if (!found) return undefined;
+    if (found.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
+    const previous = found.set;
+    if (previous.loadType !== "bodyweight" && input.loadValue <= 0) throw new Refusal(ZERO_LOAD);
+    const { flagAnomaly, anomalyReason } = anomalyOf(input.reps, found.minReps);
+    const [set] = await tx
+      .update(workoutSets)
+      .set({
+        reps: input.reps,
+        loadValue: input.loadValue.toFixed(2),
+        extraKg: (previous.loadType === "bodyweight" ? 0 : input.extraKg).toFixed(2),
+        isFailure: input.isFailure,
+        isPartial: input.isPartial,
+        isGoodForm: input.isGoodForm,
+        flagAnomaly,
+        anomalyReason,
+      })
+      .where(and(eq(workoutSets.id, input.id), eq(workoutSets.userId, userId)))
+      .returning();
+    return { set, previous };
   });
 }
 

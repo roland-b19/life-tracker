@@ -15,13 +15,14 @@ import { useOnce } from "../components/once";
 import { useRefreshesSent } from "../providers";
 import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
-import { emptyInput, canLog, UNCHECKED, type SetInput } from "./exercise-logger";
+import { emptyInput, canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
 import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutSetData, WorkoutTimer } from "./types";
 import {
   cancelSessionAction,
   deleteSetAction,
   finishSessionAction,
   addSetAction,
+  updateSetAction,
   pauseSessionAction,
   reopenSessionAction,
   restoreSessionAction,
@@ -151,6 +152,8 @@ export function useWorkout({
   const [openEx, setOpenEx] = useState<string[]>([]);
   // Per-exercise quick log input state
   const [inputStates, setInputStates] = useState<Record<string, SetInput>>({});
+  // The logged set being edited, with the form's values (one at a time); the set form shows it instead of the new set.
+  const [edit, setEdit] = useState<{ id: string; input: SetInput } | null>(null);
   const clock = useClock((activeSession ?? paused)?.timer);
   // After a NOTES_CHANGED refusal, the page's next server data holds the other device's notes (every answer brings a
   // refresh, D-034). The next save changes from them, so it is not refused again. The field shows their notes, a space
@@ -365,6 +368,68 @@ export function useWorkout({
       },
       spot,
     );
+  }
+
+  /** The values an edit sends for a set (the server's answer, or the set as it was): the Undo of an edit sends the old ones. */
+  const updateOf = (set: Pick<WorkoutSetData, "id" | "reps" | "loadValue" | "extraKg" | "isFailure" | "isPartial" | "isGoodForm">) => ({
+    id: set.id,
+    reps: set.reps,
+    loadValue: Number(set.loadValue),
+    extraKg: Number(set.extraKg),
+    isFailure: set.isFailure,
+    isPartial: set.isPartial,
+    isGoodForm: set.isGoodForm,
+  });
+  /** The set with the values the server answered. */
+  const withValues = (set: WorkoutSetData, row: Omit<WorkoutSetData, "exerciseId" | "setOrder" | "loadType">): WorkoutSetData => ({
+    ...set,
+    reps: row.reps,
+    loadValue: row.loadValue,
+    extraKg: row.extraKg,
+    isFailure: row.isFailure,
+    isPartial: row.isPartial,
+    isGoodForm: row.isGoodForm,
+    flagAnomaly: row.flagAnomaly,
+    anomalyReason: row.anomalyReason,
+  });
+
+  function startEdit(set: WorkoutSetData) {
+    setEdit({ id: set.id, input: inputOfSet(set) });
+  }
+
+  /**
+   * Save of an edited set: the server checks it as a new one (the too-heavy flag) and answers the set and the values it
+   * had. The new values show at once, and the Undo toast sends the old ones to the same action (D-066); a set deleted or
+   * a workout finished meanwhile is refused with its reason.
+   */
+  function saveEdit(spot?: Element | null) {
+    const session = activeSession;
+    const set = edit && session?.sets.find((s) => s.id === edit.id);
+    if (!session || !edit || !set) return;
+    const state = edit.input;
+    if (!canLog(state)) return; // the button stays disabled until the set is complete
+    const failed = "Failed to save the set";
+    write(async () => {
+      const res = await updateSetAction({ ...updateOf(set), reps: Number(state.reps), loadValue: Number(state.loadValue || 0), isFailure: state.isFailure, isPartial: state.isPartial, isGoodForm: state.isGoodForm }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      const saved = withValues(set, res.set);
+      putBackSet(saved);
+      setEdit(null);
+      showToast({
+        message: `Saved set ${set.setOrder}`,
+        type: "success",
+        touches: [`workout_sets:${set.id}`],
+        onUndo: undoWith(
+          showToast,
+          async () => {
+            const back = await updateSetAction(updateOf(res.previous)).catch(() => null);
+            if (back?.success) putBackSet(withValues(saved, back.set));
+            return back;
+          },
+          (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
+        ),
+      });
+    }, failed, spot);
   }
 
   /** Shows the notes the server holds: the field's text and what the next save changes from. */
@@ -593,6 +658,10 @@ export function useWorkout({
     start,
     toggleTimer,
     logSet,
+    edit,
+    setEdit,
+    startEdit,
+    saveEdit,
     deleteSet,
     exit,
     resume,

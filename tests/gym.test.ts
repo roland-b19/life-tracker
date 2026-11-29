@@ -22,6 +22,7 @@ import {
   getPlateWeights,
   getWorkoutSessionDetails,
   addWorkoutSet,
+  updateWorkoutSet,
   EXERCISE_GONE,
 } from "@/lib/gym";
 import {
@@ -35,6 +36,7 @@ import {
   deleteSetAction,
   finishSessionAction,
   addSetAction,
+  updateSetAction,
   reopenSessionAction,
   restoreDeloadWeeksAction,
   restoreSessionAction,
@@ -64,6 +66,7 @@ import {
   TWO_DECIMALS,
   WORKOUT_FINISHED,
   WORKOUT_GONE,
+  SET_GONE,
   ZERO_LOAD,
 } from "@/lib/rules";
 import { SIGNED_OUT } from "@/lib/validations/result";
@@ -1110,6 +1113,67 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     // User A can view and delete their own set
     expect((await getWorkoutSessionDetails(userA, sessionA.id))?.sets).toHaveLength(1);
     expect((await deleteWorkoutSet(userA, setA.id))?.id).toBe(setA.id);
+  });
+
+  describe("editing a logged set (D-079)", () => {
+    const edit = (id: string, more: Partial<Parameters<typeof updateWorkoutSet>[1]> = {}) => ({
+      id, reps: 10, loadValue: 45, extraKg: 0, isFailure: false, isPartial: true, isGoodForm: false, ...more,
+    });
+
+    it("changes reps, load and the checks, keeps the number, time and unit, and answers the old values", async () => {
+      const target = (await trainingDay(userA)).exercises[0];
+      const session = await begin(userA);
+      await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { setOrder: 1 }));
+      const second = (await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { setOrder: 2, loadType: "plates", loadValue: 3, plateKg: 7.5 })))!;
+      authState.id = userA;
+      const res = succeeded(await updateSetAction(edit(second.id, { reps: target.minReps, loadValue: 4 })));
+      expect(res.set).toMatchObject({ id: second.id, setOrder: 2, loadType: "plates", plateKg: "7.50", loadValue: "4.00", isFailure: false, isPartial: true, isGoodForm: false });
+      expect(res.set.createdAt).toEqual(second.createdAt);
+      expect(res.previous).toMatchObject({ reps: 8, loadValue: "3.00", isFailure: true, isPartial: false, isGoodForm: true });
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets.map((s) => [s.setOrder, s.loadValue])).toEqual([[1, "40.00"], [2, "4.00"]]);
+      // Undo sends the old values to the same action
+      const back = succeeded(await updateSetAction({ ...edit(second.id), reps: res.previous.reps, loadValue: Number(res.previous.loadValue), isFailure: true, isPartial: false, isGoodForm: true }));
+      expect(back.set).toMatchObject({ reps: 8, loadValue: "3.00", setOrder: 2 });
+    });
+
+    it("sets the too-heavy flag as for a new set, and takes it away when the reps reach the target", async () => {
+      const target = (await trainingDay(userA)).exercises[0];
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { reps: target.minReps })))!;
+      expect(set.flagAnomaly).toBe(false);
+      authState.id = userA;
+      const low = succeeded(await updateSetAction(edit(set.id, { reps: target.minReps - 1 }))).set;
+      expect([low.flagAnomaly, low.anomalyReason]).toEqual([true, "too_heavy"]);
+      const ok = succeeded(await updateSetAction(edit(set.id, { reps: target.minReps }))).set;
+      expect([ok.flagAnomaly, ok.anomalyReason]).toEqual([false, null]);
+    });
+
+    it("refuses a bad value with the set form's words, a finished workout's set, and a set that is gone", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, ex)))!;
+      authState.id = userA;
+      expect(await updateSetAction(edit(set.id, { loadValue: 0 }))).toEqual(refused(ZERO_LOAD));
+      expect(await updateSetAction(edit(set.id, { reps: 0 }))).toEqual(refused(REPS_RANGE));
+      expect(await updateSetAction(edit(randomUUID()))).toEqual(refused(SET_GONE));
+      await finishWorkoutSession(userA, { id: session.id });
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(WORKOUT_FINISHED));
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
+    });
+
+    it("allows the owner and leaves another user's set and an anonymous caller out", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, ex)))!;
+      expect(await updateWorkoutSet(userB, edit(set.id))).toBeUndefined();
+      authState.id = userB;
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(SET_GONE));
+      authState.id = "";
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(SIGNED_OUT));
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
+      authState.id = userA;
+      expect(succeeded(await updateSetAction(edit(set.id))).set.reps).toBe(10);
+    });
   });
 
   it("refuses another user's split day or custom exercise when creating a workout or logging a set", async () => {

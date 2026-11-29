@@ -6,8 +6,8 @@ import { formatAmount } from "@/lib/number-format";
 import { AT_MOST_LOAD, GYM_LIMITS, NOT_NEGATIVE, REPS_RANGE, TWO_DECIMALS, twoDecimals, ZERO_LOAD } from "@/lib/rules";
 import { useRef, useState } from "react";
 import { Badge, ErrorText, Field, FoldButton, SelectField, Toggle } from "../components/blocks";
-import { PlusIcon } from "../components/icons";
-import { DeleteButton, ListBox } from "../components/lists";
+import { CheckIcon, PlusIcon } from "../components/icons";
+import { DeleteButton, EditButton, ListBox } from "../components/lists";
 import { useOnce } from "../components/once";
 import { setText, type ActiveSessionData, type ExerciseItem, type WorkoutSetData } from "./types";
 import { MuscleTag } from "./muscle-tag";
@@ -25,6 +25,18 @@ export interface SetInput {
 
 /** The set checks, all off: each new set starts with them unchecked (D-039). */
 export const UNCHECKED = { isFailure: false, isPartial: false, isGoodForm: false } as const;
+
+/** The set form filled with a logged set, to edit it (the unit stays as logged). */
+export function inputOfSet(s: WorkoutSetData): SetInput {
+  return {
+    reps: String(s.reps),
+    loadType: s.loadType as SetInput["loadType"],
+    loadValue: s.loadType === "bodyweight" && Number(s.loadValue) === 0 ? "" : String(Number(s.loadValue)),
+    isFailure: s.isFailure,
+    isPartial: s.isPartial,
+    isGoodForm: s.isGoodForm,
+  };
+}
 
 /** A fresh set form: reps start at the day's minimum; the load is left empty, never a made-up 40 kg. */
 export function emptyInput(e: ExerciseItem): SetInput {
@@ -66,26 +78,34 @@ export function ExerciseLogger({
   exercise,
   session,
   history,
-  input,
+  input: newInput,
+  edit,
   open,
   busy,
   onToggle,
   onPatch,
   onLog,
+  onEditSet,
+  onCancelEdit,
   onDeleteSet,
 }: {
   exercise: ExerciseItem;
   session: ActiveSessionData;
   history: HistoryEntry[];
   input: SetInput;
+  /** The set being edited, with the form's values: the form is the set's, not the new set's. */
+  edit: { set: WorkoutSetData; input: SetInput } | null;
   open: boolean;
   busy: boolean;
   onToggle: () => void;
   onPatch: (change: Partial<SetInput>) => void;
   onLog: (spot: Element) => void;
+  onEditSet: (set: WorkoutSetData) => void;
+  onCancelEdit: () => void;
   onDeleteSet: (set: WorkoutSetData, spot: Element | null) => void;
 }) {
   const exerciseSets = session.sets.filter((s) => s.exerciseId === exercise.exerciseId);
+  const input = edit?.input ?? newInput;
   const problem = inputProblem(input);
   // A set far above the best (D-038) is logged on a second tap; a change of value or unit asks again.
   const [armed, setArmed] = useState("");
@@ -95,7 +115,7 @@ export function ExerciseLogger({
   const asked = `${input.loadType}:${input.loadValue}`;
   const known = [
     ...history.flatMap((h) => h.exercises.find((e) => e.id === exercise.exerciseId)?.sets ?? []),
-    ...exerciseSets.map((s) => ({ loadType: s.loadType, load: setLoad(s.loadType, s.loadValue, s.extraKg) })),
+    ...exerciseSets.filter((s) => s.id !== edit?.set.id).map((s) => ({ loadType: s.loadType, load: setLoad(s.loadType, s.loadValue, s.extraKg) })),
   ];
   const best = canLog(input) ? outlierBest(setLoad(input.loadType, input.loadValue || 0, 0), input.loadType, known) : null;
   // The same exercise the last time it was trained (this day first, any day otherwise): the numbers to beat
@@ -145,6 +165,7 @@ export function ExerciseLogger({
                     {s.isGoodForm ? "" : " (poor form)"}
                     {s.flagAnomaly && <Badge kind="danger" className="set-flag">{(s.anomalyReason && ANOMALY_LABEL[s.anomalyReason]) || "Anomaly"}</Badge>}
                   </span>
+                  <EditButton label={`Edit set ${s.setOrder} of ${exercise.exerciseName}`} disabled={busy} onClick={() => onEditSet(s)} />
                   <DeleteButton label={`Delete set ${s.setOrder} of ${exercise.exerciseName}`} onClick={() => onDeleteSet(s, tappedButton.current)} />
                 </div>
               ))}
@@ -171,7 +192,7 @@ export function ExerciseLogger({
             />
             <SelectField
               label="Unit"
-              disabled={busy}
+              disabled={busy || !!edit}
               value={input.loadType}
               onChange={(e) => onPatch({ loadType: e.target.value as SetInput["loadType"] })}
               options={[
@@ -205,9 +226,14 @@ export function ExerciseLogger({
               once("ask", () => undefined, e.currentTarget);
             }}
           >
-            <PlusIcon size={14} />
-            Log set
+            {edit ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
+            {edit ? `Save set ${edit.set.setOrder}` : "Log set"}
           </button>
+          {edit && (
+            <button type="button" className="secondary" disabled={busy} onClick={onCancelEdit}>
+              Cancel edit
+            </button>
+          )}
         </>
       )}
     </div>
