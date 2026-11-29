@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 
 # Status
@@ -27,9 +27,10 @@ last_verified: 2026-11-28
 | New color palette: slate, one turquoise accent, dark and light modes with a manual switch (D-020 to D-032) | done 2026-11-27 |
 | Functional audit fixes, open copies kept in sync, the midnight rollover, no swipe navigation (D-034 to D-047) | done 2026-11-27 (parts M and A to F, the owner's round and the last edges, PR #181, all in `main`) |
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
+| Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-050) | done 2026-11-29 |
 
 ## In progress
-- Toasts: quieter feedback, one Undo toast with no timer, errors that stay (D-050). Plan approved 2026-11-29, being built: [plan](plans/toast-feedback.md). It may touch the same files as the performance plan of a parallel session (`toast.tsx` and its callers), so the two are built one after the other.
+- Nothing.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
