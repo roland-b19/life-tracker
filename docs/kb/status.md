@@ -30,7 +30,8 @@ last_verified: 2026-11-29
 | Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
 
 ## In progress
-Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs: [plan](plans/data-storage.md). PR 1 (water and steps kept, the Claude token bound to its user) is in; PRs 2 to 4 wait on the toasts and performance work, and PR 4 carries migration 0033.
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) is in, PR 2 waits for the data-storage and toast-feedback plans to merge ([plan](plans/performance-pass.md)).
+- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in; PR 3 (the empty routine, the server's workout day) is in progress; PR 2 waits for the toast-feedback plan to merge; PR 4 carries migration 0033 and comes last.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
