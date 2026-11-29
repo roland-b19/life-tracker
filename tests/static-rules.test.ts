@@ -120,7 +120,6 @@ describe("field messages end with no full stop", () => {
         "Workout not found.",
         "This workout was finished or cancelled elsewhere.",
         "Set not found.",
-        "Sets are logged; use Cancel workout instead.",
         "You're signed out. Sign in again.",
         '"${name}" already exists.',
         'Can\'t undo: "${name}" has changed since.',

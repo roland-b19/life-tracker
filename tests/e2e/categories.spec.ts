@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { andSettle, asOwner, burst, center, countWrites, dismissToast, expectNoSeriousViolations, expectToastWithoutUndo, holdWrites, itemName, openWishlist, pauseClock, signedInUserId, signOutHere, tapAfter, test, toast, undoIn } from "./helpers";
+import { andSettle, asOwner, burst, center, countWrites, dismissToast, expectNoSeriousViolations, holdWrites, itemName, openWishlist, signedInUserId, signOutHere, tapAfter, test, toast, undoIn } from "./helpers";
 
 // The shared categories card (app/components/categories-card.tsx) on the three pages that use it, D-016. One driver runs
 // the whole flow, so the pages cannot drift apart: only how a page opens and how an item is added differ.
 interface Surface {
   /** Goes to the page (also the reload) and waits until it is ready. */
   open: (page: Page) => Promise<void>;
-  /** Adds an item filed under `category` and clears the toast it shows. */
+  /** Adds an item filed under `category`; an add shows no toast (D-066). */
   addItem: (page: Page, name: string, category: string) => Promise<void>;
   /** The item's row on the page. */
   item: (page: Page, name: string) => Locator;
@@ -27,7 +27,7 @@ async function saveItem(page: Page, form: Locator, piece: string, row: Locator) 
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), piece);
   await expect(form).toBeHidden();
   await expect(row).toBeVisible();
-  await dismissToast(page);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 }
 
 const wishlist: Surface = {
@@ -79,13 +79,17 @@ const healthShopping: Surface = {
   item: (page, name) => page.getByRole("button", { name: `Edit ${name}`, exact: true }),
 };
 
+// The new row shows the add, with no toast; its Delete takes it back (D-066). Shift ends the Save's tap burst (D-043): the
+// closed form's Save may lie over a row's button that the next step taps.
 async function addCategory(page: Page, name: string) {
   await page.getByRole("button", { name: "Add category" }).click();
   const form = page.getByRole("dialog", { name: "New category" });
   await form.getByLabel("Name", { exact: true }).fill(name);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"name":"${name}"`);
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added "${name}"`, { exact: true })).toBeVisible();
+  await expect(card(page).getByText(name, { exact: true })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
 }
 
 // Renames `from` to `to`; an existing `to` makes it a merge. The request body names the new name.
@@ -103,8 +107,8 @@ async function deleteCategory(page: Page, name: string) {
   await expect(page.getByText(`Removed "${name}"; its items are in Other`, { exact: true })).toBeVisible();
 }
 
-// `piece` is the part of the request body that names the Undo's write: the name of an undone add (it is a delete),
-// "dropCurrent" for an undone rename or delete (it is a revert).
+// `piece` is the part of the request body that names the Undo's write: "dropCurrent" for an undone rename or delete (it
+// is a revert).
 async function undo(page: Page, piece: string) {
   await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click(), piece);
 }
@@ -150,20 +154,18 @@ async function runCategoryFlow(surface: Surface, page: Page) {
   const [item1, item2] = [itemName(), itemName()];
   await surface.open(page);
 
-  // Add, then Undo the add: the row goes, also after a reload. Add again: it stays after a reload.
+  // Add, then take the add back with its Delete: the row goes, also after a reload. Add again: it stays after a reload.
   await addCategory(page, a);
   await expectState(surface, page, { rows: [a], gone: [], items: [] }, false);
-  await undo(page, `"name":"${a}"`);
+  await deleteCategory(page, a);
   await expectState(surface, page, { rows: [], gone: [a], items: [] }, false);
   await expectAfterReload(surface, page, { rows: [], gone: [a], items: [] });
   await addCategory(page, a);
-  await dismissToast(page);
   await expectAfterReload(surface, page, { rows: [a], gone: [], items: [] });
 
   // An item filed under each of two categories.
   await surface.addItem(page, item1, a);
   await addCategory(page, b);
-  await dismissToast(page);
   await surface.addItem(page, item2, b);
   const filed: State = { rows: [a, b], gone: [c], items: [[item1, a], [item2, b]] };
   await expectAfterReload(surface, page, filed);
@@ -204,7 +206,6 @@ async function scanWithForms(surface: Surface, page: Page) {
   const name = `e2e-cat-${hex()}`;
   await surface.open(page);
   await addCategory(page, name);
-  await dismissToast(page);
   await expectNoSeriousViolations(page);
   await page.getByRole("button", { name: `Edit category ${name}`, exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Edit category" })).toBeVisible();
@@ -244,10 +245,9 @@ test("the categories card's buttons act once on a double tap", async ({ signedIn
   await form.getByLabel("Name", { exact: true }).fill(a);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).dblclick(), `"name":"${a}"`);
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added "${a}"`, { exact: true })).toBeVisible();
-  await dismissToast(page);
+  await expect(card(page).getByText(a, { exact: true })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await addCategory(page, b);
-  await dismissToast(page);
   await expect(card(page).locator(".entry-row")).toHaveCount(2);
 
   await andSettle(page, () => page.getByRole("button", { name: `Delete category ${a}`, exact: true }).dblclick(), `"name":"${a}"`);
@@ -287,10 +287,7 @@ for (const size of [
     // Rows after b make the page tall enough to scroll the rows up on a phone screen.
     const fillers = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
     await wishlist.open(page);
-    for (const name of [a, b, ...fillers]) {
-      await addCategory(page, name);
-      await dismissToast(page);
-    }
+    for (const name of [a, b, ...fillers]) await addCategory(page, name);
 
     // Delete. The page is scrolled up to 100 px short of its end: on a phone that lifts the row above the toast that
     // opens at the bottom (it would take the second click), and the page left below means the shorter list does not
@@ -326,7 +323,7 @@ for (const size of [
     await add.dispatchEvent("click");
     await form.getByLabel("Name", { exact: true }).fill(c);
     expect(await burst(page, spot)).toBe(1);
-    await expect(page.getByText(`Added "${c}"`, { exact: true })).toBeVisible();
+    await expect(card(page).getByText(c, { exact: true })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await wishlist.open(page);
@@ -342,10 +339,7 @@ for (const size of [
 test("the categories card deletes another row while a delete is unanswered", async ({ signedInPage: page }) => {
   const [a, b] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
-  for (const name of [a, b]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
+  for (const name of [a, b]) await addCategory(page, name);
   const writes = countWrites(page);
   const deleted = () => writes.flatMap((r) => [a, b].filter((name) => (r.postData() ?? "").includes(`"name":"${name}"`)));
   const release = await holdWrites(page, `"name":"${a}"`);
@@ -357,8 +351,9 @@ test("the categories card deletes another row while a delete is unanswered", asy
   await page.getByRole("button", { name: `Delete category ${b}`, exact: true }).click();
   await expect(card(page).getByText(b, { exact: true })).toBeHidden();
   await andSettle(page, async () => release(), `"name":"${b}"`);
-  await expect(page.getByText(`Removed "${a}"; its items are in Other`, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Removed "${b}"; its items are in Other`, { exact: true })).toBeVisible();
+  // One Undo toast at a time (D-066): the second delete's replaces the first's.
+  await expect(undoIn(page, `Removed "${b}"; its items are in Other`)).toBeVisible();
+  await expect(toast(page, `Removed "${a}"`)).toHaveCount(0);
   expect(deleted()).toEqual([a, b]);
 
   await wishlist.open(page);
@@ -371,10 +366,7 @@ test("the categories card deletes another row while a delete is unanswered", asy
 test("the categories card keeps a rename's opening only for the same category [D-047]", async ({ signedInPage: page }) => {
   const [a, b, x] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
-  for (const name of [a, b]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
+  for (const name of [a, b]) await addCategory(page, name);
   const writes = countWrites(page, `"to":"${x}"`);
   const release = await holdWrites(page, `"to":"${x}"`);
   const edit = page.getByRole("dialog", { name: "Edit category" });
@@ -417,10 +409,7 @@ test("the categories card keeps a rename's opening only for the same category [D
 test("the categories card opened again after another category's rename still waits with the name it sent [D-047]", async ({ signedInPage: page }) => {
   const [a, b, x, y] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
-  for (const name of [a, b]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
+  for (const name of [a, b]) await addCategory(page, name);
   const release = await holdWrites(page, `"to":"${x}"`);
   const edit = page.getByRole("dialog", { name: "Edit category" });
   const field = edit.getByLabel("Name", { exact: true });
@@ -446,8 +435,9 @@ test("the categories card opened again after another category's rename still wai
   // The second rename goes once the first one answers, so its answer comes last.
   await andSettle(page, async () => release(), `"to":"${y}"`);
   await expect(edit).toBeHidden();
-  await expect(page.getByText(`Renamed "${a}" to "${x}"`, { exact: true })).toBeVisible();
-  await expect(page.getByText(`Renamed "${b}" to "${y}"`, { exact: true })).toBeVisible();
+  // One Undo toast at a time (D-066): the second rename's replaces the first's.
+  await expect(undoIn(page, `Renamed "${b}" to "${y}"`)).toBeVisible();
+  await expect(toast(page, `Renamed "${a}"`)).toHaveCount(0);
   await expect(card(page).getByText(x, { exact: true })).toBeVisible();
   await expect(card(page).getByText(y, { exact: true })).toBeVisible();
   const user = await signedInUserId(page);
@@ -460,10 +450,7 @@ test("the categories card opened again after another category's rename still wai
 async function onPhoneWith(page: Page, names: string[]) {
   await page.setViewportSize({ width: 375, height: 812 });
   await wishlist.open(page);
-  for (const name of [...names, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
+  for (const name of [...names, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`]) await addCategory(page, name);
 }
 
 // The case found on a phone: the toast's Undo opens over the deleted row's place, and a quick tap on it brings the
@@ -521,7 +508,7 @@ test("the categories card takes a quick Dismiss tap over the deleted row's Delet
   await andSettle(page, () => page.mouse.click(dismissAt.x, dismissAt.y), `"name":"${a}"`);
   await expect(dismissButton(page)).toBeVisible();
   expect(await tapAfter(page, started, 50, dismissButton(page))).toBeLessThan(400);
-  // The mouse over the toast holds it open, so only the Dismiss can close it; the bound stays under its own 5 s anyway.
+  // An Undo toast has no timer (D-066), so only the Dismiss closes it.
   await expect(dismissButton(page)).toHaveCount(0, { timeout: 2_000 });
 });
 
@@ -553,67 +540,58 @@ test("the categories card takes a quick tap beside the deleted row's Delete butt
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(b);
 });
 
-// Each Undo toast names the category rows it touches (D-040): a newer toast touching the same category takes the older
-// toast's Undo away, so the older Undo never writes over the newer change; toasts about other categories keep theirs.
-// The page's clock stands still from the rename to the check, so the rename's toast does not run out.
-test("the categories card's older toast loses its Undo to a newer one about the same category", async ({ signedInPage: page }) => {
-  const [a, b, c, d, e] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
-  await page.clock.install();
+// One Undo toast at a time (D-066): a newer one replaces the older, so the older Undo never writes over the newer change.
+test("the categories card's newer Undo toast replaces the older one", async ({ signedInPage: page }) => {
+  const [a, b] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
-  for (const name of [a, c, d]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
-  await pauseClock(page);
+  await addCategory(page, a);
 
-  // The same category: rename a to b, then delete b. The closed form's Save lay over a row's Delete, so Shift ends the
-  // Save's tap burst (D-043) first; this test is about the toasts, not the guard.
+  // Rename a to b, then delete b. The closed form's Save lay over a row's Delete, so Shift ends the Save's tap burst
+  // (D-043) first; this test is about the toasts, not the guard.
   await renameCategory(page, a, b);
   await expect(undoIn(page, `Renamed "${a}" to "${b}"`)).toBeVisible();
   await page.keyboard.press("Shift");
   await deleteCategory(page, b);
   await expect(undoIn(page, `Removed "${b}"`)).toBeVisible();
-  await expectToastWithoutUndo(page, `Renamed "${a}" to "${b}"`);
-  await page.clock.resume();
-  for (const message of [`Renamed "${a}"`, `Removed "${b}"`]) await toast(page, message).getByRole("button", { name: "Dismiss notification" }).click();
-  await expect(dismissButton(page)).toHaveCount(0);
+  await expect(toast(page, `Renamed "${a}"`)).toHaveCount(0);
+  await undo(page, "dropCurrent");
+  await expect(card(page).getByText(b, { exact: true })).toBeVisible();
 
-  // Two categories: rename c to e, then delete d.
-  await renameCategory(page, c, e);
-  await page.keyboard.press("Shift");
-  await deleteCategory(page, d);
-  await expect(undoIn(page, `Renamed "${c}" to "${e}"`)).toBeVisible();
-  await expect(undoIn(page, `Removed "${d}"`)).toBeVisible();
+  await wishlist.open(page);
+  await expect(card(page).locator(".category-name")).toHaveText([b]);
 });
 
-// A toast shows when the screen shows the change (D-047): a move and a delete change the screen at once, so their toasts
-// do not wait for the server. An Undo tapped before the delete answers waits for it, then puts the row back.
-test("the categories card's move and delete show their toast before the server answers [D-047]", async ({ signedInPage: page }) => {
+// A move shows at once, with no toast: moving the row back undoes it (D-066). A delete's toast shows when the screen
+// shows the change, so it does not wait for the server (D-047); an Undo tapped before the delete answers waits for it,
+// then puts the row back.
+test("the categories card's move is undone by moving back, and a delete shows its toast before the server answers [D-047]", async ({ signedInPage: page }) => {
   const [a, b] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
-  for (const name of [a, b]) {
-    await addCategory(page, name);
-    await dismissToast(page);
-  }
+  for (const name of [a, b]) await addCategory(page, name);
   const rows = card(page).locator(".category-name");
+  const handle = (name: string) => card(page).getByRole("button", { name: `Drag ${name} to reorder`, exact: true });
 
-  let release = await holdWrites(page, `"names":`);
-  await card(page).getByRole("button", { name: `Drag ${b} to reorder`, exact: true }).focus();
-  await page.keyboard.press("ArrowUp");
+  await handle(b).focus();
+  await andSettle(page, () => page.keyboard.press("ArrowUp"), `"names":`);
   await expect(rows).toHaveText([b, a]);
-  await expect(undoIn(page, `Moved "${b}"`)).toBeVisible();
-  await andSettle(page, async () => release(), `"names":`);
-  await dismissToast(page);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await wishlist.open(page);
+  await expect(rows).toHaveText([b, a]);
+  await handle(b).focus();
+  await andSettle(page, () => page.keyboard.press("ArrowDown"), `"names":`);
+  await expect(rows).toHaveText([a, b]);
+  await wishlist.open(page);
+  await expect(rows).toHaveText([a, b]);
 
-  release = await holdWrites(page, `"name":"${a}"`);
+  const release = await holdWrites(page, `"name":"${a}"`);
   await page.getByRole("button", { name: `Delete category ${a}`, exact: true }).click();
   await expect(rows).toHaveText([b]);
   await undoIn(page, `Removed "${a}"; its items are in Other`).click();
   await andSettle(page, async () => release(), "dropCurrent");
-  await expect(rows).toHaveText([b, a]);
+  await expect(rows).toHaveText([a, b]);
 
   await wishlist.open(page);
-  await expect(rows).toHaveText([b, a]);
+  await expect(rows).toHaveText([a, b]);
 });
 
 // A one-word name of a usual length stays on one line at phone width on every page with the card; only a name longer
@@ -623,7 +601,6 @@ test("the categories card keeps a one-word name on one line on a phone", async (
   for (const surface of [tasksDaily, wishlist, healthShopping]) {
     await surface.open(page);
     await addCategory(page, "browsercheck");
-    await dismissToast(page);
     const name = card(page).locator(".category-name", { hasText: "browsercheck" });
     const { height, lineHeight } = await name.evaluate((el) => ({
       height: el.getBoundingClientRect().height,
@@ -638,12 +615,9 @@ test("the categories card shows why the server refused a delete or an Undo", asy
   const [a, b, c] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
   await addCategory(page, a);
-  await dismissToast(page);
 
   // A stale Undo: another tab renames the category the Undo would take back, so the server refuses it.
   await renameCategory(page, a, b);
-  const undoButton = page.getByRole("button", { name: "Undo" });
-  await undoButton.hover(); // keeps the toast open meanwhile
   const other = await page.context().newPage();
   await wishlist.open(other);
   await renameCategory(other, b, c);
@@ -708,7 +682,6 @@ test("the categories card stays folded after a reload", async ({ signedInPage: p
   const name = `e2e-cat-${hex()}`;
   await wishlist.open(page);
   await addCategory(page, name);
-  await dismissToast(page);
   const fold = card(page).getByRole("button", { name: "Show categories" });
   await expect(fold).toHaveAttribute("aria-expanded", "true");
   await fold.click();

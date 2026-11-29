@@ -92,7 +92,7 @@ export function DayEditor({
   onClose: () => void;
   onReopen: (edit: DiscardedEdit) => void;
 }) {
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   const [draft, setDraft] = useState<DayDraft>(() => resume?.draft ?? toDraft(day));
   const [created, setCreated] = useState<LibraryExercise[]>(() => resume?.created ?? []);
@@ -233,7 +233,8 @@ export function DayEditor({
   }
 
   // The answer changes the draft, the new exercise's form and the error only in the opening it was sent from (D-047): after
-  // that opening closed, a refusal shows as a toast and a new exercise stays in the library with its toast and Undo.
+  // that opening closed, a refusal shows as a toast and a new exercise stays in the library with its toast and Undo. In
+  // the opening, its new row shows it, and Cancel takes it back, so it has no toast (D-066).
   async function addCustomExercise(stillOpen: () => boolean) {
     const name = customName.trim();
     if (!visible(name)) return;
@@ -251,28 +252,21 @@ export function DayEditor({
     // A new exercise is made for this day, so it goes straight into the routine. A repeat answers the row the first
     // add made, so the screen takes the server's row.
     const { id: exerciseId, name: madeName, muscleGroup, equipmentType } = res.exercise;
-    const added = stillOpen();
-    if (added) {
+    if (stillOpen()) {
       setDraft((d) => ({ ...d, exercises: [...d.exercises, { exerciseId, ...NEW_ROW }] }));
       setCreated((list) => [...list, { id: exerciseId, name: madeName, muscleGroup, equipmentType }]);
       setShowCustom(false);
       setCustomName("");
+      return changed([`exercises:${exerciseId}`]);
     }
     showToast({
       message: `Created "${madeName}"`,
       type: "success",
       touches: [`exercises:${exerciseId}`],
-      // Refused once a routine or a set uses it, so Undo never deletes data. It takes the row out of the draft it went into.
+      // Refused once a routine or a set uses it, so Undo never deletes data.
       onUndo: undoWith(
         showToast,
-        async () => {
-          const gone = await deleteCustomExerciseAction(exerciseId).catch(() => null);
-          if (gone?.success && added) {
-            setDraft((d) => ({ ...d, exercises: d.exercises.filter((x) => x.exerciseId !== exerciseId) }));
-            setCreated((list) => list.filter((x) => x.id !== exerciseId));
-          }
-          return gone;
-        },
+        () => deleteCustomExerciseAction(exerciseId),
         (back) => (back && !back.success ? back.error : "Failed to undo: the exercise is already in use"),
       ),
     });

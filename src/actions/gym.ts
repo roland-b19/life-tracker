@@ -7,7 +7,6 @@ import {
   addCustomExerciseSchema,
   customExerciseWithIdSchema,
   addSessionSchema,
-  cancelSessionSchema,
   finishSessionSchema,
   addSetSchema,
   restoreDeloadWeeksSchema,
@@ -103,14 +102,12 @@ export async function saveSessionNotesAction(rawInput: unknown) {
 }
 
 /**
- * Cancel: an open workout and its sets go (a finished one is refused; with `onlyEmpty`, one with a set too); answers its
- * timer, which Undo puts back.
+ * Cancel: an open workout and its sets go (a finished one is refused); answers its timer, which Undo puts back.
  */
 export async function cancelSessionAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
-    const { id, onlyEmpty } = cancelSessionSchema.parse(rawInput);
-    const deleted = await cancelWorkoutSession(userId, id, onlyEmpty);
+    const deleted = await cancelWorkoutSession(userId, sessionIdSchema.parse(rawInput).id);
     if (!deleted) throw new Refusal(WORKOUT_GONE);
     return { timer: deleted.timer };
   });

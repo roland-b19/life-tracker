@@ -216,7 +216,7 @@ export async function toggleTodo(userId: string, input: ToggleTodoInput): Promis
     .update(todos)
     .set({
       isCompleted: input.isCompleted,
-      completedAt: input.completedAt === undefined ? new Date() : input.completedAt, // when the box last changed: orders the list
+      completedAt: new Date(), // when the box last changed: orders the list
     })
     .where(eq(todos.id, existing.id));
 

@@ -47,7 +47,8 @@ test("a toast is said once, by the one status region that holds the stack, witho
   await openWishlist(page);
   const name = itemName();
   await addItem(page, name, "10");
-  const message = page.getByRole("status").getByText(`Added "${name}" (10 RON)`, { exact: true });
+  await andSettle(page, () => page.getByRole("button", { name: `Delete ${name}`, exact: true }).click());
+  const message = page.getByRole("status").getByText(`Removed "${name}"`, { exact: true });
   await expect(message).toBeVisible();
   // The live regions the message sits in: exactly one, which reads only what is added, not the whole stack again.
   const regions = await message.evaluate((el) => {
@@ -63,7 +64,10 @@ test("a toast is said once, by the one status region that holds the stack, witho
   await expectNoSeriousViolations(page);
 });
 
-test("a signed-in user adds, undoes, deletes and restores a wishlist item", async ({ signedInPage: page }) => {
+// D-066: an add shows on screen and nowhere else; its row's Delete takes it back, and that delete has the Undo.
+test("a signed-in user adds an item without a toast, takes it back with Delete and restores it with Undo [D-066]", async ({
+  signedInPage: page,
+}) => {
   await openWishlist(page);
 
   const name = itemName();
@@ -72,22 +76,84 @@ test("a signed-in user adds, undoes, deletes and restores a wishlist item", asyn
   // The total counts up over about 600 ms, so it is checked with a retrying assertion.
   const expectTotal = (amount: string) => expect(total).toHaveText(new RegExp(`^Estimated investment · All\\s*${amount} RON$`));
 
-  // Add, then Undo the add.
-  await addItem(page, name, "1234", "1.234");
+  await addItem(page, name, "1234");
   await expectTotal("1\\.234");
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(row).toBeHidden();
-  await expectTotal("0");
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.reload();
+  await expect(row).toBeVisible();
 
-  // Add again, drop its toast so only one Undo exists, then Delete and Undo the delete.
-  await addItem(page, name, "1234", "1.234");
-  await dismissToast(page, `Added "${name}" (1.234 RON)`);
   await page.getByRole("button", { name: `Delete ${name}` }).click();
   await expect(row).toBeHidden();
-  await expect(page.getByText(`Removed "${name}"`)).toBeVisible();
-  await page.getByRole("button", { name: "Undo" }).click();
+  await expectTotal("0");
+  await undoIn(page, `Removed "${name}"`).click();
   await expect(row).toBeVisible();
   await expectTotal("1\\.234");
+});
+
+// D-066: an Undo toast has no timer. It goes at the next write (an add, which shows no toast, included), on leaving the
+// page and on ✕, and a newer toast takes its place, so one is on screen at a time.
+test("an Undo toast stays a minute and goes at the next write, on leaving the page and on ✕; a newer one replaces it [D-066]", async ({
+  signedInPage: page,
+}) => {
+  await page.clock.install();
+  await openWishlist(page);
+  const [a, b, c, d] = [itemName(), itemName(), itemName(), itemName()];
+  for (const name of [a, b, c]) await addItem(page, name, "10");
+  const remove = (name: string) => andSettle(page, () => page.getByRole("button", { name: `Delete ${name}`, exact: true }).click());
+
+  await remove(a);
+  await expect(undoIn(page, `Removed "${a}"`)).toBeVisible();
+  await page.clock.runFor(60_000);
+  await expect(undoIn(page, `Removed "${a}"`)).toBeVisible();
+  await addItem(page, d, "10");
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+
+  await remove(b);
+  await page.keyboard.press("Shift");
+  await page.getByRole("button", { name: `Edit ${c}`, exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit item" });
+  await form.getByLabel("Price (RON)").fill("15");
+  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
+  await expect(undoIn(page, `Saved "${c}"`)).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(1);
+
+  const nav = page.getByRole("navigation", { name: "Main Navigation" });
+  await nav.getByRole("link", { name: "Tasks" }).click();
+  await expect(page).toHaveURL(/\/todos$/);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await nav.getByRole("link", { name: "Wishlist" }).click();
+  await expect(page).toHaveURL(/\/wishlist$/);
+
+  await remove(c);
+  await expect(undoIn(page, `Removed "${c}"`)).toBeVisible();
+  await dismissToast(page, `Removed "${c}"`);
+  await expect(page.getByText(d, { exact: true })).toBeVisible();
+});
+
+// D-066: while a toast shows, the page keeps room under its last row, so the row scrolls clear of the toast.
+test.describe("at phone width", () => {
+  test.use({ viewport: { width: 375, height: 600 } });
+
+  test("the page's last row scrolls fully above the toast [D-066]", async ({ signedInPage: page }) => {
+    await openWishlist(page);
+    const names = [1, 2, 3, 4, 5].map(() => itemName());
+    for (const name of names) await addItem(page, name, "10");
+    await andSettle(page, () => page.getByRole("button", { name: `Delete ${names[0]}`, exact: true }).click());
+    const shown = toast(page, `Removed "${names[0]}"`);
+    await expect(shown).toBeVisible();
+    // Scrolled to the end, the lowest box of the page's content (whatever card comes last, not a fixed button) ends
+    // above the toast.
+    const contentBottom = await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const inFlow = (el: Element) => {
+        for (let at: Element | null = el; at && at.tagName !== "MAIN"; at = at.parentElement)
+          if (["fixed", "sticky"].includes(getComputedStyle(at).position)) return false;
+        return true;
+      };
+      return Math.max(...[...document.querySelectorAll("main *")].filter(inFlow).map((el) => el.getBoundingClientRect().bottom));
+    });
+    expect(contentBottom).toBeLessThanOrEqual((await shown.boundingBox())!.y);
+  });
 });
 
 // The toast waits for the write it reports before it runs an Undo (conventions, Undo keys): an Undo tapped while the
@@ -97,7 +163,6 @@ test("an Undo tapped while the delete is unanswered restores the item once the d
   const name = itemName();
   const row = page.getByText(name, { exact: true });
   await addItem(page, name);
-  await dismissToast(page, `Added "${name}" (100 RON)`);
 
   const release = await holdWrites(page);
   await page.getByRole("button", { name: `Delete ${name}` }).click();
@@ -118,7 +183,6 @@ test("an Undo tapped while the delete is unanswered sends no restore when the de
   const name = itemName();
   const row = page.getByText(name, { exact: true });
   await addItem(page, name);
-  await dismissToast(page, `Added "${name}" (100 RON)`);
 
   const restores = countWrites(page, `"createdAt"`);
   const release = await holdWrites(page);
@@ -148,7 +212,6 @@ for (const size of [
     const names = [1, 2, 3, 4].map(() => itemName());
     for (const name of names) {
       await addItem(page, name);
-      await dismissToast(page, `Added "${name}" (100 RON)`);
     }
 
     // One item's Edit is lined up under Save of another item's Edit form. The page cannot scroll while the form is
@@ -212,7 +275,6 @@ test("a form submitted again while its save is unanswered saves once", async ({ 
   await page.waitForRequest((r) => isRefresh(page, r));
   await settled(page);
   expect(writes).toHaveLength(1);
-  await expect(page.getByText(`Added "${name}" (100 RON)`)).toHaveCount(1);
   await expect(page.getByText(name, { exact: true })).toHaveCount(1);
 });
 
@@ -229,13 +291,13 @@ test("a signed-out visit to /wishlist goes to the sign-in form, which comes back
   await signInThroughForm(page, "/wishlist", (page) => expect(page.getByRole("button", { name: "Add item" })).toBeVisible());
 });
 
-test("a price keeps its cents in the badge, the total, the toast and the edit form, in the app's number format [WISH-05, WISH-08]", async ({
+test("a price keeps its cents in the badge, the total and the edit form, in the app's number format [WISH-05, WISH-08]", async ({
   signedInPage: page,
 }) => {
   await openWishlist(page);
   const [a, b] = [itemName(), itemName()];
-  await addItem(page, a, "1234,5", "1.234,50");
-  await addItem(page, b, "100", "100");
+  await addItem(page, a, "1234,5");
+  await addItem(page, b, "100");
   await expect(itemRow(page, a)).toContainText("1.234,50 RON");
   await expect(itemRow(page, b)).toContainText("100 RON");
   const total = page.getByRole("region", { name: "Estimated investment · All" });
@@ -248,7 +310,7 @@ test("the total names the open tab, and the tab and the sort are kept on this de
   await openWishlist(page);
   const [cheap, dear] = [`E2E cheap ${randomUUID().slice(0, 8)}`, `E2E dear ${randomUUID().slice(0, 8)}`];
   await addItem(page, cheap, "10");
-  await addItem(page, dear, "1000", "1.000");
+  await addItem(page, dear, "1000");
   await page.getByRole("tab", { name: "< 250" }).click();
   await expect(page.getByRole("region", { name: "Estimated investment · < 250" })).toHaveText(/10 RON$/);
   await page.getByRole("tab", { name: "All" }).click();
@@ -285,9 +347,7 @@ test("a double tap on an item's Delete deletes it once [WISH-01]", async ({ sign
   await openWishlist(page);
   const [a, b] = [itemName(), itemName()];
   await addItem(page, a, "10");
-  await dismissToast(page, `Added "${a}" (10 RON)`);
   await addItem(page, b, "20");
-  await dismissToast(page, `Added "${b}" (20 RON)`);
   const remove = page.getByRole("button", { name: `Delete ${b}`, exact: true });
   expect(await burst(page, center(await remove.boundingBox()))).toBe(1);
   await expect(page.getByText(`Removed "${b}"`, { exact: true })).toHaveCount(1);
@@ -295,32 +355,8 @@ test("a double tap on an item's Delete deletes it once [WISH-01]", async ({ sign
   await expect(page.getByText(/^Failed/)).toHaveCount(0);
 });
 
-// D-040: a newer change to a row takes the Undo off the older toasts about that row, and only those. The page's clock
-// stands still from the first add on, so no toast runs out.
-test("a newer change takes the Undo off the older toasts about the same item, and only those [D-040]", async ({ signedInPage: page }) => {
-  await page.clock.install();
-  await openWishlist(page);
-  await pauseClock(page);
-  const [a, b] = [itemName(), itemName()];
-  await addItem(page, a, "10");
-  await addItem(page, b, "20");
-  // b's add toast stays; a is edited, then deleted.
-  await page.getByRole("button", { name: `Edit ${a}`, exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Edit item" });
-  await form.getByLabel("Price (RON)").fill("15");
-  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
-  await expect(undoIn(page, `Saved "${a}"`)).toBeVisible();
-  await page.keyboard.press("Shift");
-  await andSettle(page, () => page.getByRole("button", { name: `Delete ${a}`, exact: true }).click());
-  await expect(undoIn(page, `Removed "${a}"`)).toBeVisible();
-  await expectToastWithoutUndo(page, `Saved "${a}"`);
-  await expectToastWithoutUndo(page, `Added "${a}"`);
-  await expect(undoIn(page, `Added "${b}"`)).toBeVisible();
-});
-
-// The page's clock stands still from the category delete on, so its toast does not run out.
-test("a category delete's toast loses its Undo once an item it moved is edited [D-040]", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// D-066: the next write replaces the category delete's toast; nothing is left that could undo the item's move.
+test("a category delete's toast goes once an item it moved is edited [D-040, D-066]", async ({ signedInPage: page }) => {
   await openWishlist(page);
   const category = `cat${randomUUID().slice(0, 6)}`;
   await page.getByRole("button", { name: "Add category" }).click();
@@ -336,7 +372,6 @@ test("a category delete's toast loses its Undo once an item it moved is edited [
   await form.getByLabel("Category").selectOption(category);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"name":"${name}"`);
   await page.keyboard.press("Shift");
-  await pauseClock(page);
   await andSettle(page, () => page.getByRole("button", { name: `Delete category ${category}`, exact: true }).click());
   const removed = `Removed "${category}"`;
   await expect(undoIn(page, removed)).toBeVisible();
@@ -344,11 +379,11 @@ test("a category delete's toast loses its Undo once an item it moved is edited [
   const edit = page.getByRole("dialog", { name: "Edit item" });
   await edit.getByLabel("Price (RON)").fill("12");
   await andSettle(page, () => edit.getByRole("button", { name: "Save" }).click());
-  await expect(page.getByText(`Saved "${name}"`, { exact: true })).toBeVisible();
-  await expectToastWithoutUndo(page, removed);
+  await expect(undoIn(page, `Saved "${name}"`)).toBeVisible();
+  await expect(toast(page, removed)).toHaveCount(0);
 });
 
-// The page's clock stands still from Save again on, so its toast does not run out.
+// "Already added" is a note, which leaves after 5 s: the page's clock stands still from Save again on.
 test("an add whose answer was lost, saved again, adds once and says it was already added [D-040]", async ({ signedInPage: page }) => {
   await page.clock.install();
   await openWishlist(page);
@@ -428,12 +463,12 @@ test("a New item form opened while an earlier save is unanswered stays open when
   await page.getByRole("button", { name: "Add item" }).click();
   await form.getByLabel("Name", { exact: true }).fill(second);
   await andSettle(page, async () => release(), `"name":"${first}"`);
-  await expect(page.getByText(`Added "${first}" (10 RON)`, { exact: true })).toBeVisible();
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(second);
   await form.getByLabel("Price (RON)").fill("20");
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"name":"${second}"`);
-  await expect(page.getByText(`Added "${second}" (20 RON)`, { exact: true })).toBeVisible();
+  await expect(page.getByText(second, { exact: true })).toBeVisible();
   await expect(form).toBeHidden();
 });
 

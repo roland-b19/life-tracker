@@ -41,8 +41,6 @@ export const restoreTodoSchema = todoFields.extend({
 export const toggleTodoSchema = z.object({
   id: uuid,
   isCompleted: z.boolean(),
-  // Undo of a tick: the time the box last changed before, so the task goes back to where it was. Left out, it is now.
-  completedAt: notInFuture.nullable().optional(),
 });
 
 /** An edit sends only the fields it changed (D-040); the others keep what is stored. */

@@ -191,8 +191,8 @@ export const revertShoppingCategorySchema = managed(
   (v) => [v.name],
 );
 
-/** A tick, or its Undo: Undo sends the time the box had before (`checkedAt`), so the row goes back to its place. */
-export const toggleShoppingItemSchema = z.object({ id: uuid, isBought: z.boolean(), checkedAt: z.coerce.date().nullable().optional() });
+/** A tick or an untick: the server stamps when the box changed, which orders the list. */
+export const toggleShoppingItemSchema = z.object({ id: uuid, isBought: z.boolean() });
 
 export const restoreShoppingItemsSchema = z.object({ itemIds: z.array(uuid).min(1).max(MAX_CLEARED) });
 

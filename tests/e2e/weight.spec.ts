@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { addDays, appDay, formatDM, toISODate } from "../../src/lib/format-date";
-import { andSettle, countRefreshes, countWrites, dismissToast, expectNoSeriousViolations, holdWrites, hydrationWarnings, settled, test, toast } from "./helpers";
+import { andSettle, countRefreshes, countWrites, expectNoSeriousViolations, holdWrites, hydrationWarnings, settled, test, toast } from "./helpers";
 
 async function openFood(page: Page) {
   await page.goto("/health");
@@ -52,14 +52,14 @@ test("a signed-in user adds, edits and deletes today's weight, with Undo for the
   await field.fill("72,4");
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
-  await expect(page.getByText("Added 72,4 kg")).toBeVisible();
+  // A new weigh-in shows on the card only (D-066); its Delete undoes it.
   await expect(today("72,4")).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await expect(card.getByText("7-day average · 72,4 kg")).toBeVisible();
   // The chart's value axis writes its numbers in the app's format too, with a decimal comma (D-037).
   await expect(card.locator(".line-y span")).toHaveText(["72,4"]);
 
-  // Edit it: the form opens with the saved value. Drop the "Added" toast first so only one Undo exists.
-  await dismissToast(page, "Added 72,4 kg");
+  // Edit it: the form opens with the saved value.
   await card.getByRole("button", { name: "Edit today's weight" }).click();
   await expect(field).toHaveValue("72,40");
   await field.fill("71,8");
@@ -149,7 +149,6 @@ test("a weight form opened again gets its own id, and a save lost after Cancel s
 
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"kilograms":82.3`);
   await expect(form).toBeHidden();
-  await expect(page.getByText("Added 82,3 kg")).toBeVisible();
   await expect(card.getByText("82,3 kg today", { exact: true })).toBeVisible();
   const ids = writes.map((r) => /"id":"([0-9a-f-]{36})"/.exec(r.postData() ?? "")?.[1]);
   expect(ids).toHaveLength(2);
@@ -157,8 +156,8 @@ test("a weight form opened again gets its own id, and a save lost after Cancel s
 });
 
 // An answer belongs to its opening (D-047): the first opening's save, answered with success after its Cancel while the
-// form is open again, neither closes that form nor clears what is typed in it, and its toast still shows.
-test("a weight save answered after Cancel leaves the form opened again as it is, and still shows its toast [D-047]", async ({ signedInPage: page }) => {
+// form is open again, neither closes that form nor clears what is typed in it, and its weigh-in still shows on the card.
+test("a weight save answered after Cancel leaves the form opened again as it is, and still shows its weigh-in [D-047]", async ({ signedInPage: page }) => {
   await openFood(page);
   const card = page.getByRole("region", { name: "Weight", exact: true });
   const form = page.getByRole("dialog", { name: "Edit weight" });
@@ -174,7 +173,7 @@ test("a weight save answered after Cancel leaves the form opened again as it is,
   await card.getByRole("button", { name: "Edit today's weight" }).click();
   await field.fill("82,3");
   await andSettle(page, () => release(), `"kilograms":81.5`);
-  await expect(toast(page, "Added 81,5 kg")).toBeVisible();
+  await expect(card.getByText("81,5 kg today", { exact: true })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(field).toHaveValue("82,3");
   await expect(form.getByRole("button", { name: "Save" })).toBeEnabled();

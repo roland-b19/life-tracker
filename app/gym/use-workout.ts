@@ -3,7 +3,6 @@
 import {
   NOTES_CHANGED,
   SET_GONE,
-  SETS_LOGGED,
   sessionNote,
   WORKOUT_ENDED_ELSEWHERE,
   WORKOUT_FINISHED,
@@ -82,7 +81,7 @@ export function useWorkout({
   setBusy: (busy: boolean) => void;
   selectDay: (id: string) => void;
 }) {
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const once = useOnce();
   const refreshesSent = useRefreshesSent();
   const warn = (message: string) => showToast({ message, type: "warning" });
@@ -207,8 +206,9 @@ export function useWorkout({
       spot,
     );
 
-  // Start on a day that already has a workout gets that one back (D-039); `from` says how, and Undo reverses just that.
-  // The screen shows the workout the server answered (its day and sets), never just the day that was tapped.
+  // Start on a day that already has a workout gets that one back (D-039); `from` says how. The screen shows the workout
+  // the server answered (its day and sets), never just the day that was tapped, with no toast (D-066): Cancel workout
+  // takes a start back, Exit a resume and Finish a reopen.
   function start(day: SplitDay, spot?: Element | null) {
     if (day.isRest) return;
     const failed = "Failed to start workout";
@@ -231,94 +231,28 @@ export function useWorkout({
       setOpen(started);
       take(started.id);
       showNotes(session.notes);
-      const touches = touchesOf(session.id);
       if (from === "running") return showToast({ message: `"${name}" is already under way`, type: "success" });
-      if (from === "paused") {
-        return showToast({
-          message: `Resumed "${name}"`,
-          type: "success",
-          touches,
-          onUndo: undoWith(showToast, async () => {
-            const res = await pauseSessionAction({ id: session.id });
-            if (res.success) setTimer(session.id, res.timer);
-            return res;
-          }),
-        });
-      }
-      if (from === "finished") {
-        return showToast({
-          message: `Reopened "${name}"`,
-          type: "success",
-          touches,
-          onUndo: undoWith(showToast, async () => {
-            if (live.current?.id !== session.id) {
-              warn("Finish or leave the current workout first");
-              return true;
-            }
-            const res = await finishSessionAction({ id: session.id });
-            if (res.success) {
-              setOpen((o) => (o?.id === session.id ? null : o));
-              setHandId(null);
-              setSessionNotes("");
-            }
-            return res;
-          }),
-        });
-      }
-      showToast({
-        message: `Started "${name}"`,
-        type: "success",
-        touches,
-        // Only while nothing is logged: Undo must not delete sets. The server checks too (`onlyEmpty`), so a set logged
-        // on another device is never deleted; its refusal shows in the toast (D-040).
-        onUndo: undoWith(
-          showToast,
-          async () => {
-            const now = live.current;
-            if (now?.id !== session.id || now.sets.length > 0) {
-              warn(SETS_LOGGED);
-              return true;
-            }
-            const gone = await cancelSessionAction({ id: session.id, onlyEmpty: true }).catch(() => null);
-            if (gone?.success) {
-              setConfirmCancel(false);
-              setOpen((o) => (o?.id === session.id ? null : o));
-              setHandId(null);
-              setSessionNotes("");
-            }
-            return gone;
-          },
-          (back) => (back && !back.success ? back.error : "Failed to undo"),
-        ),
-      });
+      changed(touchesOf(session.id));
     }, failed, spot);
   }
 
-  /** The Pause and Resume button: the server stops or restarts the workout's timer, and Undo turns it back. */
+  /** The Pause and Resume button: the server stops or restarts the workout's timer; the same button turns it back (D-066). */
   function toggleTimer(spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
     const run = !session.timer.running;
-    const turn = async (on: boolean) => {
-      const res = on ? await resumeSessionAction({ id: session.id }) : await pauseSessionAction({ id: session.id });
-      if (res.success) setTimer(session.id, res.timer);
-      return res;
-    };
     const failed = run ? "Failed to resume the timer" : "Failed to pause the timer";
     write(async () => {
-      const res = await turn(run).catch(() => null);
+      const res = await (run ? resumeSessionAction({ id: session.id }) : pauseSessionAction({ id: session.id })).catch(() => null);
       if (!res?.success) return refused(session.id, res?.error ?? failed);
-      showToast({
-        message: run ? "Resumed the timer" : "Paused the timer",
-        type: "success",
-        touches: touchesOf(session.id),
-        onUndo: undoWith(showToast, () => turn(!run)),
-      });
+      setTimer(session.id, res.timer);
+      changed(touchesOf(session.id));
     }, failed, spot);
   }
 
   // The server numbers the set (D-040): two pages logging into one workout never repeat a number. The checks go back to
-  // unchecked for the next set (D-039); reps and value stay, for straight sets.
+  // unchecked for the next set (D-039); reps and value stay, for straight sets. The new set shows on screen, and its
+  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast.
   function logSet(exercise: ExerciseItem, spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
@@ -361,12 +295,12 @@ export function useWorkout({
       };
       setOpen((prev) => (prev?.id === session.id ? { ...prev, sets: [...prev.sets, logged] } : prev));
       setInputStates((prev) => ({ ...prev, [exercise.exerciseId]: { ...state, ...UNCHECKED } }));
+      const touches = [`workout_sets:${logged.id}`];
+      if (!res.set.flagAnomaly) return changed(touches);
       showToast({
-        message: res.set.flagAnomaly
-          ? `Added set ${logged.setOrder} (below the ${exercise.minReps} – ${exercise.maxReps} target)`
-          : `Added set ${logged.setOrder}`,
-        type: res.set.flagAnomaly ? "warning" : "success",
-        touches: [`workout_sets:${logged.id}`],
+        message: `Added set ${logged.setOrder} (below the ${exercise.minReps} – ${exercise.maxReps} target)`,
+        type: "success",
+        touches,
         // A set already deleted (elsewhere) leaves nothing to undo, and never a row that is not saved.
         onUndo: undoWith(
           showToast,
@@ -465,21 +399,8 @@ export function useWorkout({
         return false;
       }
       savedNotes.current = res.notes ?? "";
-      showToast({
-        message: "Saved the notes",
-        type: "success",
-        touches: touchesOf(session.id),
-        onUndo: undoWith(
-          showToast,
-          async () => {
-            const back = await saveSessionNotesAction({ id: session.id, notes: { from: res.notes, to: from || null } });
-            notesAnswered(back);
-            if (back.success && live.current?.id === session.id) showNotes(back.notes);
-            return back;
-          },
-          (back) => (back && !back.success ? back.error : "Failed to restore the notes"),
-        ),
-      });
+      // The field shows the notes, and is where they are changed back (D-066).
+      changed(touchesOf(session.id));
       return true;
     });
     const save = { run, id: session.id, text };
@@ -504,6 +425,7 @@ export function useWorkout({
       setOpen({ ...session, timer: res.timer, notes: savedNotes.current || null });
       setConfirmCancel(false);
       setHandId(null);
+      changed(touchesOf(session.id));
     }, failed, spot);
   }
 
@@ -518,6 +440,7 @@ export function useWorkout({
       setOpen({ ...session, timer: res.timer });
       take(session.id);
       showNotes(session.notes);
+      changed(touchesOf(session.id));
     }, failed, spot);
   }
 

@@ -179,7 +179,7 @@ export async function toggleShoppingItemAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const input = toggleShoppingItemSchema.parse(rawInput);
-    const item = await toggleShoppingItem(userId, input.id, input.isBought, input.checkedAt);
+    const item = await toggleShoppingItem(userId, input.id, input.isBought);
     return { item };
   });
 }

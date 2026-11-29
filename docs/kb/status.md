@@ -28,10 +28,11 @@ last_verified: 2026-11-29
 | Functional audit fixes, open copies kept in sync, the midnight rollover, no swipe navigation (D-034 to D-047) | done 2026-11-27 (parts M and A to F, the owner's round and the last edges, PR #181, all in `main`) |
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 | Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
+| Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 
 ## In progress
-- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) is in, PR 2 waits for the data-storage and toast-feedback plans to merge ([plan](plans/performance-pass.md)).
-- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in; PR 3 (the empty routine, the server's workout day) is in progress; PR 2 waits for the toast-feedback plan to merge; PR 4 carries migration 0033 and comes last.
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 waits for the data-storage plan to merge (toast-feedback is in) ([plan](plans/performance-pass.md)).
+- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in; PR 3 (the empty routine, the server's workout day) is open (PR #189) and merges after PR 1; PR 2 can start now that toast-feedback is in; PR 4 carries migration 0033 and comes last.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
@@ -45,7 +46,6 @@ Known, waiting on upstream: `npm audit` and Dependabot report a moderate `esbuil
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
 - Gym: a check, a rework and its charts.
-- Toasts.
 - Units of measure (Gym, Shopping).
 - Animations.
 - New features.
