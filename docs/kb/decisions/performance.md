@@ -1,0 +1,33 @@
+---
+summary: Decisions on performance (the muscle map's model and loading, the Gym history payload, the refresh cadence, zod out of client JavaScript), with their reasons and rejected alternatives.
+last_verified: 2026-11-29
+---
+
+# Decisions: performance
+
+Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions.md`. Superseded and obsolete decisions are deleted; the one that replaces a decision names it.
+
+## D-061: The muscle map gets a lighter model and starts only when it is needed (2026-11-29)
+- **Why:** Measured on a production build with a real GPU and CPU throttled 4x (a mid-range phone): the map blocked the main thread 271 ms on the first Gym visit and 211 ms on every later visit; the model is 5.6 MB (4.4 MB gzip), 177 meshes with 177 materials, ~300K triangles, float32. Chosen by the owner: simplify the geometry to about 50K triangles and quantize it (`KHR_mesh_quantization`, which three's `GLTFLoader` reads with no decoder), one material per muscle group instead of one per mesh, start the setup only when the card nears the viewport, and keep the renderer and scene alive between visits in the tab. The mesh names stay (`MESH_GROUP` keys on them). A changed model takes a new file name, since `/models/*` is served `immutable` for a year (`next.config.ts`).
+- **Rejected:** lazy start only (the 200+ ms task stays on every visit); Draco or Meshopt compression (their decoders are WebAssembly, so the CSP would need `wasm-unsafe-eval`).
+- **Status:** active
+
+## D-062: The model is reworked with the glTF-Transform CLI through npx, not a dependency (2026-11-29)
+- **Why:** The owner's pick. One run at dev time on the Mac, with the CLI version pinned in the command; the command is written down next to the model's attribution (`docs/licenses/muscles-model.md`), so the next change to the model can repeat it. Nothing lands in `package.json`.
+- **Rejected:** Blender through its MCP server (manual steps no one can repeat from the repo, and a heavier tool for a mesh-level job).
+- **Status:** active
+
+## D-063: The Gym page sends its workout history in a compact form (2026-11-29)
+- **Why:** The Gym page carried a year of history as nested objects (2984 sets, 1492 exercise entries, 233 sessions with two years of data): 314 KB of RSC payload on each load and on each minute refresh, against 6–31 KB on the other pages. The server now sends each exercise once (`{ id, name }`), sessions that point at them by index, and each set as a short array; the client rebuilds the same `HistoryEntry[]` once per payload, so every reader, the Progress charts (D-038) and every behaviour stay as they are, with no new loading state.
+- **Rejected:** loading the history on demand (a loading state on screen, a new action with its authorization tests); sending less than a year (changes the Progress charts, D-038).
+- **Status:** active
+
+## D-064: The refresh and tab prefetch stay as D-034 has them (2026-11-29)
+- **Why:** The owner's pick. Every refresh re-fetches the page on screen and the three prefetched tabs; the cost was mostly the Gym payload, which D-063 shrinks. The 60 s refresh is what keeps a second device current.
+- **Rejected:** refreshing every 5 minutes (another device's change would take up to 5 minutes to show).
+- **Status:** active
+
+## D-065: Client code imports no value from the zod validation modules (2026-11-29)
+- **Why:** Plain constants, messages and helpers that client components need (`visible`, `twoDecimals`, `GYM_LIMITS`, the `*_GONE` refusals and the gym form messages) sat in `src/lib/validations/*` next to the zod schemas, so every page shipped zod: 33.7 KB gzip of about 235 KB gzip initial JavaScript. They move to `src/lib/rules.ts`, the one zod-free home that already existed for this; the validation modules import them from there, with no re-exports. Two forms checked with a zod schema on the device (`sessionNote` in the workout notes, `mealAmounts` in the meal form) get a plain function in `rules.ts` that the schema calls too, so the device and the server keep one rule, one set of words and one order. A client file may still `import type` from a validation module. `tests/static-rules.test.ts` fails on a value import from `@/lib/validations/` in a `"use client"` file.
+- **Rejected:** leaving zod in the client bundle.
+- **Status:** active

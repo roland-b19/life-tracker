@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 
 # Status
@@ -29,7 +29,7 @@ last_verified: 2026-11-28
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 
 ## In progress
-Nothing: only the Later list is left (the last open questions were closed on 2026-11-28).
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) in progress, PR 2 waits for the data-storage and toast-feedback plans to merge ([plan](plans/performance-pass.md)).
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
