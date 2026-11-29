@@ -178,7 +178,9 @@ export const restoreSessionSchema = z.object({
   timerSeconds: z.number().int().min(0).max(1_000_000).default(0),
   timerRunning: z.boolean().default(false),
   // A set put back as it was stored, so the new-set rule of addSetSchema does not apply.
-  sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true })).max(300),
+  // The plate kg each plate set was logged with (D-054), as the delete answered it; the same bound as the exercise's own
+  // plate weight, and only for the caller's own rows, which are all this ever writes.
+  sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true }).extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })).max(300),
 });
 
 export const addCustomExerciseSchema = z.object({

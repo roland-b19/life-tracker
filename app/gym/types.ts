@@ -66,6 +66,8 @@ export interface WorkoutSetData {
   setOrder: number;
   reps: number;
   loadType: string;
+  /** What one plate weighed when a plate set was logged (D-054); null: none was set. */
+  plateKg?: string | null;
   loadValue: string;
   extraKg: string;
   isFailure: boolean;

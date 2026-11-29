@@ -283,6 +283,7 @@ export function useWorkout({
         setOrder: res.set.setOrder,
         reps: res.set.reps,
         loadType: res.set.loadType,
+        plateKg: res.set.plateKg,
         loadValue: res.set.loadValue,
         extraKg: res.set.extraKg,
         isFailure: res.set.isFailure,
@@ -353,7 +354,7 @@ export function useWorkout({
               notes: set.notes || undefined,
             }).catch(() => null);
             // A set logged meanwhile may have taken its number: the server gives it the next one.
-            if (res?.success) putBackSet({ ...set, setOrder: res.set.setOrder });
+            if (res?.success) putBackSet({ ...set, setOrder: res.set.setOrder, plateKg: res.set.plateKg });
             return res;
           }, (back) => (back && !back.success ? back.error : "Failed to restore set")),
         });
@@ -485,6 +486,7 @@ export function useWorkout({
           setOrder: x.setOrder,
           reps: x.reps,
           loadType: x.loadType as "kg" | "plates" | "bodyweight",
+          plateKg: x.plateKg == null ? null : Number(x.plateKg),
           loadValue: Number(x.loadValue),
           extraKg: Number(x.extraKg),
           isFailure: x.isFailure,
