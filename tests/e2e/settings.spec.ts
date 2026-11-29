@@ -8,7 +8,10 @@ import {
   expectNoSeriousViolations,
   holdWrites,
   hydrationWarnings,
+  newDevice,
+  onNewConnection,
   signInThroughForm,
+  signedInUserId,
   test,
   theme,
   toast,
@@ -308,7 +311,6 @@ test("a token save lost after Cancel shows as a toast, not in the form [D-047]",
 });
 
 // The Devices card (D-088).
-import { newDevice, onNewConnection, signedInUserId } from "./helpers";
 
 const devicesCard = (page: Page) => page.getByRole("region", { name: "Devices", exact: true });
 const deviceRows = (page: Page) => devicesCard(page).locator(".item-row");
@@ -406,6 +408,7 @@ test("a sign-in through the form names this device after the browser", async ({ 
       await expect(deviceRows(landed).first()).toContainText("This device");
     },
   );
+});
 
 // D-087: the Export card sits under Appearance and its links download the signed-in user's data.
 test("the Export card downloads all data as JSON and each area as a CSV, named for the file and today", async ({ signedInPage: page }) => {
