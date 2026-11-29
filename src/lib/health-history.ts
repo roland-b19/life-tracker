@@ -11,7 +11,7 @@ export type HealthHistory = {
   points: { day: string; value: number | null }[];
   /** The mean of the days with a value, unrounded; null when there is none. */
   average: number | null;
-  /** The days with a value that reached the goal, of the days with a value. */
+  /** The days with a value that reached the goal, of the days with a value; today, still in progress, counts only once it has reached the goal. */
   goalMet: { met: number; of: number } | null;
 };
 
@@ -38,7 +38,9 @@ export function historyValues(
 /**
  * The last `days` days, today included, from the days that have a value: the points (a gap for a day with none), the
  * average over the days with a value and, with a `goal`, how many of them reached it. A day with nothing logged is never
- * 0 here, so it is left out of the average and of the goal count.
+ * 0 here, so it is left out of the average and of the goal count. Today is still in progress: it stays in the average
+ * (as the Today cards' 7-day average has it) but counts in the goal count only once it has reached the goal, so a
+ * today below the goal is neither met nor missed.
  */
 export function healthHistory(values: { date: string; value: number }[], today: string, days: number, goal?: number): HealthHistory {
   const byDate = new Map(values.map((v) => [v.date, v.value]));
@@ -47,9 +49,10 @@ export function healthHistory(values: { date: string; value: number }[], today: 
     return { day, value: byDate.get(day) ?? null };
   });
   const known = points.flatMap((p) => (p.value === null ? [] : [p.value]));
+  const judged = points.flatMap((p) => (p.value === null || (goal !== undefined && p.day === today && p.value < goal) ? [] : [p.value]));
   return {
     points,
     average: known.length ? known.reduce((a, b) => a + b, 0) / known.length : null,
-    goalMet: goal === undefined ? null : { met: known.filter((v) => v >= goal).length, of: known.length },
+    goalMet: goal === undefined ? null : { met: judged.filter((v) => v >= goal).length, of: judged.length },
   };
 }

@@ -67,4 +67,25 @@ describe("healthHistory", () => {
     ];
     expect(healthHistory(values, today, 7, 10000).goalMet).toEqual({ met: 2, of: 3 });
   });
+
+  it("leaves today out of the goal count while it is below the goal, but keeps it in the average", () => {
+    const values = [
+      { date: "2026-11-09", value: 2000 },
+      { date: "2026-11-08", value: 1000 },
+      { date: today, value: 800 },
+    ];
+    const h = healthHistory(values, today, 7, 2000);
+    expect(h.goalMet).toEqual({ met: 1, of: 2 });
+    expect(h.average).toBeCloseTo((2000 + 1000 + 800) / 3);
+  });
+
+  it("counts today in both once it has reached the goal", () => {
+    const values = [
+      { date: "2026-11-09", value: 1000 },
+      { date: today, value: 2000 },
+    ];
+    const h = healthHistory(values, today, 7, 2000);
+    expect(h.goalMet).toEqual({ met: 1, of: 2 });
+    expect(h.average).toBe(1500);
+  });
 });

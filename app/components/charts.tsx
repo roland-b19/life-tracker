@@ -65,7 +65,7 @@ export function HBars({ rows }: { rows: HBarRow[] }) {
  * with few entries still draws; a single entry is a flat line across and none leaves the empty grid. `bounds` fixes the
  * value axis (a percent: 0 and 100) instead of fitting it to the values. A point's `second` is a value of a second line
  * (the weight trend) over the first, with the same gaps and the same axis. `goal` draws a dashed line across at that value
- * (the value axis then reaches it).
+ * (the value axis then reaches it when there is data; with no data there is no goal line, and with `bounds` the line stays on the plot).
  */
 export function LineChart({
   points,
@@ -82,7 +82,9 @@ export function LineChart({
   const w = 600;
   const height = 140;
   const pad = 8;
-  const values = [...points.flatMap((p) => [p.value, p.second ?? null].flatMap((v) => (v === null ? [] : [v]))), ...(goal === undefined ? [] : [goal])];
+  const data = points.flatMap((p) => [p.value, p.second ?? null].flatMap((v) => (v === null ? [] : [v])));
+  // The goal reaches the value axis only when there is data; with none, the chart is the empty grid with or without a goal
+  const values = goal === undefined || !data.length ? data : [...data, goal];
   const lo = bounds ? bounds[0] : values.length ? Math.min(...values) : 0;
   const hi = bounds ? bounds[1] : values.length ? Math.max(...values) : 0;
   const span = hi - lo || 1;
@@ -92,6 +94,8 @@ export function LineChart({
   const run = (points[points.length - 1].at ?? 0) - first || 1;
   const x = (i: number) => pad + ((placed ? ((points[i].at ?? 0) - first) / run : i / (points.length - 1)) * (w - 2 * pad));
   const y = (v: number) => (hi === lo ? height / 2 : pad + (1 - (v - lo) / span) * (height - 2 * pad));
+  // A goal outside `bounds` stays on the plot's edge
+  const goalY = goal === undefined || !data.length ? null : Math.max(pad, Math.min(height - pad, y(goal)));
   const pathOf = (value: (p: (typeof points)[number]) => number | null | undefined) => {
     const known = points.flatMap((p, i) => {
       const v = value(p);
@@ -123,7 +127,7 @@ export function LineChart({
             <line key={g} x1="0" x2={w} y1={g} y2={g} className="line-grid" vectorEffect="non-scaling-stroke" />
           ))}
           {path && <path d={path} className="line-path" vectorEffect="non-scaling-stroke" />}
-          {goal !== undefined && <line x1="0" x2={w} y1={y(goal)} y2={y(goal)} className="line-goal" vectorEffect="non-scaling-stroke" />}
+          {goalY !== null && <line x1="0" x2={w} y1={goalY} y2={goalY} className="line-goal" vectorEffect="non-scaling-stroke" />}
           {secondPath && <path d={secondPath} className="line-path line-path-second" vectorEffect="non-scaling-stroke" />}
         </svg>
       </div>
