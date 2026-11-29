@@ -1,8 +1,9 @@
-import { and, desc, eq, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { pushSubscriptions, todoCompletions, todoDayStats, todos } from "@/db/schema";
 import { ensureCategory } from "./categories";
-import { APP_TZ, appDay, toISODate } from "./format-date";
+import { APP_TZ, addDays, appDay, toISODate } from "./format-date";
+import type { TodoDayRow } from "./todo-history";
 import { compareTodos } from "./todo-order";
 import {
   AddTodoInput,
@@ -75,6 +76,31 @@ async function writeDayStats(tx: Tx, userId: string, space: TodoSpace, today: st
     .insert(todoDayStats)
     .values({ userId, space, day: today, done, total })
     .onConflictDoUpdate({ target: [todoDayStats.userId, todoDayStats.space, todoDayStats.day], set: { done, total } });
+}
+
+/**
+ * The frozen days of both spaces' Daily lists for the History card (D-074), in one query: the 89 days before `today`
+ * (today comes from the live list), plus, for each space, the last row before that window, which still decides the days
+ * of the window that have no row of their own.
+ */
+export async function getTodoHistory(userId: string, today: string): Promise<Record<TodoSpace, TodoDayRow[]>> {
+  const start = addDays(today, -89);
+  const rows = await db
+    .select({ space: todoDayStats.space, day: todoDayStats.day, done: todoDayStats.done, total: todoDayStats.total })
+    .from(todoDayStats)
+    .where(
+      and(
+        eq(todoDayStats.userId, userId),
+        or(
+          and(gte(todoDayStats.day, start), lt(todoDayStats.day, today)),
+          sql`${todoDayStats.day} = (select max(s.day) from todo_day_stats s where s.user_id = ${userId} and s.space = ${todoDayStats.space} and s.day < ${start})`,
+        ),
+      ),
+    )
+    .orderBy(todoDayStats.day);
+  const result: Record<TodoSpace, TodoDayRow[]> = { personal: [], business: [] };
+  for (const { space, ...row } of rows) result[space as TodoSpace].push(row);
+  return result;
 }
 
 /** A repeating task without a usable pattern repeats every day. */

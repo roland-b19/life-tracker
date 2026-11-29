@@ -15,6 +15,7 @@ import {
   deleteTodo,
   findTodo,
   getDailyTodos,
+  getTodoHistory,
   restoreTodo,
   savePushSubscription,
   toggleTodo,
@@ -1096,6 +1097,44 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       const old = await add(userA, { space: "personal", title: "Old", dueDate: addDays(today, -3), isRecurring: false, recurrencePattern: "none" });
       await expect(updateTodoAction({ id: old.id, title: "New" })).resolves.toEqual(refused("Tasks can only be added or changed for today."));
       await expect(deleteTodoAction(old.id)).resolves.toEqual(refused("Tasks can only be added or changed for today."));
+    });
+  });
+  describe("getTodoHistory [D-074]", () => {
+    const today = toISODate();
+    const stat = (user: string, space: string, day: string, done: number, total: number) =>
+      admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, $2, $3, $4, $5)", [user, space, day, done, total]);
+
+    it("reads only the caller's rows, for both spaces, oldest first", async () => {
+      await stat(userA, "personal", addDays(today, -2), 1, 2);
+      await stat(userA, "business", addDays(today, -1), 3, 3);
+      await stat(userA, "personal", addDays(today, -1), 2, 2);
+      await stat(userB, "personal", addDays(today, -1), 0, 9);
+      expect(await getTodoHistory(userA, today)).toEqual({
+        personal: [
+          { day: addDays(today, -2), done: 1, total: 2 },
+          { day: addDays(today, -1), done: 2, total: 2 },
+        ],
+        business: [{ day: addDays(today, -1), done: 3, total: 3 }],
+      });
+      expect(await getTodoHistory(userB, today)).toEqual({
+        personal: [{ day: addDays(today, -1), done: 0, total: 9 }],
+        business: [],
+      });
+    });
+
+    it("includes day 89 before today, excludes today and later, and carries in the last older row of each space", async () => {
+      await stat(userA, "personal", addDays(today, -91), 1, 1);
+      await stat(userA, "personal", addDays(today, -90), 2, 4);
+      await stat(userA, "personal", addDays(today, -89), 3, 4);
+      await stat(userA, "personal", today, 4, 4);
+      await stat(userA, "personal", addDays(today, 1), 4, 4);
+      await stat(userA, "business", addDays(today, -95), 1, 5);
+      const h = await getTodoHistory(userA, today);
+      expect(h.personal).toEqual([
+        { day: addDays(today, -90), done: 2, total: 4 },
+        { day: addDays(today, -89), done: 3, total: 4 },
+      ]);
+      expect(h.business).toEqual([{ day: addDays(today, -95), done: 1, total: 5 }]);
     });
   });
   describe("Today's frozen count of the Daily list [D-075]", () => {

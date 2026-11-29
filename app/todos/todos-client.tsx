@@ -26,6 +26,7 @@ import type { TodoItem } from "@/lib/todos";
 import type { TodoSpace } from "@/lib/validations/todos";
 import { TODO_GONE } from "@/lib/rules";
 import { blockPlacements, compareTodos } from "@/lib/todo-order";
+import type { TodoDayRow } from "@/lib/todo-history";
 
 type TaskTab = "daily" | "one-day";
 
@@ -37,6 +38,8 @@ interface TodosClientProps {
   initialPersonalTodos: TodoItem[];
   initialBusinessTodos: TodoItem[];
   initialCategories: Record<TodoSpace, string[]>;
+  /** The frozen days of each space's Daily list (D-074); the History card renders it. */
+  history: Record<TodoSpace, TodoDayRow[]>;
 }
 
 export function TodosClient({

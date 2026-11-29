@@ -1,6 +1,6 @@
 import { requirePageUser } from "@/server/auth";
 import { getCategories } from "@/lib/categories";
-import { getDailyTodos } from "@/lib/todos";
+import { getDailyTodos, getTodoHistory } from "@/lib/todos";
 import { toISODate } from "@/lib/format-date";
 import { TodosClient } from "./todos-client";
 
@@ -9,10 +9,11 @@ export default async function TodosPage() {
 
   const today = toISODate();
 
-  const [categories, personalData, businessData] = await Promise.all([
+  const [categories, personalData, businessData, history] = await Promise.all([
     getCategories(user.id, ["personal", "business"]),
     getDailyTodos(user.id, "personal", today),
     getDailyTodos(user.id, "business", today),
+    getTodoHistory(user.id, today),
   ]);
 
   return (
@@ -22,6 +23,7 @@ export default async function TodosPage() {
       initialPersonalTodos={personalData.todos}
       initialBusinessTodos={businessData.todos}
       initialCategories={categories}
+      history={history}
     />
   );
 }
