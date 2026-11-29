@@ -214,7 +214,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     authState.id = "";
     expect(await restoreMealAction(undo)).toEqual(refused(SIGNED_OUT));
     expect(await deleteMealAction({ mealIds: [meal.id] })).toEqual(refused(SIGNED_OUT));
-    expect(await copyYesterdayMealsAction()).toEqual(refused(SIGNED_OUT));
+    expect(await copyYesterdayMealsAction({ copies: [{ from: randomUUID(), id: randomUUID() }] })).toEqual(refused(SIGNED_OUT));
   });
 
   it("copies yesterday's meals into today as new rows, and one delete of the copies is its Undo", async () => {
@@ -225,7 +225,9 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     await addMeal(userB, { date: yesterday, name: "Theirs", calories: 900, protein: 1, carbs: 1, fat: 1 });
     expect((await getDailyNutritionHistory(userA, today)).map((d) => d.date)).toEqual([yesterday]);
 
-    const copied = succeeded(await copyYesterdayMealsAction()).meals;
+    const sources = (await getDailyFoodSummary(userA, yesterday)).meals.map((m) => ({ from: m.id, id: randomUUID() }));
+    const copied = succeeded(await copyYesterdayMealsAction({ copies: sources })).meals;
+    expect(copied.map((m) => m.id)).toEqual(sources.map((c) => c.id)); // the ids the device made
     expect(copied.map((m) => [m.name, m.calories, m.protein, m.carbs, m.fat, m.isEstimated, m.date])).toEqual([
       ["Oats", 300, "10.5", "50.0", "5.2", false, today],
       ["Salmon", 500, "40.0", "10.0", "25.0", true, today],
@@ -237,7 +239,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]); // another user's meals are never copied in
 
     // The Undo removes exactly the copies, and a second copy then Undo of the first leaves the second.
-    const second = succeeded(await copyYesterdayMealsAction()).meals;
+    const second = succeeded(await copyYesterdayMealsAction({ copies: sources.map((c) => ({ ...c, id: randomUUID() })) })).meals;
     expect(succeeded(await deleteMealAction({ mealIds: copied.map((m) => m.id) })).deleted).toHaveLength(2);
     expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(second.map((m) => m.id));
     expect((await getDailyFoodSummary(userA, yesterday)).meals).toEqual(original);
@@ -261,11 +263,42 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect(await getDailyNutritionHistory(randomUUID(), today)).toEqual([]);
   });
 
+  it("a repeat of a copy with the same ids adds nothing and answers the meals; other days' and other users' meals are not copied; over 100 is refused", async () => {
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    const one = (userId: string, date: string, name: string) => addMeal(userId, { date, name, calories: 100, protein: 1, carbs: 1, fat: 1 }).then((r) => r.meal!.id);
+    const oats = await one(userA, yesterday, "Oats");
+    const older = await one(userA, addDays(today, -2), "Older");
+    const theirs = await one(userB, yesterday, "Theirs");
+    const copies = [oats, older, theirs].map((from) => ({ from, id: randomUUID() }));
+
+    const first = succeeded(await copyYesterdayMealsAction({ copies })).meals;
+    expect(first.map((m) => [m.id, m.name])).toEqual([[copies[0].id, "Oats"]]); // only yesterday's own meal
+    const again = succeeded(await copyYesterdayMealsAction({ copies })).meals; // a retry after a lost answer
+    expect(again).toEqual(first);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual([copies[0].id]);
+    expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]);
+
+    // An id another user's meal holds writes nothing and shows nothing.
+    const taken = await one(userB, today, "Taken");
+    const other = await one(userA, yesterday, "Salmon");
+    expect(await copyYesterdayMealsAction({ copies: [{ from: other, id: taken }] })).toEqual(refused("Yesterday has no meals to copy."));
+    expect((await getDailyFoodSummary(userB, today)).meals.map((m) => m.id)).toEqual([taken]);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual([copies[0].id]);
+
+    const many = Array.from({ length: 101 }, () => ({ from: randomUUID(), id: randomUUID() }));
+    expect((await copyYesterdayMealsAction({ copies: many })).success).toBe(false);
+    expect((await copyYesterdayMealsAction({ copies: many.slice(0, 100) })).success).toBe(false); // 100 pass the schema; none exists
+    expect((await copyYesterdayMealsAction({ copies: [] })).success).toBe(false);
+    expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(1);
+  });
+
   it("refuses to copy when yesterday has no meals, and a list delete is one refusal for a closed day", async () => {
     const today = toISODate();
-    expect(await copyYesterdayMealsAction()).toEqual(refused("Yesterday has no meals to copy."));
+    const none = { copies: [{ from: randomUUID(), id: randomUUID() }] };
+    expect(await copyYesterdayMealsAction(none)).toEqual(refused("Yesterday has no meals to copy."));
     expect((await getDailyFoodSummary(userA, today)).meals).toEqual([]);
-    expect(await copyMeals(userA, addDays(today, -1), today)).toEqual([]);
+    expect(await copyMeals(userA, addDays(today, -1), today, none.copies)).toEqual([]);
 
     const { meal: old } = await addMeal(userA, { date: addDays(today, -2), name: "Old", calories: 100, protein: 1, carbs: 1, fat: 1 });
     const fresh = succeeded(await addMealAction({ date: today, name: "New", calories: 100, protein: 1, carbs: 1, fat: 1 })).meal!;
@@ -884,7 +917,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       const answers = await Promise.all([
         addMealAction({ date: today, name: "Test", calories: 100, protein: 10, carbs: 10, fat: 2 }),
         deleteMealAction({ mealIds: [itemId] }),
-        copyYesterdayMealsAction(),
+        copyYesterdayMealsAction({ copies: [{ from: itemId, id: randomUUID() }] }),
         restoreMealAction({ id: itemId, date: today, name: "Test", calories: 100, protein: 0, carbs: 0, fat: 0 }),
         saveWeightAction({ date: today, kilograms: 80 }),
         deleteWeightAction(itemId),

@@ -23,7 +23,7 @@ import {
   type RevertShoppingCategoryInput,
   type ValueChange,
 } from "./validations/food";
-import { CHANGED_ELSEWHERE, SHOPPING_ITEM_GONE, WEIGHT_ENTRY_GONE } from "./rules";
+import { CHANGED_ELSEWHERE, MAX_MEAL_IDS, SHOPPING_ITEM_GONE, WEIGHT_ENTRY_GONE } from "./rules";
 import { changedSince, Refusal } from "./validations/result";
 import { ensureUserNutritionTargets } from "./food-seed";
 import type { CategoryChange } from "./categories";
@@ -189,22 +189,27 @@ export async function deleteMeal(userId: string, mealIds: string[], assertDay?: 
 }
 
 /**
- * Copies every meal of `fromDate` into `toDate` in one transaction: new ids, the same name, macros and estimate mark,
- * in the same order, created now. Answers the new rows (none when the day has no meals).
+ * Copies the user's meals of `fromDate` named in `copies` into `toDate` in one transaction: each copy gets the id the
+ * device made for it, the same name, macros and estimate mark, in the source's order, created now. A repeat of the same
+ * copy finds the ids already there, adds nothing and answers those meals; a source that is not the user's, or not of
+ * `fromDate`, is skipped, and an id another user holds writes nothing and is not shown. Answers the meals under the
+ * given ids (none when nothing could be copied).
  */
-export async function copyMeals(userId: string, fromDate: string, toDate: string) {
+export async function copyMeals(userId: string, fromDate: string, toDate: string, copies: { from: string; id: string }[]) {
   return db.transaction(async (tx) => {
     const source = await tx
       .select()
       .from(meals)
-      .where(and(eq(meals.userId, userId), eq(meals.date, fromDate)))
+      .where(and(eq(meals.userId, userId), eq(meals.date, fromDate), inArray(meals.id, copies.map((c) => c.from))))
       .orderBy(meals.createdAt);
     if (source.length === 0) return [];
+    const newIds = new Map(copies.map((c) => [c.from, c.id]));
     const now = Date.now();
-    return tx
+    await tx
       .insert(meals)
       .values(
-        source.map(({ name, calories, protein, carbs, fat, isEstimated }, i) => ({
+        source.map(({ id, name, calories, protein, carbs, fat, isEstimated }, i) => ({
+          id: newIds.get(id),
           userId,
           date: toDate,
           name,
@@ -216,8 +221,24 @@ export async function copyMeals(userId: string, fromDate: string, toDate: string
           createdAt: new Date(now + i), // one tick apart, so the copies keep the source's order
         })),
       )
-      .returning();
+      .onConflictDoNothing();
+    return tx
+      .select()
+      .from(meals)
+      .where(and(eq(meals.userId, userId), eq(meals.date, toDate), inArray(meals.id, source.map(({ id }) => newIds.get(id)!))))
+      .orderBy(meals.createdAt);
   });
+}
+
+/** The ids of the user's meals of `date`, oldest first, at most `MAX_MEAL_IDS` (what one copy takes). */
+export async function listMealIds(userId: string, date: string) {
+  const rows = await db
+    .select({ id: meals.id })
+    .from(meals)
+    .where(and(eq(meals.userId, userId), eq(meals.date, date)))
+    .orderBy(meals.createdAt)
+    .limit(MAX_MEAL_IDS);
+  return rows.map((r) => r.id);
 }
 
 /**

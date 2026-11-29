@@ -119,20 +119,22 @@ describe("weight authorization", () => {
     const yesterday = addDays(today, -1);
     succeeded(await addMealAction({ date: yesterday, name: "Oats", calories: 300, protein: 10, carbs: 50, fat: 5 }));
 
+    const sources = (await getDailyFoodSummary(ownerId, yesterday)).meals.map((m) => ({ from: m.id, id: randomUUID() }));
+
     // Anonymous: both refused, nothing written.
     authState.id = "";
-    expect(await copyYesterdayMealsAction()).toEqual(refused(SIGNED_OUT));
+    expect(await copyYesterdayMealsAction({ copies: sources })).toEqual(refused(SIGNED_OUT));
     expect(await deleteMealAction({ mealIds: [randomUUID()] })).toEqual(refused(SIGNED_OUT));
 
-    // Another user: has no yesterday of their own, so the copy is refused; the owner's meals are out of their reach.
+    // Another user: sending the owner's meal ids copies nothing; the owner's meals are out of their reach.
     const otherId = await seedUser(`m-${randomUUID()}`);
     authState.id = otherId;
-    expect(await copyYesterdayMealsAction()).toEqual(refused("Yesterday has no meals to copy."));
+    expect(await copyYesterdayMealsAction({ copies: sources })).toEqual(refused("Yesterday has no meals to copy."));
     expect((await getDailyFoodSummary(otherId, today)).meals).toEqual([]);
 
     // The owner copies, the other user's delete of the copy removes nothing, the owner's removes it.
     authState.id = ownerId;
-    const copies = succeeded(await copyYesterdayMealsAction()).meals;
+    const copies = succeeded(await copyYesterdayMealsAction({ copies: sources })).meals;
     expect(copies).toHaveLength(1);
     authState.id = otherId;
     expect(succeeded(await deleteMealAction({ mealIds: copies.map((m) => m.id) })).deleted).toEqual([]);

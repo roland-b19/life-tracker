@@ -88,8 +88,8 @@ interface FoodClientProps {
   /** The user's units in order, without the built-in "pcs". */
   shoppingUnits: string[];
   boughtBefore: BoughtBefore[];
-  /** Whether yesterday has meals: today's meal list then offers to copy them. */
-  copyableMeals: boolean;
+  /** The ids of yesterday's meals (the first 100): today's meal list offers to copy them when there are any. */
+  yesterdayMealIds: string[];
   /** The 40 latest distinct named foods with their latest amounts, newest first: the meal form's recent foods (D-081). */
   recentFoods: { name: string; calories: number; protein: string; carbs: string; fat: string }[];
 }
@@ -139,7 +139,7 @@ export function FoodClient({
   shoppingCategories: initialCategories,
   shoppingUnits: initialUnits,
   boughtBefore,
-  copyableMeals,
+  yesterdayMealIds,
   recentFoods,
 }: FoodClientProps) {
   // The day and its data come from the server: a refresh (after a write, on focus, at midnight) brings the new ones.
@@ -171,6 +171,8 @@ export function FoodClient({
   const once = useOnce();
   // The button last tapped, set before its own handler runs.
   const tappedButton = useRef<Element | null>(null);
+  /** The ids a pending "Copy yesterday's meals" gives its copies, by source meal, until it succeeds. */
+  const copyIds = useRef(new Map<string, string>());
   const noteTap = (e: React.MouseEvent) => (tappedButton.current = (e.target as Element).closest("button"));
   const openMealForm = () => {
     setErrorMsg("");
@@ -252,12 +254,22 @@ export function FoodClient({
       (back) => (back && !back.success ? back.error : "Failed to undo"),
     );
 
-  /** Copies yesterday's meals into today (the server picks both days); one Undo toast removes exactly the copies. */
+  /**
+   * Copies yesterday's meals into today (the server picks both days); one Undo toast removes exactly the copies. Each
+   * copy's id is made once and kept until an answer says success, so a retry after a lost answer sends the same ids and
+   * adds nothing twice (D-040); the next tap after a success is a new copy.
+   */
   async function handleCopyYesterday() {
-    const res = await copyYesterdayMealsAction().catch(() => null);
+    const requested = yesterdayMealIds.map((from) => {
+      if (!copyIds.current.has(from)) copyIds.current.set(from, crypto.randomUUID());
+      return { from, id: copyIds.current.get(from)! };
+    });
+    const res = await copyYesterdayMealsAction({ copies: requested }).catch(() => null);
     if (!res?.success) return setStatusMessage(res?.error ?? "Failed to copy yesterday's meals");
+    copyIds.current.clear();
     const copies = res.meals as MealData[];
-    copies.forEach((m) => applyMeal(m, 1));
+    const shown = new Set(summary.meals.map((m) => m.id)); // a repeat answers meals a refresh may already show
+    copies.filter((m) => !shown.has(m.id)).forEach((m) => applyMeal(m, 1));
     showToast({
       message: `Copied ${copies.length} meal${copies.length === 1 ? "" : "s"} from yesterday`,
       type: "success",
@@ -592,7 +604,7 @@ export function FoodClient({
               title="Meals"
               count={summary.meals.length}
               actions={
-                copyableMeals ? (
+                yesterdayMealIds.length > 0 ? (
                   <SmallButton onClick={(e) => once("copy-meals", handleCopyYesterday, e.currentTarget)}>Copy yesterday&apos;s meals</SmallButton>
                 ) : undefined
               }

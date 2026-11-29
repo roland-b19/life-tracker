@@ -4,6 +4,7 @@ import { toISODate } from "@/lib/format-date";
 import {
   GOAL_RANGES,
   MAX_CLEARED,
+  MAX_MEAL_IDS,
   MAX_STEPS,
   MAX_WATER_ML,
   mealAmountProblem,
@@ -35,7 +36,16 @@ const mealFields = z.object({
 export const addMealSchema = mealFields.extend({ id: newId }).refine(mealHasValue, "Enter calories or a macro above 0");
 
 /** The meals one delete removes: a row's Delete sends one, the Undo of a log or a copy sends all it added. */
-export const deleteMealsSchema = z.object({ mealIds: z.array(uuid).min(1).max(100) }).strict();
+export const deleteMealsSchema = z.object({ mealIds: z.array(uuid).min(1).max(MAX_MEAL_IDS) }).strict();
+
+/**
+ * Yesterday's meals to copy: each source meal and the id its copy gets, made on the device (D-040), so a repeat of the
+ * same copy adds nothing.
+ */
+export const copyMealsSchema = z
+  .object({ copies: z.array(z.object({ from: uuid, id: uuid }).strict()).min(1).max(MAX_MEAL_IDS) })
+  .strict()
+  .refine(({ copies }) => new Set(copies.map((c) => c.from)).size === copies.length && new Set(copies.map((c) => c.id)).size === copies.length, "Each meal can be copied once");
 
 /** Undo of a delete: the same meal, under its old id and time. */
 export const restoreMealSchema = mealFields.extend({ id: uuid, createdAt: z.string().datetime().optional() });

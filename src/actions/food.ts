@@ -12,6 +12,7 @@ import {
   addMealSchema,
   saveWeightSchema,
   ONLY_TODAY_AND_YESTERDAY,
+  copyMealsSchema,
   deleteMealsSchema,
   restoreMealSchema,
   restoreWeightSchema,
@@ -85,12 +86,16 @@ export async function deleteMealAction(rawInput: unknown) {
   });
 }
 
-/** Copies yesterday's meals into today (both days from the server's clock, never the page); answers the new meals. */
-export async function copyYesterdayMealsAction() {
+/**
+ * Copies the given meals of yesterday into today (both days from the server's clock, never the page) under the ids the
+ * device made; a repeat of the same copy adds nothing and answers the meals already there. Answers the meals.
+ */
+export async function copyYesterdayMealsAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
+    const { copies } = copyMealsSchema.parse(rawInput);
     const today = toISODate();
-    const meals = await copyMeals(userId, addDays(today, -1), today);
+    const meals = await copyMeals(userId, addDays(today, -1), today, copies);
     if (meals.length === 0) throw new Refusal("Yesterday has no meals to copy.");
     return { meals };
   });
