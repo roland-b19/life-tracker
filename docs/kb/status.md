@@ -28,6 +28,7 @@ last_verified: 2026-11-29
 | Functional audit fixes, open copies kept in sync, the midnight rollover, no swipe navigation (D-034 to D-047) | done 2026-11-27 (parts M and A to F, the owner's round and the last edges, PR #181, all in `main`) |
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 | Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
+| Vitest files run in parallel, a database per worker (D-067) | done 2026-11-29 |
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 
 ## In progress
@@ -49,7 +50,6 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 - Units of measure (Gym, Shopping).
 - Animations.
 - New features.
-- Vitest files in parallel, one test database per worker (about 20 s off each `npm run check`; rejected for now in D-060).
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 - Workflow update (install-workflow) to bring in the workflow repo's new model-and-effort rule (its PR #23, D-077): each session does only the work its own model's row covers and hands every other step, a skill's agents included, to a subagent with the table's model and effort. Until then `CLAUDE.md` has the older text.
 

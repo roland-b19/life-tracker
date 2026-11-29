@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 // Sets DATABASE_URL the way the Vitest tests get it: the job's database in CI, otherwise the local test database.
 import "./tests/setup";
+import { assertLocalDatabase } from "./tests/local-db";
 
 // E2E_PORT lets parallel worktrees run their specs at once, each with its own dev server.
 const PORT = Number(process.env.E2E_PORT) || 3100;
@@ -10,9 +11,7 @@ const databaseUrl = process.env.DATABASE_URL!;
 // CI=1 with a remote DATABASE_URL could point the dev server at a real database; a spec only ever runs against a
 // local one. The specs also clean up with DATABASE_URL_MIGRATE (the owner role), so it gets the same check.
 for (const url of [databaseUrl, process.env.DATABASE_URL_MIGRATE!]) {
-  if (!["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
-    throw new Error("The e2e specs only run against a local database.");
-  }
+  assertLocalDatabase(url);
 }
 
 export default defineConfig({

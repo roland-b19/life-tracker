@@ -1,4 +1,4 @@
-import { localTestDatabase } from "./local-db";
+import { localTestDatabase, workerUrl } from "./local-db";
 
 if (process.env.CI) {
   // The CI job brings its own database through its env (.github/workflows/ci.yml); there is no default to fall back on.
@@ -9,4 +9,12 @@ if (process.env.CI) {
   const { appUrl, ownerUrl } = localTestDatabase();
   process.env.DATABASE_URL = appUrl;
   process.env.DATABASE_URL_MIGRATE = ownerUrl;
+}
+
+// A Vitest worker (VITEST_POOL_ID, 1..maxWorkers) uses its own copy of that database, `<name>_w<n>`, made by
+// tests/worker-databases.ts. Playwright sets no pool id and keeps the base database (it imports this file too).
+const pool = process.env.VITEST_POOL_ID;
+if (pool) {
+  process.env.DATABASE_URL = workerUrl(process.env.DATABASE_URL!, pool);
+  process.env.DATABASE_URL_MIGRATE = workerUrl(process.env.DATABASE_URL_MIGRATE!, pool);
 }
