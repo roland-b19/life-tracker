@@ -831,11 +831,11 @@ test("a weight delete refused when signed out keeps the weigh-in on screen and s
   const user = await signedInUserId(page);
   await asOwner((db) => db.query("INSERT INTO weight_entries (user_id, date, kilograms) VALUES ($1, (now() AT TIME ZONE 'Europe/Bucharest')::date, 80)", [user]));
   await openHealth(page, "Today");
-  await expect(weightCard(page)).toContainText("7-day average · 80 kg");
+  await expect(weightCard(page)).toContainText("Trend · 80 kg");
   await signOutHere(page);
   await andSettle(page, () => weightCard(page).getByRole("button", { name: "Delete today's weight" }).click());
   await expect(page.getByText(SIGNED_OUT, { exact: true })).toBeVisible();
-  await expect(weightCard(page)).toContainText("7-day average · 80 kg");
+  await expect(weightCard(page)).toContainText("Trend · 80 kg");
   await expect(page.getByText("Removed 80 kg")).toHaveCount(0); // the toast goes with its Undo
   expect((await asOwner((db) => db.query("SELECT kilograms FROM weight_entries WHERE user_id = $1", [user]))).rows).toEqual([{ kilograms: "80.00" }]);
 });

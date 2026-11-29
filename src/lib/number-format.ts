@@ -104,3 +104,10 @@ export function caretInDisplay(display: string, kept: number): number {
   for (let seen = 0; i < display.length && seen < kept; i++) if (display[i] !== ".") seen++;
   return i;
 }
+
+/** A weight change as the user reads it, in the app's number format (D-037): "+2,5 kg", "−1 kg", "0 kg". */
+export const kgDelta = (n: number | null) => {
+  if (n === null) return "—";
+  const r = roundTo(n, 2);
+  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${formatAmount(Math.abs(r), 2)} kg`;
+};

@@ -10,7 +10,8 @@ import { addDays, formatDM } from "@/lib/format-date";
  * The simple line chart of a card (Weight, Tasks History): `days` are the periods offered (`initial` is the one selected
  * first, else the first), the window ends `today`, the server's day, so the server's and the browser's first render match
  * and the window moves with the page's refresh at midnight. `line` is an optional line under the chart that gets the
- * selected period; `bounds` fixes the value axis (a percent is 0 to 100) instead of fitting it to the values.
+ * selected period; `bounds` fixes the value axis (a percent is 0 to 100) instead of fitting it to the values; `second` is a second series drawn
+ * as a line over the first (Weight's trend).
  */
 export function TrendChart({
   noun,
@@ -19,6 +20,7 @@ export function TrendChart({
   today,
   entries,
   bounds,
+  second,
   line,
 }: {
   noun: string;
@@ -27,14 +29,16 @@ export function TrendChart({
   today: string;
   entries: { date: string; value: number }[];
   bounds?: [number, number];
+  second?: { date: string; value: number }[];
   line?: (days: number) => ReactNode;
 }) {
   const [range, setRange] = useState(String(initial ?? days[0]));
   const byDate = new Map(entries.map((e) => [e.date, e.value]));
+  const secondByDate = new Map(second?.map((e) => [e.date, e.value]));
   // Every day of the window is on the axis, so a few entries still make a chart.
   const points = Array.from({ length: Number(range) }, (_, i) => {
     const date = addDays(today, i + 1 - Number(range));
-    return { label: formatDM(date), value: byDate.get(date) ?? null };
+    return { label: formatDM(date), value: byDate.get(date) ?? null, second: secondByDate.get(date) ?? null };
   });
   return (
     <>

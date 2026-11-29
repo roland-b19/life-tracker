@@ -6,17 +6,17 @@ import {
   editedNumberText,
   formatAmount,
   formatNumber,
+  kgDelta,
   parseNumberInput,
   roundTo,
   showNumberInput,
 } from "@/lib/number-format";
-import { kgDelta, setKg } from "@/lib/gym-progress";
+import { setKg } from "@/lib/gym-progress";
 import { addWishlistItemSchema } from "@/lib/validations/wishlist";
 import { addMealSchema, setWaterSchema, updateNutritionTargetsSchema, updateStepsSchema } from "@/lib/validations/food";
 import { MEAL_CALORIES_NEGATIVE, REPS_RANGE, ROUTINE_RANGE } from "@/lib/rules";
 import { addSetSchema, saveSplitDaySchema } from "@/lib/validations/gym";
 import "@/lib/validations/result";
-import { sevenDayAverage } from "@/lib/weight-stats";
 
 describe("formatNumber", () => {
   it("puts a dot between thousands and a comma before the decimals [NUM]", () => {
@@ -107,12 +107,10 @@ describe("roundTo", () => {
 
 // U4: the places that round a value; each keeps the output it had before they shared one helper.
 describe("rounding stays as it was [U4]", () => {
-  it("rounds a weight change, a plate set's kg and the 7-day average to two decimals", () => {
+  it("rounds a weight change and a plate set's kg to two decimals", () => {
     expect([kgDelta(2.675), kgDelta(1234.565), kgDelta(-0.004), kgDelta(0.285)]).toEqual(["+2,68 kg", "+1.234,57 kg", "0 kg", "+0,28 kg"]);
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 2.27 })).toBe(6.81);
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 1.1 })).toBe(3.3);
-    const day = (date: string, kilograms: number) => ({ date, kilograms });
-    expect(sevenDayAverage([day("2026-11-08", 78.4), day("2026-11-09", 78.45), day("2026-11-10", 78.47)], "2026-11-10")).toBe(78.44);
   });
 
   it("keeps a wish's price in cents, as stored", () => {

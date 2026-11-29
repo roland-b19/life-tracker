@@ -1899,6 +1899,9 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   stroke-linecap: round;
 }
 
+/* The second line (the weight trend) over the first: --text, the app's other strong color, as it is not --tint */
+.line-path-second { stroke: var(--text); }
+
 .line-axis {
   display: flex;
   justify-content: space-between;

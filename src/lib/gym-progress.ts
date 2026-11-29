@@ -1,5 +1,5 @@
 import { addDays, weekStart } from "./format-date";
-import { formatAmount, roundTo } from "./number-format";
+import { roundTo } from "./number-format";
 import type { HistorySession, HistorySet } from "./gym";
 
 /** Whole calendar weeks (Sunday to Sunday) from one date's week to another's: negative when `to` is earlier. */
@@ -154,13 +154,6 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
   }
   return sets.sort((a, b) => a.date.localeCompare(b.date));
 }
-
-/** A weight change as the user reads it, in the app's number format (D-037): "+2,5 kg", "−1 kg", "0 kg". */
-export const kgDelta = (n: number | null) => {
-  if (n === null) return "—";
-  const r = roundTo(n, 2);
-  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${formatAmount(Math.abs(r), 2)} kg`;
-};
 
 /**
  * Each past workout with how its day did that week against the week before (the average kg change of its
