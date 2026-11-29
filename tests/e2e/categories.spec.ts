@@ -7,7 +7,7 @@ import { andSettle, asOwner, burst, center, countWrites, dismissToast, expectNoS
 interface Surface {
   /** Goes to the page (also the reload) and waits until it is ready. */
   open: (page: Page) => Promise<void>;
-  /** Adds an item filed under `category`; an add shows no toast (D-050). */
+  /** Adds an item filed under `category`; an add shows no toast (D-066). */
   addItem: (page: Page, name: string, category: string) => Promise<void>;
   /** The item's row on the page. */
   item: (page: Page, name: string) => Locator;
@@ -79,7 +79,7 @@ const healthShopping: Surface = {
   item: (page, name) => page.getByRole("button", { name: `Edit ${name}`, exact: true }),
 };
 
-// The new row shows the add, with no toast; its Delete takes it back (D-050). Shift ends the Save's tap burst (D-043): the
+// The new row shows the add, with no toast; its Delete takes it back (D-066). Shift ends the Save's tap burst (D-043): the
 // closed form's Save may lie over a row's button that the next step taps.
 async function addCategory(page: Page, name: string) {
   await page.getByRole("button", { name: "Add category" }).click();
@@ -351,7 +351,7 @@ test("the categories card deletes another row while a delete is unanswered", asy
   await page.getByRole("button", { name: `Delete category ${b}`, exact: true }).click();
   await expect(card(page).getByText(b, { exact: true })).toBeHidden();
   await andSettle(page, async () => release(), `"name":"${b}"`);
-  // One Undo toast at a time (D-050): the second delete's replaces the first's.
+  // One Undo toast at a time (D-066): the second delete's replaces the first's.
   await expect(undoIn(page, `Removed "${b}"; its items are in Other`)).toBeVisible();
   await expect(toast(page, `Removed "${a}"`)).toHaveCount(0);
   expect(deleted()).toEqual([a, b]);
@@ -435,7 +435,7 @@ test("the categories card opened again after another category's rename still wai
   // The second rename goes once the first one answers, so its answer comes last.
   await andSettle(page, async () => release(), `"to":"${y}"`);
   await expect(edit).toBeHidden();
-  // One Undo toast at a time (D-050): the second rename's replaces the first's.
+  // One Undo toast at a time (D-066): the second rename's replaces the first's.
   await expect(undoIn(page, `Renamed "${b}" to "${y}"`)).toBeVisible();
   await expect(toast(page, `Renamed "${a}"`)).toHaveCount(0);
   await expect(card(page).getByText(x, { exact: true })).toBeVisible();
@@ -508,7 +508,7 @@ test("the categories card takes a quick Dismiss tap over the deleted row's Delet
   await andSettle(page, () => page.mouse.click(dismissAt.x, dismissAt.y), `"name":"${a}"`);
   await expect(dismissButton(page)).toBeVisible();
   expect(await tapAfter(page, started, 50, dismissButton(page))).toBeLessThan(400);
-  // An Undo toast has no timer (D-050), so only the Dismiss closes it.
+  // An Undo toast has no timer (D-066), so only the Dismiss closes it.
   await expect(dismissButton(page)).toHaveCount(0, { timeout: 2_000 });
 });
 
@@ -540,7 +540,7 @@ test("the categories card takes a quick tap beside the deleted row's Delete butt
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(b);
 });
 
-// One Undo toast at a time (D-050): a newer one replaces the older, so the older Undo never writes over the newer change.
+// One Undo toast at a time (D-066): a newer one replaces the older, so the older Undo never writes over the newer change.
 test("the categories card's newer Undo toast replaces the older one", async ({ signedInPage: page }) => {
   const [a, b] = [`e2e-cat-${hex()}`, `e2e-cat-${hex()}`];
   await wishlist.open(page);
@@ -561,7 +561,7 @@ test("the categories card's newer Undo toast replaces the older one", async ({ s
   await expect(card(page).locator(".category-name")).toHaveText([b]);
 });
 
-// A move shows at once, with no toast: moving the row back undoes it (D-050). A delete's toast shows when the screen
+// A move shows at once, with no toast: moving the row back undoes it (D-066). A delete's toast shows when the screen
 // shows the change, so it does not wait for the server (D-047); an Undo tapped before the delete answers waits for it,
 // then puts the row back.
 test("the categories card's move is undone by moving back, and a delete shows its toast before the server answers [D-047]", async ({ signedInPage: page }) => {

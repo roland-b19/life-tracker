@@ -98,7 +98,7 @@ export function WeightCard({ today, initial }: { today: string; initial: WeightE
     if (stillOpen()) setOpen(false);
     upsert(entry);
     if (repeated) return showToast({ message: "Already saved", type: "success", touches: touches(entry) });
-    // A new weigh-in shows on the card, and its Delete undoes it (D-050).
+    // A new weigh-in shows on the card, and its Delete undoes it (D-066).
     if (!previous) return changed(touches(entry));
     const before = shown?.date === previous.date ? shown : previous;
     showToast({

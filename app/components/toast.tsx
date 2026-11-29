@@ -8,7 +8,7 @@ import { CheckIcon, CloseIcon } from "./icons";
 type UndoFrom = { touches?: string[] };
 
 /**
- * A toast is one of three kinds (D-050): an Undo toast (it has `onUndo`), a warning (`type: "warning"`, with a Retry or
+ * A toast is one of three kinds (D-066): an Undo toast (it has `onUndo`), a warning (`type: "warning"`, with a Retry or
  * none) or a note (neither: "Already added"). One Undo toast or note shows at a time, and neither of them nor a warning
  * leaves on a timer, except a note, which leaves after `DURATION`. An Undo toast that a warning about the same rows takes
  * the Undo from is a note from then on, so it leaves after `DURATION` too.

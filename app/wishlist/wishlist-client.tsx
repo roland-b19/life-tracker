@@ -206,7 +206,7 @@ export function WishlistClient({ userName, initialItems, initialCategories }: Wi
     setItems((prev) => [added, ...prev.filter((i) => i.id !== added.id)]);
     keepCategory(added.category);
     if (stillOpen()) closeForm();
-    // The new row shows the add, and its Delete undoes it (D-050); a repeat of an add whose answer was lost adds nothing
+    // The new row shows the add, and its Delete undoes it (D-066); a repeat of an add whose answer was lost adds nothing
     // (D-040), and a note says so.
     if (res.repeated) showToast({ message: `Already added "${added.name}"`, type: "success", touches: touches(added.id) });
     else changed(touches(added.id));

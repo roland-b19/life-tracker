@@ -95,7 +95,7 @@ export function CategoriesCard({ api, categories, onChange, onRefile, idsIn }: P
   };
 
   // The new order shows at once (the pages list their items in it too), with no toast: moving the row back undoes it
-  // (D-050). A failed save puts the old order back.
+  // (D-066). A failed save puts the old order back.
   function move(from: number, to: number) {
     const next = [...categories];
     next.splice(to, 0, ...next.splice(from, 1));
@@ -159,7 +159,7 @@ export function CategoriesCard({ api, categories, onChange, onRefile, idsIn }: P
       const added = await api.add(to).catch(() => null);
       if (!added?.success) return refused(added?.error ?? `Failed to save ${noun}`);
       onChange((prev) => [...prev, to]);
-      // The new row shows the add, and its Delete undoes it (D-050).
+      // The new row shows the add, and its Delete undoes it (D-066).
       changed(touches([to]));
     } else {
       const res = await api.rename(from, to).catch(() => null);

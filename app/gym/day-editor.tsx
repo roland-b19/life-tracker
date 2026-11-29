@@ -234,7 +234,7 @@ export function DayEditor({
 
   // The answer changes the draft, the new exercise's form and the error only in the opening it was sent from (D-047): after
   // that opening closed, a refusal shows as a toast and a new exercise stays in the library with its toast and Undo. In
-  // the opening, its new row shows it, and Cancel takes it back, so it has no toast (D-050).
+  // the opening, its new row shows it, and Cancel takes it back, so it has no toast (D-066).
   async function addCustomExercise(stillOpen: () => boolean) {
     const name = customName.trim();
     if (!visible(name)) return;

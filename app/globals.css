@@ -1294,7 +1294,7 @@ button.signin-continue:disabled {
 }
 
 /* While a toast shows, the page keeps room under its last row, so a toast that stays until the next change never covers
-   it (D-050). */
+   it (D-066). */
 body:has(.toast-item) main::after {
   content: "";
   display: block;

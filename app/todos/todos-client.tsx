@@ -195,7 +195,7 @@ export function TodosClient({
       if (shows(created)) putBack(created);
       keepCategory(created);
       if (stillOpen()) closeForm();
-      // The new row shows the add, and its Delete undoes it (D-050); a repeat of an add whose answer was lost adds nothing
+      // The new row shows the add, and its Delete undoes it (D-066); a repeat of an add whose answer was lost adds nothing
       // (D-040), and a note says so.
       if (res.repeated) showToast({ message: `Already added "${created.title}"`, type: "success", touches: touches(created.id) });
       else changed(touches(created.id));
@@ -219,7 +219,7 @@ export function TodosClient({
     return was;
   };
 
-  // A tick shows on its box, which undoes it (D-050). A failed write puts the box back as it was and says why; the refresh
+  // A tick shows on its box, which undoes it (D-066). A failed write puts the box back as it was and says why; the refresh
   // after an answer brings the rest (D-034).
   const toggle = async (todo: TodoItem, next: boolean) => {
     const was = setCompleted(todo, next);

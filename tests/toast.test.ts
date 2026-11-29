@@ -28,9 +28,9 @@ describe("touchesOverlap [X-UNDO-STACK, XR-02, XR-07, HTODAY-08, MORE-10]", () =
   });
 });
 
-// D-050: one Undo toast or note at a time, replaced by the next toast and ended by the next change or page; warnings stay
+// D-066: one Undo toast or note at a time, replaced by the next toast and ended by the next change or page; warnings stay
 // above it until dismissed, each said once.
-describe("the toasts on screen [D-050]", () => {
+describe("the toasts on screen [D-066]", () => {
   const undo = (id: string, touches = [`wishlist_items:${id}`]): Toast => ({ id, message: `Removed ${id}`, type: "success", onUndo: () => {}, touches });
   const note = (id: string): Toast => ({ id, message: "Already added", type: "success" });
   const warning = (id: string, message = "You're offline. Nothing was saved.", extra: Partial<Toast> = {}): Toast => ({ id, message, type: "warning", ...extra });
@@ -183,8 +183,8 @@ describe("every Undo toast in app/ names the rows it touches [D-040]", () => {
 });
 
 // conventions.md, Undo keys: a change that shows no toast says which rows it touched, so a warning's Retry about one of
-// them goes (D-050).
-describe("every changed() call in app/ names the rows it touches [D-050]", () => {
+// them goes (D-066).
+describe("every changed() call in app/ names the rows it touches [D-066]", () => {
   it.each(Object.entries(sources))("%s", (file, text) => {
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const bare: number[] = [];

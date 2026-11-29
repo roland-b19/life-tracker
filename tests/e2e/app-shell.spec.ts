@@ -136,7 +136,7 @@ test("an open page refreshes once at midnight in Bucharest [MIDNIGHT]", async ({
   expect(refreshes).toHaveLength(1);
 });
 
-test("a write while offline says nothing was saved and leaves the form open; a second try shows the same warning once, and it stays [X-OFFLINE, PROD-01, XR-01, D-050]", async ({
+test("a write while offline says nothing was saved and leaves the form open; a second try shows the same warning once, and it stays [X-OFFLINE, PROD-01, XR-01, D-066]", async ({
   signedInPage: page,
 }) => {
   await page.clock.install();

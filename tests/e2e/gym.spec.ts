@@ -66,7 +66,7 @@ async function pickDay(page: Page, name: string) {
   await expect(page.getByRole("region", { name })).toBeVisible();
 }
 
-// The workout card shows the start, with no toast; Cancel workout takes it back (D-050). Shift ends Start's tap burst
+// The workout card shows the start, with no toast; Cancel workout takes it back (D-066). Shift ends Start's tap burst
 // (D-043): the next step may tap a button of the card on the spot Start had.
 async function startWorkout(page: Page, name: string) {
   await andSettle(page, () => page.getByRole("region", { name: "Training days" }).getByRole("button", { name: `Start ${name}`, exact: true }).click());
@@ -76,7 +76,7 @@ async function startWorkout(page: Page, name: string) {
 }
 
 // Opens the exercise (a closed exercise shows no set form) and logs one set of 5 reps at 60 kg; reps start at the day's
-// minimum, so the set is inside its target and shows no toast (D-050).
+// minimum, so the set is inside its target and shows no toast (D-066).
 async function logSet(page: Page) {
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
@@ -137,7 +137,7 @@ test("a signed-in user starts a workout, logs a set and finishes it, each taken 
   await openGym(page);
   await expect(page.getByText("No finished workouts yet.")).toBeVisible();
 
-  // Start shows no toast; Cancel workout takes it back to the list, with nothing left after a reload (D-050).
+  // Start shows no toast; Cancel workout takes it back to the list, with nothing left after a reload (D-066).
   await startWorkout(page, DAY);
   await page.getByRole("button", { name: "Cancel workout" }).click();
   await andSettle(page, () => page.getByRole("button", { name: "Delete", exact: true }).click());
@@ -156,7 +156,7 @@ test("a signed-in user starts a workout, logs a set and finishes it, each taken 
   await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
   await expect(page.getByText(SET_LINE)).toBeVisible();
-  // The new set is the next write: it takes the delete's Undo toast away (D-050).
+  // The new set is the next write: it takes the delete's Undo toast away (D-066).
   await expect(toast(page, "Removed set 1")).toHaveCount(0);
 
   // Finish: the workout goes to History. Undo reopens it, also after a reload.
@@ -231,7 +231,7 @@ async function openEditor(page: Page) {
 const dragHandle = (editor: Locator, name: string) => editor.getByRole("button", { name: `Drag ${name} to reorder` });
 
 // Creates an exercise from the open editor: "Create and add" puts it into the routine being edited, as row `row`, with
-// no toast (D-050). Shift ends the tap burst (D-043): the next step may tap a button on the spot "Create and add" had.
+// no toast (D-066). Shift ends the tap burst (D-043): the next step may tap a button on the spot "Create and add" had.
 async function createExercise(page: Page, editor: Locator, name: string, row: number) {
   await editor.getByRole("button", { name: "New exercise" }).click();
   await editor.getByLabel("New exercise").fill(name);
@@ -387,7 +387,7 @@ async function renameExercise(page: Page, from: string, to: string) {
   await page.keyboard.press("Shift");
 }
 
-// One Undo toast at a time (D-050): a newer change's toast replaces the older one, about the same exercise or another,
+// One Undo toast at a time (D-066): a newer change's toast replaces the older one, about the same exercise or another,
 // so the older Undo never writes over the newer change. An Undo toast has no timer, so the clock runs as it is.
 test("a newer custom exercise toast replaces the older one", async ({ signedInPage: page }) => {
   const [a, b] = [exerciseName(), exerciseName()];
@@ -744,7 +744,7 @@ test("the custom exercise form opened again after another exercise's save still 
   // The second save goes once the first one answers, so its answer comes last.
   await andSettle(page, () => release(), `"name":"${bNew}"`);
   await expect(form).toBeHidden();
-  // One toast at a time (D-050): the second save's answer comes last, so its toast replaces the first one's.
+  // One toast at a time (D-066): the second save's answer comes last, so its toast replaces the first one's.
   await expect(toast(page, `Saved "${bNew}"`)).toBeVisible();
   await expect(toast(page, `Saved "${aNew}"`)).toHaveCount(0);
   const userId = await signedInUserId(page);
@@ -940,7 +940,7 @@ test("the day editor opened again after leaving the page, whose save then answer
 // "Create and add" inside the day editor answers only the opening it was sent from (D-047). Sent, then the editor's
 // Cancel and the editor opened again: the new opening starts with its own Save free, and the held answer changes nothing
 // in it. Its toasts still show: a new exercise the screen no longer shows stays in the library with its "Created" toast,
-// whose Undo deletes it (D-050); a lost answer says so in a toast. `name` is held from the first opening.
+// whose Undo deletes it (D-066); a lost answer says so in a toast. `name` is held from the first opening.
 async function createHeldThenReopen(page: Page, name: string) {
   const release = await holdWrites(page, `"name":"${name}"`);
   let editor = await openEditor(page);
@@ -1439,7 +1439,7 @@ test("a double tap on Start or on Finish writes once", async ({ signedInPage: pa
   await expect(history(page).getByText("1 workout", { exact: true })).toBeVisible();
 });
 
-// One Undo toast at a time (D-050): a second save of the day replaces the first save's toast, so the older Undo never
+// One Undo toast at a time (D-066): a second save of the day replaces the first save's toast, so the older Undo never
 // writes over the newer save.
 test("a second save of a day replaces the first save's toast", async ({ signedInPage: page }) => {
   const id = randomUUID().slice(0, 8);
@@ -1563,7 +1563,7 @@ test("Undo of a workout removed on Finish because another device deleted its set
   await expect(banner(page).getByText(`${DAY} · 0 sets logged`)).toBeVisible();
 });
 
-// D-050: the timer's Pause and Resume show no toast; each is a change, so it takes an older Undo toast away.
+// D-066: the timer's Pause and Resume show no toast; each is a change, so it takes an older Undo toast away.
 test("Pause and Resume show no toast and take a set delete's Undo toast away", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
@@ -1581,7 +1581,7 @@ test("Pause and Resume show no toast and take a set delete's Undo toast away", a
   await expect(page.locator(".toast-item")).toHaveCount(0);
 });
 
-// D-050: a set inside its target shows no toast; one below it says so, with an Undo that takes it away. Finish then
+// D-066: a set inside its target shows no toast; one below it says so, with an Undo that takes it away. Finish then
 // takes that toast away (D-039: a finished workout takes no set changes).
 test("a set below its target shows a toast whose Undo takes it away, and Finish takes the toast away", async ({ signedInPage: page }) => {
   const below = /Set 1: 3 × 60 kg/;
@@ -1609,7 +1609,7 @@ test("a set below its target shows a toast whose Undo takes it away, and Finish 
 
 const notes = (page: Page) => page.getByLabel("Session notes (optional)");
 
-// GYMB-03: the notes are saved with the open workout, on leaving the field (with no toast, D-050) and before Exit or Finish.
+// GYMB-03: the notes are saved with the open workout, on leaving the field (with no toast, D-066) and before Exit or Finish.
 test("the workout's notes are kept when leaving it, after a reload and on Finish", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
@@ -2000,7 +2000,7 @@ test("a notes save waiting behind a refusal that does not end the workout is sen
   expect(rows).toEqual([{ notes: "Second try" }]);
 });
 
-// GYMB-05: Undo of "Added set" (a set below its target, D-050) after another device deleted that set leaves nothing
+// GYMB-05: Undo of "Added set" (a set below its target, D-066) after another device deleted that set leaves nothing
 // behind, not a row that is not saved.
 test("Undo of an added set another device already deleted adds no row back", async ({ signedInPage: page, browser }) => {
   await openGym(page);
@@ -2031,7 +2031,7 @@ test("Undo of an added set another device already deleted adds no row back", asy
 });
 
 // D-046: Undo of a deleted set whose number a set logged meanwhile took shows it under the number the server gave it.
-// The new set comes from another page: one logged here would take the delete's Undo toast away (D-050).
+// The new set comes from another page: one logged here would take the delete's Undo toast away (D-066).
 test("Undo of a deleted set 3 after another page logged a new set 3 shows it as set 4, without a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
@@ -2074,7 +2074,7 @@ test("Undo of a deleted set 3 after another page logged a new set 3 shows it as 
 });
 
 // D-047: the set leaves and its toast shows at once; a delete whose answer is lost puts the set back and takes the
-// toast away. An Undo toast has no timer (D-050), so only the lost answer takes it away.
+// toast away. An Undo toast has no timer (D-066), so only the lost answer takes it away.
 test("a set delete whose answer is lost takes its Removed set toast away and puts the set back", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);

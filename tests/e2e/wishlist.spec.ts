@@ -64,8 +64,8 @@ test("a toast is said once, by the one status region that holds the stack, witho
   await expectNoSeriousViolations(page);
 });
 
-// D-050: an add shows on screen and nowhere else; its row's Delete takes it back, and that delete has the Undo.
-test("a signed-in user adds an item without a toast, takes it back with Delete and restores it with Undo [D-050]", async ({
+// D-066: an add shows on screen and nowhere else; its row's Delete takes it back, and that delete has the Undo.
+test("a signed-in user adds an item without a toast, takes it back with Delete and restores it with Undo [D-066]", async ({
   signedInPage: page,
 }) => {
   await openWishlist(page);
@@ -90,9 +90,9 @@ test("a signed-in user adds an item without a toast, takes it back with Delete a
   await expectTotal("1\\.234");
 });
 
-// D-050: an Undo toast has no timer. It goes at the next write (an add, which shows no toast, included), on leaving the
+// D-066: an Undo toast has no timer. It goes at the next write (an add, which shows no toast, included), on leaving the
 // page and on ✕, and a newer toast takes its place, so one is on screen at a time.
-test("an Undo toast stays a minute and goes at the next write, on leaving the page and on ✕; a newer one replaces it [D-050]", async ({
+test("an Undo toast stays a minute and goes at the next write, on leaving the page and on ✕; a newer one replaces it [D-066]", async ({
   signedInPage: page,
 }) => {
   await page.clock.install();
@@ -130,11 +130,11 @@ test("an Undo toast stays a minute and goes at the next write, on leaving the pa
   await expect(page.getByText(d, { exact: true })).toBeVisible();
 });
 
-// D-050: while a toast shows, the page keeps room under its last row, so the row scrolls clear of the toast.
+// D-066: while a toast shows, the page keeps room under its last row, so the row scrolls clear of the toast.
 test.describe("at phone width", () => {
   test.use({ viewport: { width: 375, height: 600 } });
 
-  test("the page's last row scrolls fully above the toast [D-050]", async ({ signedInPage: page }) => {
+  test("the page's last row scrolls fully above the toast [D-066]", async ({ signedInPage: page }) => {
     await openWishlist(page);
     const names = [1, 2, 3, 4, 5].map(() => itemName());
     for (const name of names) await addItem(page, name, "10");
@@ -355,8 +355,8 @@ test("a double tap on an item's Delete deletes it once [WISH-01]", async ({ sign
   await expect(page.getByText(/^Failed/)).toHaveCount(0);
 });
 
-// D-050: the next write replaces the category delete's toast; nothing is left that could undo the item's move.
-test("a category delete's toast goes once an item it moved is edited [D-040, D-050]", async ({ signedInPage: page }) => {
+// D-066: the next write replaces the category delete's toast; nothing is left that could undo the item's move.
+test("a category delete's toast goes once an item it moved is edited [D-040, D-066]", async ({ signedInPage: page }) => {
   await openWishlist(page);
   const category = `cat${randomUUID().slice(0, 6)}`;
   await page.getByRole("button", { name: "Add category" }).click();

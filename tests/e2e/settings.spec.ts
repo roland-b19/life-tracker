@@ -149,7 +149,7 @@ test("a signed-in user picks Light or Dark for this device, with no toast, undon
   const light = await pageColor(page);
   expect(light).not.toBe(dark);
 
-  // Light against a dark system, with no toast (D-050); Auto, picked again, undoes it, and the page follows the system
+  // Light against a dark system, with no toast (D-066); Auto, picked again, undoes it, and the page follows the system
   // again.
   await page.emulateMedia({ colorScheme: "dark" });
   await pick(page, "Light");
@@ -206,7 +206,7 @@ test("a signed-in user picks Light or Dark for this device, with no toast, undon
   expect(reactWarnings).toEqual([]);
 });
 
-// A theme pick is a write with no toast (D-050): it takes an older Undo toast away, since that Undo would no longer be
+// A theme pick is a write with no toast (D-066): it takes an older Undo toast away, since that Undo would no longer be
 // the last change.
 test("a theme pick takes an older Undo toast away", async ({ signedInPage: page }) => {
   await openSettings(page);

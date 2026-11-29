@@ -208,7 +208,7 @@ export function useWorkout({
     );
 
   // Start on a day that already has a workout gets that one back (D-039); `from` says how. The screen shows the workout
-  // the server answered (its day and sets), never just the day that was tapped, with no toast (D-050): Cancel workout
+  // the server answered (its day and sets), never just the day that was tapped, with no toast (D-066): Cancel workout
   // takes a start back, Exit a resume and Finish a reopen.
   function start(day: SplitDay, spot?: Element | null) {
     if (day.isRest) return;
@@ -237,7 +237,7 @@ export function useWorkout({
     }, failed, spot);
   }
 
-  /** The Pause and Resume button: the server stops or restarts the workout's timer; the same button turns it back (D-050). */
+  /** The Pause and Resume button: the server stops or restarts the workout's timer; the same button turns it back (D-066). */
   function toggleTimer(spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
@@ -253,7 +253,7 @@ export function useWorkout({
 
   // The server numbers the set (D-040): two pages logging into one workout never repeat a number. The checks go back to
   // unchecked for the next set (D-039); reps and value stay, for straight sets. The new set shows on screen, and its
-  // Delete takes it back, so it has no toast (D-050); a set below its target, likely a typo, gets an Undo toast.
+  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast.
   function logSet(exercise: ExerciseItem, spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
@@ -400,7 +400,7 @@ export function useWorkout({
         return false;
       }
       savedNotes.current = res.notes ?? "";
-      // The field shows the notes, and is where they are changed back (D-050).
+      // The field shows the notes, and is where they are changed back (D-066).
       changed(touchesOf(session.id));
       return true;
     });

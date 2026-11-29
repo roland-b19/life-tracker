@@ -371,7 +371,7 @@ export const undoIn = (page: Page, text: string | RegExp) => toast(page, text).g
 
 /**
  * Checks that the toast that shows `text` is on screen without an Undo (a newer write took it away, or it is a warning
- * or a note). Undo toasts and warnings have no timer (D-050); only a note leaves after 5 s, so a check on a note holds
+ * or a note). Undo toasts and warnings have no timer (D-066); only a note leaves after 5 s, so a check on a note holds
  * the page's clock from before it showed (`page.clock.install()` before the page opens, then `pauseClock`).
  */
 export async function expectToastWithoutUndo(page: Page, text: string | RegExp) {
@@ -407,7 +407,7 @@ export async function openWishlist(page: Page) {
   await expect(page.getByRole("button", { name: "Add item" })).toBeVisible();
 }
 
-/** Adds a wishlist item through the New item form and waits for its row; an add shows no toast (D-050). */
+/** Adds a wishlist item through the New item form and waits for its row; an add shows no toast (D-066). */
 export async function addItem(page: Page, name: string, price = "100") {
   await page.getByRole("button", { name: "Add item" }).click();
   const form = page.getByRole("dialog", { name: "New item" });

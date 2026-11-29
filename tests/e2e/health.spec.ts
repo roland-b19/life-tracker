@@ -55,7 +55,7 @@ async function addMeal(page: Page) {
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
   await expect(page.getByText(MEAL_NUMBERS, { exact: true })).toBeVisible();
-  // The new row shows the meal, so no toast does (D-050).
+  // The new row shows the meal, so no toast does (D-066).
   await expect(page.locator(".toast-item")).toHaveCount(0);
 }
 
@@ -72,7 +72,7 @@ async function addShoppingItem(page: Page, name: string, amount: number, categor
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
   await expect(itemLine(page, name, amount)).toBeVisible();
-  // The new row shows the add, so no toast does (D-050).
+  // The new row shows the add, so no toast does (D-066).
   await expect(page.locator(".toast-item")).toHaveCount(0);
 }
 
@@ -179,7 +179,7 @@ test("a signed-in user adds water, sets water and steps with their goals, with U
   await expect(water).toContainText("0 / 3.000 ml");
   await expect(steps).toContainText("0 / 10.000");
 
-  // A quick tap adds at once, with no toast (D-050); the water form takes it back, also after a reload.
+  // A quick tap adds at once, with no toast (D-066); the water form takes it back, also after a reload.
   const waterForm = page.getByRole("dialog", { name: "Edit water" });
   await andSettle(page, () => water.getByRole("button", { name: "+250 ml" }).click());
   await expect(water).toContainText("250 / 3.000 ml");
@@ -275,7 +275,7 @@ test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, e
   await openHealth(page, "Shopping");
   await expect(itemLine(page, name, 2)).toBeVisible();
 
-  // Tick, with no toast (D-050), and the box unticks it; tick again and it is still bought after a reload. Shift ends
+  // Tick, with no toast (D-066), and the box unticks it; tick again and it is still bought after a reload. Shift ends
   // each tap burst (D-043): these taps on the same box are meant.
   await andSettle(page, () => tick(name).click());
   await expect(untick(name)).toBeVisible();
@@ -353,7 +353,7 @@ test("a double tap on a shopping item's Delete or its box acts once [HSHOP-01, H
   await expect(tick(third)).toBeVisible();
 });
 
-// The box undoes a tick (D-050); the server stamps every change of the box, so an unticked item goes last among the
+// The box undoes a tick (D-066); the server stamps every change of the box, so an unticked item goes last among the
 // unbought.
 test("the box unticks an item, which goes last among the unbought, also after a reload [HSHOP-06]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
@@ -532,7 +532,7 @@ test("the shopping item form opened again after an add still waits with what it 
   await andSettle(page, async () => release(), `"name":"${added}"`);
   await expect(form).toBeHidden();
   await expect(page.getByRole("button", { name: `Edit ${added}`, exact: true })).toBeVisible();
-  // The add answers last and is a write with no toast, so it takes the rename's Undo toast away (D-050).
+  // The add answers last and is a write with no toast, so it takes the rename's Undo toast away (D-066).
   await expect(page.locator(".toast-item")).toHaveCount(0);
   await expect(itemLine(page, renamed, 2)).toBeVisible();
   const user = await signedInUserId(page);
@@ -541,7 +541,7 @@ test("the shopping item form opened again after an add still waits with what it 
 });
 
 // A category delete's Undo would move the items it moved back: editing one of them shows the edit's toast, which
-// replaces the delete's (D-050), so that Undo is gone.
+// replaces the delete's (D-066), so that Undo is gone.
 test("editing an item that a category delete moved replaces the delete's Undo toast [TOUCHES]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   const name = itemName();
@@ -805,7 +805,7 @@ for (const [write, act] of Object.entries(STALE_WRITES)) {
 }
 
 // Clear bought deletes for good what was taken off the list before it, so an older delete's Undo must not outlive the
-// next write: the tick before Clear bought takes that toast away (D-050), and Clear bought's own toast follows.
+// next write: the tick before Clear bought takes that toast away (D-066), and Clear bought's own toast follows.
 test("a tick takes an older delete's Undo toast away before Clear bought [TOUCHES]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   const base = itemName();

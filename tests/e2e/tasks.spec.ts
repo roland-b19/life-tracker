@@ -100,7 +100,7 @@ test("Tab in a dialog steps through its fields and buttons, selects a field's te
   await step("Tab", save);
 });
 
-// D-050: the add and the tick show on screen with no toast; the box undoes a tick, the row's Delete an add.
+// D-066: the add and the tick show on screen with no toast; the box undoes a tick, the row's Delete an add.
 test("a signed-in user adds and completes a task without a toast, unticks it with its box, and edits and deletes it with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openTasks(page, "Today");
 
@@ -328,8 +328,8 @@ test("a form opened again gets its own id, and the first opening's late answer l
   await expect(page.getByText(second, { exact: true })).toBeVisible();
 });
 
-// D-050: a failed tick puts the box back and says so in a warning, which has no timer.
-test("a tick that fails puts the box back and leaves a warning that stays [D-050]", async ({ signedInPage: page }) => {
+// D-066: a failed tick puts the box back and says so in a warning, which has no timer.
+test("a tick that fails puts the box back and leaves a warning that stays [D-066]", async ({ signedInPage: page }) => {
   await page.clock.install();
   await openTasks(page, "Today");
   const title = taskTitle();
@@ -369,8 +369,8 @@ test("an add whose answer was lost, saved again, adds once and says it was alrea
   await expect(page.getByText(title, { exact: true })).toHaveCount(1);
 });
 
-// D-050: a tick is a write, so it takes away the Undo toast on screen, though it shows no toast of its own.
-test("a tick of another task's box takes the delete's Undo toast away [D-050]", async ({ signedInPage: page }) => {
+// D-066: a tick is a write, so it takes away the Undo toast on screen, though it shows no toast of its own.
+test("a tick of another task's box takes the delete's Undo toast away [D-066]", async ({ signedInPage: page }) => {
   await openTasks(page, "Today");
   const [a, b] = [taskTitle(), taskTitle()];
   await addTask(page, a, "New task");

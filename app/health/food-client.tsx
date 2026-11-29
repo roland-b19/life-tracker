@@ -298,7 +298,7 @@ export function FoodClient({
     ];
     sent.forEach(([value, set]) => set((now) => (now === value ? "" : now)));
     if (stillOpen()) setIsMealModalOpen(false);
-    // The new row shows the meal, and its Delete undoes it (D-050); a Save again after a lost answer finds the meal the
+    // The new row shows the meal, and its Delete undoes it (D-066); a Save again after a lost answer finds the meal the
     // first one logged (D-040), and a note says so.
     if (res.repeated) showToast({ message: "Already saved", type: "success", touches: mealKeys([meal]) });
     else changed(mealKeys([meal]));
@@ -335,7 +335,7 @@ export function FoodClient({
     if (change.goal !== undefined) putGoals({ [key]: change.goal.to });
   };
 
-  // A tap sets the day's new total at once, which shows it with no toast, and the water form undoes it (D-050); a refused
+  // A tap sets the day's new total at once, which shows it with no toast, and the water form undoes it (D-066); a refused
   // save puts the old total back. The total it showed and the new one are sent, not the amount added, so a repeat or a
   // stale screen changes nothing (D-040).
   function addWater(tap: number) {

@@ -128,7 +128,7 @@ export function ShoppingTab({
    * Adds an item; the server adds the amount to the same item (name and unit) when it is already on the list, which then
    * takes the new category (D-042) and the add's id. The id is the form opening's, so a repeat of the same add after a
    * lost answer adds nothing (D-040): the server answers the row the first one made, and a note says it was already
-   * added (whether that add merged is no longer known). A new row shows the add, and its Delete undoes it (D-050); a merge
+   * added (whether that add merged is no longer known). A new row shows the add, and its Delete undoes it (D-066); a merge
    * changes a row already there, so its toast has an Undo. Answers the refusal, or "" once added.
    */
   async function addShopping(id: string, input: { name: string; amount: number; unit: string; category: string }) {
@@ -236,7 +236,7 @@ export function ShoppingTab({
     if (merged > 0) showToast({ message: "Merged with existing item", type: "success", touches: touches([...back]) });
   }
 
-  /** A tick shows on its box, which undoes it (D-050). */
+  /** A tick shows on its box, which undoes it (D-066). */
   function handleToggleShopping(item: ShoppingItemData) {
     const next = !item.isBought;
     const setBought = (isBought: boolean, checkedAt: Date | string | null) =>
@@ -289,7 +289,7 @@ export function ShoppingTab({
   function handleClearBought() {
     const cleared = shoppingList.filter((i) => i.isBought);
     if (!cleared.length) return;
-    // Nothing failed, so this is a note (D-050).
+    // Nothing failed, so this is a note (D-066).
     if (cleared.length > MAX_CLEARED)
       return showToast({ message: `Clear bought takes at most ${formatNumber(MAX_CLEARED)} items at once; untick some first.` });
     const ids = cleared.map((c) => c.id);

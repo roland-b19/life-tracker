@@ -52,7 +52,7 @@ test("a signed-in user adds, edits and deletes today's weight, with Undo for the
   await field.fill("72,4");
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
-  // A new weigh-in shows on the card only (D-050); its Delete undoes it.
+  // A new weigh-in shows on the card only (D-066); its Delete undoes it.
   await expect(today("72,4")).toBeVisible();
   await expect(page.locator(".toast-item")).toHaveCount(0);
   await expect(card.getByText("7-day average · 72,4 kg")).toBeVisible();
