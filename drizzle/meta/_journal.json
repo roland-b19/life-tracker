@@ -232,6 +232,13 @@
       "when": 1795165844113,
       "tag": "0032_sessions_plates_timer",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795954049340,
+      "tag": "0033_keep_history",
+      "breakpoints": true
     }
   ]
 }
