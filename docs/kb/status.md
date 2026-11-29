@@ -29,6 +29,7 @@ last_verified: 2026-11-29
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 | Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
+| Workflow update: each session does only its own model's work; every other step, a skill's agents included, goes to a subagent with the table's model and effort (`CLAUDE.md`, Model and effort) | done 2026-11-29 |
 | Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
 
 ## In progress
@@ -51,7 +52,6 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 - New features.
 - Vitest files in parallel, one test database per worker (about 20 s off each `npm run check`; rejected for now in D-060).
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
-- Workflow update (install-workflow) to bring in the workflow repo's new model-and-effort rule (its PR #23, D-077): each session does only the work its own model's row covers and hands every other step, a skill's agents included, to a subagent with the table's model and effort. Until then `CLAUDE.md` has the older text.
 
 ## Open questions
 None.

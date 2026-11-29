@@ -16,7 +16,9 @@ Stack: Next.js 16 (App Router), TypeScript, Drizzle ORM, Postgres, NextAuth, Vit
 - Set `model` and `effort` on every subagent and every new session, by its task, from the table below.
 - Our agents set both in their frontmatter. A built-in agent (Explore, general-purpose, Plan) gets both as Agent tool parameters. `start_session` gets the model's current id (the one this session knows from its environment, never a literal id written in a skill) and `effort`.
 - When the table asks for more than the main session has, use the main session's model or effort and say so in one line.
-- The main session's model and effort are the user's.
+- The model and effort of the session the user opened are the user's.
+- Every session, the user's too, does itself only the work the table puts on its model: talking with the user, decisions, judging results, commits and PRs. Every other step goes to a subagent on that step's row (build steps of an approved plan, running the checks, reviews), briefed from the plan page or exact instructions.
+- This holds inside skills too: when a skill, bundled ones such as `/simplify`, `/code-review` and `/security-review` included, launches agents, each gets `model` and `effort` from the table.
 
 | Model | low | medium | high |
 |---|---|---|---|

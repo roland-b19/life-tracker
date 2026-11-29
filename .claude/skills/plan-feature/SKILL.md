@@ -8,7 +8,7 @@ argument-hint: "[feature name or brief]"
 
 Every feature is planned the same way and judged "complete" by the same checklist, so the plan, not the chat, is what the build follows. A new session with no chat history must be able to build from the plan page alone.
 
-Run this in the main session, as a dialogue: subagents can't ask the user questions, so they only read and review here. If the session is in plan mode, hold the dialogue there and write files only after the user approves leaving it.
+Run this in the main session, as a dialogue: subagents can't ask the user questions, so while planning they only read and review. If the session is in plan mode, hold the dialogue there and write files only after the user approves leaving it.
 
 ## 1. Check that it needs a plan
 A feature needs a plan when it adds or changes what the product or workflow does and needs a design choice the user hasn't made yet. A bug fix, a small tweak or a follow-up to current work doesn't: tell the user and do it without this skill.
@@ -44,8 +44,8 @@ A feature needs a plan when it adds or changes what the product or workflow does
 3. Only on the user's approval in chat, set `Status: approved <today>` on the page and commit. If they ask for changes, go back to step 3 or 4.
 
 ## 8. Build from the plan
-1. Build the steps in order. For each step, write its tests as the verify skill says, and tick its box (`[x]`) in the same commit as the step.
-2. If a step turns out to need a design choice the plan doesn't settle, stop building it. Settle the choice with the user (step 3), update the plan, and get the user's approval of the change before you go on.
+1. Build the steps in order, each in a subagent (Sonnet, medium effort) briefed with the plan page's path and the step's number: it builds the step and writes its tests as the verify skill says, and it neither commits nor ticks the box. Judge its result, then tick the step's box (`[x]`) in the same commit as the step.
+2. If a step turns out to need a design choice the plan doesn't settle (the subagent reports it instead of choosing; say so in its brief), stop building it. Settle the choice with the user (step 3), update the plan, and get the user's approval of the change before you go on.
 
 ## 9. Finish
 1. When every step and done criterion is ticked, set `Status: done <today>`.
