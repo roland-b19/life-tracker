@@ -38,10 +38,11 @@ last_verified: 2026-11-29
 | Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | done 2026-11-29 (PR #197; migration 0034 ran on live 2026-11-29) |
 
 ## In progress
-None.
+- Nothing is being built. The page-by-page feature review (2026-11-29) is done: each page, the app as a whole and new pages were researched on similar apps and settled with the owner. Wishlist: nothing to add. Four plans are approved, none built: Tasks, a History card for the Daily list, with past days closed (D-074, D-075, [plan](plans/tasks-history.md)); Gym, the next-set suggestion, PR marks, Heaviest / e1RM / Volume, set edit, Swap and Later for a busy machine, and the review's small fixes (D-076 to D-080, [plan](plans/gym-progression.md)); Health, a meal name, recent foods and copy yesterday, the weight trend, a History card on Today, Shopping suggestions, one Goals dialog, and the assistant's food-data-only rule (D-081 to D-086, [plan](plans/health-review.md)); Settings, an Export card and a Devices card (D-087 to D-089, [plan](plans/settings-review.md)). The app as a whole: no reminders, notifications or new pages (D-090). Each plan is built and merged on its own.
 
 ## Next steps
-1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
+1. Build the approved plans one at a time, Tasks first: the Health plan needs its step 6 (the shared `TrendChart`) in `main`.
+2. Each plan's migration (0035 Tasks, 0036 Gym, 0037 Settings, or the next free number) is run on live by the owner before its PR merges.
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
@@ -49,13 +50,11 @@ Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
-- Gym: a check, a rework and its charts.
 - Animations.
-- New features.
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 
 ## Open questions
-None.
+- The owner's intent: when the app is finished, the past data in the live database is cleared up to that day, so history starts then (the Tasks History card already starts on its ship day, D-074). What stays is one test account, kept for testing and changes whenever they are needed. When and how is not settled; it is a manual step the owner runs, never a command an agent runs against live.
 
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.

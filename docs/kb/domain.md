@@ -15,14 +15,14 @@ last_verified: 2026-11-29
   - **Food and health** (route `/health`; `/food` redirects there): Today (meals, water, steps), Weight, Shopping, and an Assistant tab that turns free text into logged meals.
   - **Settings:** always shown. Appearance picks Auto (follow the system), Light or Dark for this device; with the Claude flag on, the Claude card connects a Claude token. Push reminders are set on Tasks.
 - The UI has a dark and a light mode: it follows the system, or the Appearance switch in Settings (Auto, Light, Dark) kept per device. The Wishlist page is the visual reference; every page matches it. Every change can be undone: on the screen (the same control, the row's Delete, its form) or with the Undo toast (D-066). A change the screen shows in place (an add, a tick, a toggle, an in-place edit) gets no message; one toast with Undo shows at a time, with no timer; errors stay until dismissed.
-- Out of scope: other users' data, sending health data to an AI provider.
+- Out of scope: other users' data, sending health data (weight, water, steps, gym) to an AI provider.
 
 ## Domain rules
 - Price range from price: under 250 low, under 750 medium, otherwise high (`src/lib/rules.ts`).
 - Water, steps and weight are saved only for today (a past weigh-in can still be deleted, and its delete undone); meals for today and yesterday; tasks only for today, with a day of slack backwards (a page left open past midnight) and none forwards (D-036); a daily task's tick has no slack: a tick sent for another day than the server's today is refused with "The day has changed. Reload the page." ([D-052](decisions/data-storage.md)). Past days are read-only.
 - Weight is one entry per day, 20 to 500 kg.
 - Nothing is soft-deleted, except Shopping: a deleted or merged item stays off the list until the next Clear bought, which deletes it for good; a bought item that Clear bought took off the list stays for good, as history ([D-053](decisions/data-storage.md)), and only the last clear's rows can be brought back by Undo ([D-069](decisions/data-storage.md)); a task's ticks are kept per day, and a carried-over task keeps its first due date ([D-052](decisions/data-storage.md)); a gym plate set keeps the kg per plate it was logged with ([D-054](decisions/data-storage.md)); an add that merges replaces the row it merges into, under the add's id (D-040), and its Undo re-inserts the old row. Elsewhere Undo re-inserts the row under its old id.
-- No health data is ever sent to an AI provider. The Claude chat runs only through a local `claude` CLI, with the flag off on Vercel and Azure ([architecture](architecture.md), Flags).
+- No health data is ever sent to an AI provider: the food assistant may get the user's food data (nutrition targets, the day's meals and totals, past foods), never weight, water, steps or gym data ([D-086](decisions/health.md)). The Claude chat runs only through a local `claude` CLI, with the flag off on Vercel and Azure ([architecture](architecture.md), Flags).
 
 ## Glossary
 - **Space:** a task group, `personal` or `business`.

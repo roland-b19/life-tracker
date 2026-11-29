@@ -242,3 +242,8 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 - **Why:** The esbuild advisory GHSA-67mh-4wv8-2f99 reached the dev-only `@esbuild-kit/core-utils` (through `drizzle-kit`), and the only fix `npm audit` offered was a breaking downgrade of `drizzle-kit`. `package.json` now has `"overrides": { "@esbuild-kit/core-utils": { "esbuild": "^0.25.12" } }`, the esbuild version drizzle-kit itself uses. `npm audit` is clean; `drizzle-kit migrate` and `generate` still work. The owner had chosen to wait (2026-11-28); this replaces that.
 - **Rejected:** waiting for upstream (the report stays open); the downgrade (breaks drizzle-kit).
 - **Status:** active. Remove the override once drizzle-kit drops `@esbuild-kit`. Complements D-004 (dev-tool advisories never block CI).
+
+## D-090: No reminders, notifications or new pages (2026-11-29)
+- **Why:** The owner does not want reminders or notifications and wants no new page, so the feature review adds nothing app-wide: no reminders on live (a scheduler pinging a route would also keep Neon awake against its free compute hours), no health reminders, no app badge, no summaries, search, quick-add from Shortcuts or offline logging; navigation stays; no new page (the app opens on Tasks and each page shows its today). The Azure course setup keeps its push pipeline unchanged.
+- **Rejected:** cron-job.org, QStash or a daily Vercel cron sending push; a Reminders card in Settings; weigh-in and water reminders; a badge of the tasks left; a Today page across areas, a mood journal (Daylio), manual sleep logging, an insights page of correlations (Bearable, Exist), a budget page.
+- **Status:** active.
