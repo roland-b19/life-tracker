@@ -232,7 +232,7 @@ export async function getDailyMetricsHistory(userId: string, today: string) {
 /**
  * Shopping List Operations
  */
-/** The user's items still on the list; cleared ones stay (only the last Clear bought's batch, D-053) so Undo can restore them. */
+/** The user's items still on the list; cleared ones stay (for now only the last Clear bought's batch; D-053 will keep every bought one) so Undo can restore them. */
 const onList = (userId: string) => and(eq(shoppingItems.userId, userId), isNull(shoppingItems.clearedAt));
 
 /** One item on the list per name (any case) and unit (D-053): the rows an add, a restore or a unit change merges. */
@@ -676,7 +676,7 @@ export async function deleteShoppingItem(userId: string, itemId: string) {
 
 /**
  * Takes the given bought items off the list (only those: the screen may show fewer than the server holds); they stay
- * in the table so Undo can restore them. Only this batch stays (D-053): every row taken off the list before it (an
+ * in the table so Undo can restore them. For now only this batch stays (D-053 will keep every bought row): every row taken off the list before it (an
  * earlier batch, a deleted or merged item) is deleted for good.
  */
 export async function clearBoughtShoppingItems(userId: string, itemIds: string[]) {
