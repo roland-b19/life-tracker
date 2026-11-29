@@ -18,9 +18,10 @@ for (const url of [databaseUrl, process.env.DATABASE_URL_MIGRATE!]) {
 export default defineConfig({
   testDir: "tests/e2e",
   globalSetup: "./tests/global-setup.ts",
-  // Each test signs in a user of its own, so locally tests run in parallel against the one dev server and database.
-  // On GitHub's runner that load makes tests time out, so CI runs one test at a time (D-048).
-  fullyParallel: !process.env.CI,
+  // Each test signs in a user of its own, so any two tests can run at once against the one dev server and database.
+  // Locally four workers run them. On GitHub's runner four workers make tests time out, so CI runs one worker per
+  // runner and splits the tests across four shards (--shard in ci.yml); fullyParallel lets a shard split by test (D-060).
+  fullyParallel: true,
   workers: process.env.CI ? 1 : 4,
   retries: 0,
   reporter: process.env.CI ? "html" : "line",

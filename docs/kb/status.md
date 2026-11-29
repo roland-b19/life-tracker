@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 
 # Status
@@ -27,14 +27,17 @@ last_verified: 2026-11-28
 | New color palette: slate, one turquoise accent, dark and light modes with a manual switch (D-020 to D-032) | done 2026-11-27 |
 | Functional audit fixes, open copies kept in sync, the midnight rollover, no swipe navigation (D-034 to D-047) | done 2026-11-27 (parts M and A to F, the owner's round and the last edges, PR #181, all in `main`) |
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
+| Faster CI: parallel jobs, four end-to-end shards, one `checks` gate (D-060) | done 2026-11-29 (CI wall time 6 min 47 s, was 17–24 min) |
 
 ## In progress
-Nothing: only the Later list is left (the last open questions were closed on 2026-11-28).
+Nothing.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
+
+Known, tracked: two specs each timed out once in local four-worker runs while other sessions loaded the Mac (load 17–19, 2026-11-29): `gym.spec.ts:131` (start a workout, log a set, finish; `andSettle`'s wait for an answer) and the `/health` weight spec "a weight delete refused when signed out keeps the weigh-in on screen" (the signed-out toast). The owner chose to track them, not fix them with the CI change (D-060); never add retries or time waits for them.
 
 Known, waiting on upstream: `npm audit` and Dependabot report a moderate `esbuild` advisory (GHSA-67mh-4wv8-2f99) in a dev-only package that comes through `drizzle-kit` and is never in the published app. The only fix npm offers is a breaking downgrade of `drizzle-kit`, so the owner chose to wait (2026-11-28).
 
@@ -46,6 +49,7 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 - Animations.
 - New features.
 - Data storage: the database, backups, limits and what stays on the device.
+- Vitest files in parallel, one test database per worker (about 20 s off each `npm run check`; rejected for now in D-060).
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 
 ## Open questions
