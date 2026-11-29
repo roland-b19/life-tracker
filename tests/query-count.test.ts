@@ -15,6 +15,7 @@ import { db } from "@/server/db";
 import { seedUser } from "./auth";
 import { startSession } from "@/server/sessions";
 import { getExercises, getUserSplitWithDays } from "@/lib/gym";
+import { seedUpperLowerSplit } from "./split-fixture";
 import { getShoppingCategories } from "@/lib/food";
 
 const DAYS = 730; // about two years of history for one user
@@ -34,8 +35,9 @@ beforeAll(async () => {
   userId = await seedUser(`load-${randomUUID()}`);
   auth.id = userId;
   auth.sid = await startSession(userId, 180 * 24 * 60 * 60);
-  await getUserSplitWithDays(userId); // creates the routine
-  await getExercises(userId);
+  await getExercises(userId); // seeds the shared exercise catalog
+  await seedUpperLowerSplit(db.$client, userId); // a new account has an empty routine; the guard measures a full one
+  await getUserSplitWithDays(userId);
   // A first visit seeds the shopping categories and units once; the guard measures every visit after it.
   await getShoppingCategories(userId);
   await getShoppingCategories(userId, "unit");
