@@ -39,14 +39,13 @@ last_verified: 2026-11-30
 | Tasks History card and closed past days (D-074, D-075) | done 2026-11-30 (PR #201; migration 0035 ran on live 2026-11-29) |
 | Gym: next-set suggestion, PR marks, Progress chart measures, set edit, Swap and Later, the review's small fixes (D-076 to D-080) | done 2026-11-30 (PR #202; migration 0036 ran on live 2026-11-30) |
 | Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals, food-data-only assistant (D-081 to D-086) | done 2026-11-30 (PR #203; no migration) |
-| Settings: Devices card (D-088), Export card (D-087) | built on `feat/settings-review`, PR pending the owner's live migration 0037 and the merge |
+| Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
 
 ## In progress
-- The Gym plan (D-076 to D-080) is done and merged (PR #202), as is the Health plan (PR #203). The Settings plan (D-087 to D-089) is built on `feat/settings-review` (Devices, D-088, migration 0037; Export, D-087): PR pending the owner's live migration 0037 and the merge. After it no approved plan is left to build: the page-by-page review's four plans are built. The app as a whole: no reminders, notifications or new pages (D-090).
+- Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
 
 ## Next steps
-1. The owner runs migration 0037 on live.
-2. The Settings PR merges.
+None planned; a new feature starts with a plan (golden rule 6).
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
@@ -64,4 +63,4 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
-Data migrations the owner runs on live: 0037 (Settings: `user_sessions.device`, nullable) pending, to run before the Settings PR merges. 0033 to 0036 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30, 0036 on 2026-11-30).
+No migration is pending; 0033 to 0037 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30, 0036 and 0037 on 2026-11-30).
