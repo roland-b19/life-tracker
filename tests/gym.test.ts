@@ -5,8 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
 import { authState, seedUser } from "./auth";
 
-import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, progressSets, setKg, setLoad, weeksBetween, withProgress, type PlateWeights } from "@/lib/gym-progress";
-import { kgDelta } from "@/lib/number-format";
+import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, progressSets, setKg, setLoad, weeksBetween, type PlateWeights } from "@/lib/gym-progress";
 import { addDays, toISODate, weekStart } from "@/lib/format-date";
 import type { HistorySession, HistorySet } from "@/lib/gym";
 import {
@@ -23,7 +22,11 @@ import {
   getPlateWeights,
   getWorkoutSessionDetails,
   addWorkoutSet,
+  updateWorkoutSet,
   EXERCISE_GONE,
+  ALREADY_TODAY,
+  NOT_IN_ROUTINE,
+  SWAP_HAS_SETS,
 } from "@/lib/gym";
 import {
   cancelSessionAction,
@@ -36,6 +39,7 @@ import {
   deleteSetAction,
   finishSessionAction,
   addSetAction,
+  updateSetAction,
   reopenSessionAction,
   restoreDeloadWeeksAction,
   restoreSessionAction,
@@ -44,8 +48,12 @@ import {
   saveSessionNotesAction,
   saveSplitDayAction,
   addSessionAction,
+  swapExerciseAction,
+  unswapExerciseAction,
+  moveExerciseLaterAction,
+  moveExerciseBackAction,
 } from "@/actions/gym";
-import { sessionNote, type AddSetInput } from "@/lib/validations/gym";
+import { addSetSchema, sessionNote, type AddSetInput } from "@/lib/validations/gym";
 import {
   alreadyExists,
   AT_MOST_LOAD,
@@ -65,12 +73,13 @@ import {
   TWO_DECIMALS,
   WORKOUT_FINISHED,
   WORKOUT_GONE,
+  SET_GONE,
   ZERO_LOAD,
 } from "@/lib/rules";
 import { SIGNED_OUT } from "@/lib/validations/result";
 import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { refused, succeeded } from "./succeeded";
-import { setExercises } from "../app/gym/active-workout";
+import { setExercises, workoutItems } from "../app/gym/active-workout";
 import { canLog, emptyInput, inputProblem, outlierBest, type SetInput } from "../app/gym/exercise-logger";
 import { plateKgProblem } from "../app/gym/progress-panel";
 import { dayProblem, exerciseNameProblem } from "../app/gym/day-editor";
@@ -318,6 +327,12 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect(ok.anomalyReason).toBeNull();
   });
 
+  it("refuses an anomaly reason other than too heavy: nothing produces form, pain or other (D-079)", () => {
+    const input = setOf("7d9f4a52-3b8e-4c1a-9a55-6f1d2c3e4b5a", "0c2b6d1e-8a47-4f3c-b2d9-5e6a7f8c9d10");
+    expect(addSetSchema.safeParse({ ...input, anomalyReason: "too_heavy" }).success).toBe(true);
+    for (const reason of ["pain", "form", "other"]) expect(addSetSchema.safeParse({ ...input, anomalyReason: reason }).success).toBe(false);
+  });
+
   it("a workout without a routine day (from before D-039, or its day deleted) never flags a low rep count and lists the exercises of its own sets", async () => {
     const press = (await getExercises(userA)).find((e) => e.name === "Incline barbell press")!;
     const { rows } = await admin.query("INSERT INTO workout_sessions (user_id, date) VALUES ($1, $2) RETURNING id", [userA, TODAY]);
@@ -470,13 +485,8 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect(await sessionsOf(userA)).toHaveLength(1);
   });
 
-  it("trims set and workout notes, saves a blank one as null and refuses one too long", async () => {
-    const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+  it("trims workout notes, saves a blank one as null and refuses one too long", async () => {
     const session = await begin(userA);
-    const log = (setOrder: number, notes: string) => addSetAction(setOf(session.id, ex, { setOrder, notes }));
-    expect(succeeded(await log(1, `  ${"a".repeat(255)}  `)).set.notes).toBe("a".repeat(255));
-    expect(await log(2, "a".repeat(256))).toEqual(refused("Too long (max 255)"));
-    expect(succeeded(await log(2, "   ")).set.notes).toBeNull();
     const save = (from: string | null, to: string) => saveSessionNotesAction({ id: session.id, notes: { from, to } });
     expect(await save(null, "b".repeat(501))).toEqual(refused("Too long (max 500)"));
     expect(succeeded(await save(null, ` ${"b".repeat(500)}\n`)).notes).toBe("b".repeat(500));
@@ -1112,6 +1122,244 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect((await deleteWorkoutSet(userA, setA.id))?.id).toBe(setA.id);
   });
 
+  describe("editing a logged set (D-079)", () => {
+    const edit = (id: string, more: Partial<Parameters<typeof updateWorkoutSet>[1]> = {}) => ({
+      id, reps: 10, loadValue: 45, extraKg: 0, isFailure: false, isPartial: true, isGoodForm: false, ...more,
+    });
+
+    it("changes reps, load and the checks, keeps the number, time and unit, and answers the old values", async () => {
+      const target = (await trainingDay(userA)).exercises[0];
+      const session = await begin(userA);
+      await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { setOrder: 1 }));
+      const second = (await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { setOrder: 2, loadType: "plates", loadValue: 3, plateKg: 7.5 })))!;
+      authState.id = userA;
+      const res = succeeded(await updateSetAction(edit(second.id, { reps: target.minReps, loadValue: 4 })));
+      expect(res.set).toMatchObject({ id: second.id, setOrder: 2, loadType: "plates", plateKg: "7.50", loadValue: "4.00", isFailure: false, isPartial: true, isGoodForm: false });
+      expect(res.set.createdAt).toEqual(second.createdAt);
+      expect(res.previous).toMatchObject({ reps: 8, loadValue: "3.00", isFailure: true, isPartial: false, isGoodForm: true });
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets.map((s) => [s.setOrder, s.loadValue])).toEqual([[1, "40.00"], [2, "4.00"]]);
+      // Undo sends the old values to the same action
+      const back = succeeded(await updateSetAction({ ...edit(second.id), reps: res.previous.reps, loadValue: Number(res.previous.loadValue), isFailure: true, isPartial: false, isGoodForm: true }));
+      expect(back.set).toMatchObject({ reps: 8, loadValue: "3.00", setOrder: 2 });
+    });
+
+    it("sets the too-heavy flag as for a new set, and takes it away when the reps reach the target", async () => {
+      const target = (await trainingDay(userA)).exercises[0];
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, target.exerciseId, { reps: target.minReps })))!;
+      expect(set.flagAnomaly).toBe(false);
+      authState.id = userA;
+      const low = succeeded(await updateSetAction(edit(set.id, { reps: target.minReps - 1 }))).set;
+      expect([low.flagAnomaly, low.anomalyReason]).toEqual([true, "too_heavy"]);
+      const ok = succeeded(await updateSetAction(edit(set.id, { reps: target.minReps }))).set;
+      expect([ok.flagAnomaly, ok.anomalyReason]).toEqual([false, null]);
+    });
+
+    it("refuses a bad value with the set form's words, a finished workout's set, and a set that is gone", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, ex)))!;
+      authState.id = userA;
+      expect(await updateSetAction(edit(set.id, { loadValue: 0 }))).toEqual(refused(ZERO_LOAD));
+      expect(await updateSetAction(edit(set.id, { reps: 0 }))).toEqual(refused(REPS_RANGE));
+      expect(await updateSetAction(edit(randomUUID()))).toEqual(refused(SET_GONE));
+      await finishWorkoutSession(userA, { id: session.id });
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(WORKOUT_FINISHED));
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
+    });
+
+    it("allows the owner and leaves another user's set and an anonymous caller out", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      const set = (await addWorkoutSet(userA, setOf(session.id, ex)))!;
+      expect(await updateWorkoutSet(userB, edit(set.id))).toBeUndefined();
+      authState.id = userB;
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(SET_GONE));
+      authState.id = "";
+      expect(await updateSetAction(edit(set.id))).toEqual(refused(SIGNED_OUT));
+      expect((await getWorkoutSessionDetails(userA, session.id))!.sets[0]).toMatchObject({ reps: 8, loadValue: "40.00" });
+      authState.id = userA;
+      expect(succeeded(await updateSetAction(edit(set.id))).set.reps).toBe(10);
+    });
+  });
+
+  describe("Swap and Later in the open workout (D-080)", () => {
+    /** The first day's routine exercises as the catalog holds them, and the catalog's others (what Swap may pick). */
+    async function setup() {
+      const day = await trainingDay(userA);
+      const session = await begin(userA);
+      const catalog = await getExercises(userA);
+      const outside = catalog.filter((e) => !day.exercises.some((x) => x.exerciseId === e.id));
+      return { day, session, slot: day.exercises[0], other: day.exercises[1], outside };
+    }
+    const changesOf = async (sessionId: string) =>
+      (await admin.query("SELECT exercise_id, swap_exercise_id, moved_at FROM workout_session_changes WHERE session_id = $1 ORDER BY moved_at", [sessionId])).rows;
+    const swapIn = (sessionId: string, exerciseId: string, swapExerciseId: string) => ({ sessionId, exerciseId, swapExerciseId });
+    const target = (sessionId: string, exerciseId: string) => ({ sessionId, exerciseId });
+
+    it("swaps a routine exercise for this workout only: the open workout answers the substitute, the routine and the sets stay", async () => {
+      const { day, session, slot, outside } = await setup();
+      const sub = outside[0];
+      const res = succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, sub.id)));
+      expect(res.swap).toMatchObject({ exerciseId: sub.id, exerciseName: sub.name, muscleGroup: sub.muscleGroup, equipmentType: sub.equipmentType });
+      expect((await getOpenWorkoutSession(userA))!.changes).toEqual([{ exerciseId: slot.exerciseId, moved: false, swap: res.swap }]);
+      expect((await trainingDay(userA)).exercises).toEqual(day.exercises); // the routine is unchanged
+      // the substitute logs under its own exercise
+      const set = await addWorkoutSet(userA, setOf(session.id, sub.id));
+      expect(set!.exerciseId).toBe(sub.id);
+      // another swap in the same slot, or back, is refused while the substitute has sets
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[1].id))).toEqual(refused(SWAP_HAS_SETS));
+      expect(await unswapExerciseAction(target(session.id, slot.exerciseId))).toEqual(refused(SWAP_HAS_SETS));
+      await deleteWorkoutSet(userA, set!.id);
+      succeeded(await unswapExerciseAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toEqual([]);
+      expect(await changesOf(session.id)).toEqual([]); // a row that says nothing is not kept
+    });
+
+    it("flags a substitute's set under its slot's minimum reps as too heavy, new and edited, and not a set at the minimum", async () => {
+      const { session, slot, outside } = await setup();
+      const sub = outside[0];
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, sub.id)));
+      const low = (await addWorkoutSet(userA, setOf(session.id, sub.id, { reps: slot.minReps - 1 })))!;
+      expect([low.flagAnomaly, low.anomalyReason]).toEqual([true, "too_heavy"]);
+      const ok = (await addWorkoutSet(userA, setOf(session.id, sub.id, { reps: slot.minReps })))!;
+      expect([ok.flagAnomaly, ok.anomalyReason]).toEqual([false, null]);
+      const edit = (id: string, reps: number) => ({ id, reps, loadValue: 45, extraKg: 0, isFailure: false, isPartial: false, isGoodForm: true });
+      const edited = succeeded(await updateSetAction(edit(ok.id, slot.minReps - 1))).set;
+      expect([edited.flagAnomaly, edited.anomalyReason]).toEqual([true, "too_heavy"]);
+      const back = succeeded(await updateSetAction(edit(ok.id, slot.minReps))).set;
+      expect([back.flagAnomaly, back.anomalyReason]).toEqual([false, null]);
+    });
+
+    it("keeps the original's sets when it is swapped, and swaps again while the substitute has none", async () => {
+      const { session, slot, outside } = await setup();
+      await addWorkoutSet(userA, setOf(session.id, slot.exerciseId));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[1].id)));
+      const open = (await getOpenWorkoutSession(userA))!;
+      expect(open.changes.map((c) => c.swap?.exerciseId)).toEqual([outside[1].id]);
+      expect(open.sets.map((s) => s.exerciseId)).toEqual([slot.exerciseId]);
+    });
+
+    it("refuses an exercise already in today's list, one that is not the user's, a slot outside the day, and a finished workout", async () => {
+      const { session, slot, other, outside } = await setup();
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, other.exerciseId))).toEqual(refused(ALREADY_TODAY));
+      expect(await swapExerciseAction(swapIn(session.id, slot.exerciseId, slot.exerciseId))).toEqual(refused(ALREADY_TODAY));
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, outside[0].id))).toEqual(refused(ALREADY_TODAY)); // a substitute is in the list
+      await addWorkoutSet(userA, setOf(session.id, outside[2].id)); // an exercise with sets is in the list
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, outside[2].id))).toEqual(refused(ALREADY_TODAY));
+      expect(await swapExerciseAction(swapIn(session.id, outside[3].id, outside[4].id))).toEqual(refused(NOT_IN_ROUTINE));
+      const secret = await addCustomExercise(userB, { name: "Secret lift", muscleGroup: "chest", equipmentType: "barbell" });
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, secret!.id))).toEqual(refused(EXERCISE_GONE));
+      expect(await swapExerciseAction(swapIn(session.id, other.exerciseId, randomUUID()))).toEqual(refused(EXERCISE_GONE));
+      expect(await swapExerciseAction(swapIn(randomUUID(), other.exerciseId, outside[5].id))).toEqual(refused(WORKOUT_GONE));
+      await finishWorkoutSession(userA, { id: session.id });
+      for (const action of [
+        swapExerciseAction(swapIn(session.id, other.exerciseId, outside[5].id)),
+        unswapExerciseAction(target(session.id, slot.exerciseId)),
+        moveExerciseLaterAction(target(session.id, slot.exerciseId)),
+        moveExerciseBackAction(target(session.id, slot.exerciseId)),
+      ]) expect(await action).toEqual(refused(WORKOUT_FINISHED));
+      expect((await changesOf(session.id)).map((r) => r.exercise_id)).toEqual([slot.exerciseId]); // nothing changed after the finish
+    });
+
+    it("moves an exercise later and back, keeps the order of the moves, and leaves one already moved where it is", async () => {
+      const { session, day } = await setup();
+      const [a, b, c] = day.exercises;
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, a.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId))); // twice is the same move
+      expect((await getOpenWorkoutSession(userA))!.changes.map((x) => [x.exerciseId, x.moved])).toEqual([[b.exerciseId, true], [a.exerciseId, true]]);
+      succeeded(await moveExerciseBackAction(target(session.id, b.exerciseId)));
+      succeeded(await moveExerciseBackAction(target(session.id, c.exerciseId))); // back of one never moved: nothing
+      expect((await getOpenWorkoutSession(userA))!.changes.map((x) => [x.exerciseId, x.moved])).toEqual([[a.exerciseId, true]]);
+      expect(await changesOf(session.id)).toHaveLength(1);
+    });
+
+    it("a swapped and moved slot keeps both, and back from the move keeps the swap", async () => {
+      const { session, slot, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await moveExerciseBackAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toMatchObject([{ exerciseId: slot.exerciseId, moved: false, swap: { exerciseId: outside[0].id } }]);
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await unswapExerciseAction(target(session.id, slot.exerciseId)));
+      expect((await getOpenWorkoutSession(userA))!.changes).toMatchObject([{ exerciseId: slot.exerciseId, moved: true, swap: null }]);
+    });
+
+    it("a workout without a day has no slots to swap or move", async () => {
+      const session = await begin(userA);
+      await admin.query("UPDATE workout_sessions SET split_day_id = NULL WHERE id = $1", [session.id]); // an older workout has no day
+      const [any] = await getExercises(userA);
+      expect(await moveExerciseLaterAction(target(session.id, any.id))).toEqual(refused(NOT_IN_ROUTINE));
+    });
+
+    it("lists the day with each swap in the slot's place and its target, the original's sets under it, and the moved at the end", async () => {
+      const { day, session, outside } = await setup();
+      const [a, b, c] = day.exercises;
+      await addWorkoutSet(userA, setOf(session.id, a.exerciseId));
+      succeeded(await swapExerciseAction(swapIn(session.id, a.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, b.exerciseId)));
+      const open = (await getOpenWorkoutSession(userA))!;
+      const sets = open.sets.map((s) => ({ ...s, loadValue: s.loadValue, extraKg: s.extraKg }));
+      const items = workoutItems({ ...day, orderIndex: 0 } as never, sets as never, open.changes);
+      const ids = items.map((i) => i.exerciseId);
+      expect(ids.slice(0, 3)).toEqual([outside[0].id, a.exerciseId, c.exerciseId]);
+      expect(ids.at(-1)).toBe(b.exerciseId);
+      expect(ids).toHaveLength(day.exercises.length + 1);
+      const sub = items[0];
+      expect([sub.targetSets, sub.minReps, sub.maxReps, sub.swappedFrom, sub.slotExerciseId]).toEqual([a.targetSets, a.minReps, a.maxReps, a.exerciseName, a.exerciseId]);
+      expect(items.find((i) => i.exerciseId === b.exerciseId)!.moved).toBe(true);
+      // a substitute's own sets are one entry, not two
+      await addWorkoutSet(userA, setOf(session.id, outside[0].id));
+      const again = (await getOpenWorkoutSession(userA))!;
+      expect(workoutItems(day as never, again.sets as never, again.changes).filter((i) => i.exerciseId === outside[0].id)).toHaveLength(1);
+    });
+
+    it("Undo of Cancel puts the swaps and Later marks back, in order; a slot outside the day, a duplicate or another user's exercise refuses it", async () => {
+      const { day, session, slot, other, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      succeeded(await moveExerciseLaterAction(target(session.id, slot.exerciseId)));
+      succeeded(await moveExerciseLaterAction(target(session.id, other.exerciseId)));
+      const before = (await getOpenWorkoutSession(userA))!;
+      succeeded(await cancelSessionAction({ id: session.id }));
+      expect(await changesOf(session.id)).toEqual([]);
+      const undo = {
+        id: before.session.id,
+        createdAt: before.session.createdAt,
+        date: before.session.date,
+        splitDayId: before.session.splitDayId,
+        isDeload: before.session.isDeload,
+        notes: before.session.notes,
+        timerSeconds: 0,
+        timerRunning: false,
+        sets: [],
+        changes: before.changes.map((c) => ({ exerciseId: c.exerciseId, swapExerciseId: c.swap?.exerciseId ?? null, moved: c.moved })),
+      };
+      const bad = (changes: typeof undo.changes) => restoreSessionAction({ ...undo, changes });
+      const [c0] = undo.changes;
+      expect(day.exercises.length).toBeGreaterThan(2);
+      expect(await bad([{ ...c0, exerciseId: outside[1].id }])).toEqual(refused("This workout could not be restored."));
+      expect(await bad([c0, c0])).toEqual(refused("This workout could not be restored."));
+      const secret = await addCustomExercise(userB, { name: "Secret lift", muscleGroup: "chest", equipmentType: "barbell" });
+      expect(await bad([{ ...c0, swapExerciseId: secret!.id }])).toEqual(refused("This workout could not be restored."));
+      expect(await sessionsOf(userA)).toEqual([]);
+      const back = succeeded(await restoreSessionAction(undo));
+      expect(back.details.changes).toEqual(before.changes);
+    });
+
+    it("another user can neither change nor read this workout's swaps", async () => {
+      const { session, slot, outside } = await setup();
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, outside[0].id)));
+      authState.id = userB;
+      expect(await moveExerciseLaterAction(target(session.id, slot.exerciseId))).toEqual(refused(WORKOUT_GONE));
+      expect(await unswapExerciseAction(target(session.id, slot.exerciseId))).toEqual(refused(WORKOUT_GONE));
+      expect(await getWorkoutSessionDetails(userB, session.id)).toBeNull();
+      expect((await changesOf(session.id)).map((r) => r.swap_exercise_id)).toEqual([outside[0].id]);
+    });
+  });
+
   it("refuses another user's split day or custom exercise when creating a workout or logging a set", async () => {
     const dayA = (await trainingDay(userA)).id;
     const custom = await addCustomExercise(userA, { name: "Secret lift", muscleGroup: "chest", equipmentType: "barbell" });
@@ -1647,7 +1895,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       const list = await getWorkoutHistory(userA, "2026-01-01");
       expect(list.map((h) => h.date)).toEqual(["2026-11-03", "2026-11-01"]);
       expect(list[0]).toMatchObject({ durationMinutes: 55, isDeload: false });
-      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40, plateKg: null }]);
+      expect(list[0].exercises[0].sets).toEqual([{ reps: 8, loadType: "kg", load: 40, plateKg: null, isPartial: false }]);
       expect(list.some((h) => h.id === open.id)).toBe(false);
       expect((await getWorkoutHistory(userA, "2026-11-02")).map((h) => h.date)).toEqual(["2026-11-03"]);
       expect(await getWorkoutHistory(userB, "2026-01-01")).toEqual([]);
@@ -1658,12 +1906,12 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     it("joins finished and open workouts, oldest first, with names, loads and the deload flag", () => {
       const history: HistorySession[] = [
         { id: "s2", date: "2026-11-05", durationMinutes: 50, isDeload: true, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45, plateKg: null }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 6, loadType: "kg", load: 45, plateKg: null, isPartial: false }] }] },
         { id: "s1", date: "2026-11-03", durationMinutes: 55, isDeload: false, dayId: "d", dayName: "Push",
-          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null }, { reps: 7, loadType: "kg", load: 40, plateKg: null }] }] },
+          exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null, isPartial: false }, { reps: 7, loadType: "kg", load: 40, plateKg: null, isPartial: false }] }] },
       ];
       const open = { id: "s3", date: "2026-11-07", isDeload: false, splitDayId: "d", splitDayName: "Push",
-        sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5" }] };
+        sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5", isPartial: false }] };
       const sets = progressSets(history, open, new Map([["e2", "Dips"]]));
       expect(sets.map((s) => [s.date, s.setOrder, s.load])).toEqual([["2026-11-03", 1, 40], ["2026-11-03", 2, 40], ["2026-11-05", 1, 45], ["2026-11-07", 1, 12.5]]);
       expect(sets[2].isDeload).toBe(true);
@@ -1675,7 +1923,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
   describe("progress calculations", () => {
     const set = (date: string, load: number, reps: number, over: Partial<HistorySet> = {}): HistorySet => ({
       date, sessionId: "s", isDeload: false, dayId: "d", dayName: "Push", exerciseId: "e1", exerciseName: "Bench",
-      setOrder: 1, reps, loadType: "kg", load, plateKg: null, ...over,
+      setOrder: 1, reps, loadType: "kg", load, plateKg: null, isPartial: false, ...over,
     });
 
     it("finds the Sunday of a week (the week runs Sunday to Saturday)", () => {
@@ -1709,42 +1957,6 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseMeasure([set("2026-11-09", 30, 8, { isDeload: true })], "e1", rulesOf([set("2026-11-09", 30, 8, { isDeload: true })]), "reps")).toBeNull();
     });
 
-    it("compares the week after a deload week with the week before it, and never compares the deload week (GYMC-07, GYMA-18)", () => {
-      const sets = [set("2026-11-02", 100, 10), set("2026-11-09", 60, 10, { isDeload: true }), set("2026-11-12", 70, 10), set("2026-11-16", 110, 10)];
-      const weeks = dayProgress(sets, "d", rulesOf(sets));
-      expect(weeks.map((w) => w.week)).toEqual(["2026-11-01", "2026-11-15"]);
-      expect(weeks.map((w) => w.change)).toEqual([null, 10]); // 110 against 100, not against the deload week's 70
-    });
-
-    it("gives each past workout its week's kg change against the week before; none for a first week, a deload week or a session with no day", () => {
-      const sets = [
-        set("2026-11-02", 100, 10),
-        set("2026-11-09", 60, 10, { isDeload: true }),
-        set("2026-11-11", 65, 10),
-        set("2026-11-16", 110, 10),
-      ];
-      const session = (date: string, over: Partial<HistorySession> = {}): HistorySession => ({
-        id: date, date, dayId: "d", dayName: "Push", durationMinutes: 50, isDeload: false, exercises: [], ...over,
-      });
-      const [first, deload, sameWeek, after, noDay] = withProgress(
-        [session("2026-11-02"), session("2026-11-09", { isDeload: true }), session("2026-11-11"), session("2026-11-16"), session("2026-11-17", { dayId: null })],
-        sets,
-        rulesOf(sets),
-      );
-      expect(first).toMatchObject({ progress: null, deloadWeek: false }); // nothing before it
-      expect(deload).toMatchObject({ progress: null, deloadWeek: true });
-      expect(sameWeek).toMatchObject({ progress: null, deloadWeek: true }); // the whole week is a deload week
-      expect(after.progress).toBeCloseTo(10); // against the week before the deload
-      expect(after.deloadWeek).toBe(false);
-      expect(noDay.progress).toBeNull();
-      expect(kgDelta(2.5)).toBe("+2,5 kg"); // the app's number format (D-037)
-      expect(kgDelta(5)).toBe("+5 kg");
-      expect(kgDelta(-1234.5)).toBe("−1.234,5 kg");
-      expect(kgDelta(-1)).toBe("−1 kg");
-      expect(kgDelta(0)).toBe("0 kg");
-      expect(kgDelta(null)).toBe("—");
-    });
-
     it("never mixes plates and kg: extra kg is not added to plates, the chart follows the latest unit, a plate set counts in kg only with a plate weight", () => {
       expect(setLoad("kg", "40", "2.5")).toBe(42.5);
       expect(setLoad("bodyweight", "0", "10")).toBe(10);
@@ -1758,8 +1970,8 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseUnit([], "e1", none.deload)).toBeNull();
       expect(exerciseMeasure(sets, "e1", none, "reps")).toBe("plates");
       expect(exerciseSeries(sets, "e1", "plates", none)).toEqual([{ date: "2026-11-09", value: 6 }, { date: "2026-11-16", value: 7 }]);
-      // The week-over-week change reads kg only, so 60 kg to 6 plates is no "−54 kg".
-      expect(dayProgress(sets, "d", none).map((w) => w.change)).toEqual([null]);
+      // The week-over-week comparison reads kg only, so 60 kg to 6 plates is no "down".
+      expect(dayProgress(sets, "d", none).map((w) => w.counts)).toEqual([null]);
     });
 
     it("charts and compares a plate exercise in kg once 1 plate has a weight (GYMC-05)", () => {
@@ -1778,7 +1990,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
         { date: "2026-11-09", value: 60 },
         { date: "2026-11-16", value: 65 },
       ]);
-      expect(dayProgress(sets, "d", { plates, deload: new Set() }).map((w) => w.change)).toEqual([null, 0, 5]);
+      expect(dayProgress(sets, "d", { plates, deload: new Set() }).map((w) => w.counts)).toEqual([null, { up: 0, same: 1, down: 0 }, { up: 1, same: 0, down: 0 }]);
       // Another exercise's plate weight is not this one's.
       expect(exerciseSeries(sets, "e1", "kg", { plates: { e2: 10 }, deload: new Set() })).toEqual([{ date: "2026-11-02", value: 60 }]);
     });
@@ -1799,7 +2011,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(exerciseSeries(sets, "e1", "kg", none)).toEqual([]);
       expect(setKg(bw("2026-11-02", 0, 12), {})).toBeNull();
       const added = [bw("2026-11-02", 0, 12), bw("2026-11-09", 5, 8), bw("2026-11-16", 7.5, 8)];
-      expect(dayProgress(added, "d", none).map((w) => w.change)).toEqual([null, 2.5]);
+      expect(dayProgress(added, "d", none).map((w) => w.counts)).toEqual([null, { up: 1, same: 0, down: 0 }]);
     });
 
     it("counts whole calendar weeks between dates, Sunday to Saturday", () => {
@@ -1807,20 +2019,6 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(weeksBetween("2026-11-14", "2026-11-15")).toBe(1); // Saturday to the next Sunday
       expect(weeksBetween("2026-11-22", "2026-11-08")).toBe(-2);
       expect(weeksBetween("2026-03-25", "2026-04-02")).toBe(1); // across a clock change
-    });
-
-    it("averages the week-over-week kg change across exercises", () => {
-      const sets = [
-        set("2026-11-02", 100, 10, { exerciseId: "e1" }),
-        set("2026-11-09", 110, 10, { exerciseId: "e1" }), // +10 kg
-        set("2026-11-02", 50, 10, { exerciseId: "e2" }),
-        set("2026-11-09", 50, 12, { exerciseId: "e2" }), // no change
-        set("2026-11-09", 30, 8, { exerciseId: "e3" }), // no previous week: not counted
-      ];
-      const [first, second] = dayProgress(sets, "d", none);
-      expect(first).toEqual({ week: "2026-11-01", change: null });
-      expect(second.change).toBeCloseTo(5);
-      expect(dayProgress(sets, "other", none)).toEqual([]);
     });
   });
 

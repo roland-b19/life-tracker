@@ -1,3 +1,4 @@
+import type { SessionChange } from "@/lib/gym";
 import { formatAmount } from "@/lib/number-format";
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -35,6 +36,17 @@ export interface ExerciseItem {
   minReps: number;
   maxReps: number;
   orderIndex: number;
+}
+
+/**
+ * An exercise of the open workout as the screen lists it (D-080): a routine slot, or its substitute (`swappedFrom` names
+ * the routine exercise) with the slot's target; `slotExerciseId` is the routine exercise Swap and Later change (null for
+ * an exercise that is only in the workout through its sets).
+ */
+export interface WorkoutItem extends ExerciseItem {
+  slotExerciseId: string | null;
+  swappedFrom: string | null;
+  moved: boolean;
 }
 
 export interface SplitDay {
@@ -75,7 +87,6 @@ export interface WorkoutSetData {
   isGoodForm: boolean;
   flagAnomaly: boolean;
   anomalyReason?: string | null;
-  notes?: string | null;
   createdAt?: Date | string;
 }
 
@@ -95,6 +106,8 @@ export interface ActiveSessionData {
   splitDayName?: string;
   /** The workout's notes as the server holds them (saved on their own, D-040). */
   notes?: string | null;
+  /** The routine exercises swapped or moved to the end for this workout (D-080). */
+  changes: SessionChange[];
   sets: WorkoutSetData[];
 }
 

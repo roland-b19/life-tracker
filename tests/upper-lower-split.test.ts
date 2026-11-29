@@ -45,6 +45,19 @@ describe("the Upper / Lower routine fixture", () => {
     expect(await exerciseCount(userA)).toBe(7 + 6 + 7 + 6 + 6);
   });
 
+  it("puts the squat and the seated curl in the routine, not the other lift of each pair", async () => {
+    await ensureDefaultExercises();
+    expect(await seedUpperLowerSplit(admin, userA)).toBe("seeded");
+    const { rows } = await admin.query(
+      "SELECT DISTINCT e.name FROM workout_split_day_exercises x JOIN workout_split_days d ON d.id = x.split_day_id JOIN exercises e ON e.id = x.exercise_id WHERE d.user_id = $1",
+      [userA],
+    );
+    const names = rows.map((r) => r.name as string);
+    expect(names).toEqual(expect.arrayContaining(["Barbell squat", "Seated hamstring curl"]));
+    expect(names).not.toContain("Leg press");
+    expect(names).not.toContain("Lying hamstring curl");
+  });
+
   it("keeps a routine that has exercises and seeds only once", async () => {
     await ensureDefaultExercises();
     expect(await seedUpperLowerSplit(admin, userA)).toBe("seeded");

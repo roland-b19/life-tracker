@@ -15,13 +15,19 @@ import { useOnce } from "../components/once";
 import { useRefreshesSent } from "../providers";
 import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
-import { emptyInput, canLog, UNCHECKED, type SetInput } from "./exercise-logger";
-import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutSetData, WorkoutTimer } from "./types";
+import { canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
+import type { SessionChange } from "@/lib/gym";
+import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutItem, WorkoutSetData, WorkoutTimer } from "./types";
 import {
   cancelSessionAction,
   deleteSetAction,
   finishSessionAction,
   addSetAction,
+  updateSetAction,
+  moveExerciseBackAction,
+  moveExerciseLaterAction,
+  swapExerciseAction,
+  unswapExerciseAction,
   pauseSessionAction,
   reopenSessionAction,
   restoreSessionAction,
@@ -151,6 +157,8 @@ export function useWorkout({
   const [openEx, setOpenEx] = useState<string[]>([]);
   // Per-exercise quick log input state
   const [inputStates, setInputStates] = useState<Record<string, SetInput>>({});
+  // The logged set being edited, with the form's values (one at a time); the set form shows it instead of the new set.
+  const [edit, setEdit] = useState<{ id: string; input: SetInput } | null>(null);
   const clock = useClock((activeSession ?? paused)?.timer);
   // After a NOTES_CHANGED refusal, the page's next server data holds the other device's notes (every answer brings a
   // refresh, D-034). The next save changes from them, so it is not refused again. The field shows their notes, a space
@@ -215,7 +223,7 @@ export function useWorkout({
     write(async () => {
       const res = await addSessionAction({ id: crypto.randomUUID(), splitDayId: day.id, isDeload: isDeloadMode }).catch(() => null);
       if (!res?.success) return warn(res?.error ?? failed);
-      const { session, sets, timer, from, splitDayName: name } = res;
+      const { session, sets, changes, timer, from, splitDayName: name } = res;
       const started: ActiveSessionData = {
         id: session.id,
         timer,
@@ -225,6 +233,7 @@ export function useWorkout({
         splitDayId: session.splitDayId,
         splitDayName: name,
         notes: session.notes,
+        changes,
         sets,
       };
       showDay(session.splitDayId);
@@ -252,11 +261,11 @@ export function useWorkout({
 
   // The server numbers the set (D-040): two pages logging into one workout never repeat a number. The checks go back to
   // unchecked for the next set (D-039); reps and value stay, for straight sets. The new set shows on screen, and its
-  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast.
-  function logSet(exercise: ExerciseItem, spot?: Element | null) {
+  // Delete takes it back, so it has no toast (D-066); a set below its target, likely a typo, gets an Undo toast. `state` is
+  // the form as shown, the suggestion (D-076) included.
+  function logSet(exercise: ExerciseItem, state: SetInput, spot?: Element | null) {
     const session = activeSession;
     if (!session) return;
-    const state = inputStates[exercise.exerciseId] || emptyInput(exercise);
     if (!canLog(state)) return; // the button stays disabled until the set is complete
     const failed = "Failed to add set";
     write(async () => {
@@ -271,7 +280,6 @@ export function useWorkout({
         isFailure: state.isFailure,
         isPartial: state.isPartial,
         isGoodForm: state.isGoodForm,
-        notes: state.notes || undefined,
       }).catch(() => null);
       if (!res?.success) return refused(session.id, res?.error ?? failed);
       const logged: WorkoutSetData = {
@@ -291,7 +299,6 @@ export function useWorkout({
         isGoodForm: res.set.isGoodForm,
         flagAnomaly: res.set.flagAnomaly,
         anomalyReason: res.set.anomalyReason,
-        notes: res.set.notes,
         createdAt: res.set.createdAt,
       };
       setOpen((prev) => (prev?.id === session.id ? { ...prev, sets: [...prev.sets, logged] } : prev));
@@ -352,7 +359,6 @@ export function useWorkout({
               isGoodForm: set.isGoodForm,
               flagAnomaly: set.flagAnomaly,
               anomalyReason: set.anomalyReason as AnomalyReason,
-              notes: set.notes || undefined,
             }).catch(() => null);
             // A set logged meanwhile may have taken its number: the server gives it the next one.
             if (res?.success) putBackSet({ ...set, setOrder: res.set.setOrder, plateKg: res.set.plateKg });
@@ -368,6 +374,122 @@ export function useWorkout({
       },
       spot,
     );
+  }
+
+  /** The values an edit sends for a set (the server's answer, or the set as it was): the Undo of an edit sends the old ones. */
+  const updateOf = (set: Pick<WorkoutSetData, "id" | "reps" | "loadValue" | "extraKg" | "isFailure" | "isPartial" | "isGoodForm">) => ({
+    id: set.id,
+    reps: set.reps,
+    loadValue: Number(set.loadValue),
+    extraKg: Number(set.extraKg),
+    isFailure: set.isFailure,
+    isPartial: set.isPartial,
+    isGoodForm: set.isGoodForm,
+  });
+  /** The set with the values the server answered. */
+  const withValues = (set: WorkoutSetData, row: Omit<WorkoutSetData, "exerciseId" | "setOrder" | "loadType">): WorkoutSetData => ({
+    ...set,
+    reps: row.reps,
+    loadValue: row.loadValue,
+    extraKg: row.extraKg,
+    isFailure: row.isFailure,
+    isPartial: row.isPartial,
+    isGoodForm: row.isGoodForm,
+    flagAnomaly: row.flagAnomaly,
+    anomalyReason: row.anomalyReason,
+  });
+
+  function startEdit(set: WorkoutSetData) {
+    setEdit({ id: set.id, input: inputOfSet(set) });
+  }
+
+  /**
+   * Save of an edited set: the server checks it as a new one (the too-heavy flag) and answers the set and the values it
+   * had. The new values show at once, and the Undo toast sends the old ones to the same action (D-066); a set deleted or
+   * a workout finished meanwhile is refused with its reason.
+   */
+  function saveEdit(spot?: Element | null) {
+    const session = activeSession;
+    const set = edit && session?.sets.find((s) => s.id === edit.id);
+    if (!session || !edit || !set) return;
+    const state = edit.input;
+    if (!canLog(state)) return; // the button stays disabled until the set is complete
+    const failed = "Failed to save the set";
+    write(async () => {
+      const res = await updateSetAction({ ...updateOf(set), reps: Number(state.reps), loadValue: Number(state.loadValue || 0), isFailure: state.isFailure, isPartial: state.isPartial, isGoodForm: state.isGoodForm }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      const saved = withValues(set, res.set);
+      putBackSet(saved);
+      setEdit(null);
+      showToast({
+        message: `Saved set ${set.setOrder}`,
+        type: "success",
+        touches: [`workout_sets:${set.id}`],
+        onUndo: undoWith(
+          showToast,
+          async () => {
+            const back = await updateSetAction(updateOf(res.previous)).catch(() => null);
+            if (back?.success) putBackSet(withValues(saved, back.set));
+            return back;
+          },
+          (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
+        ),
+      });
+    }, failed, spot);
+  }
+
+  /**
+   * Swap, Swap back, Later and Back (D-080): each is one write of the workout, undone by its own control, so no toast
+   * (D-066). The screen shows the server's answer; the other open copies see it on their next refresh.
+   */
+  const setChange = (sessionId: string, slot: string, change: (own: SessionChange) => SessionChange) =>
+    setOpen((prev) => {
+      if (prev?.id !== sessionId) return prev;
+      const next = change(prev.changes.find((c) => c.exerciseId === slot) ?? { exerciseId: slot, swap: null, moved: false });
+      const others = prev.changes.filter((c) => c.exerciseId !== slot);
+      return { ...prev, changes: next.swap || next.moved ? [...others, next] : others }; // a moved one comes last: the order of the moves
+    });
+
+  function swap(item: WorkoutItem, to: string, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to swap the exercise";
+    write(async () => {
+      const res = await swapExerciseAction({ sessionId: session.id, exerciseId: slot, swapExerciseId: to }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, swap: res.swap }));
+      setOpenEx((o) => (o.includes(to) ? o : [...o, to]));
+      changed(touchesOf(session.id));
+    }, failed, spot);
+  }
+
+  function swapBack(item: WorkoutItem, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to swap back";
+    write(async () => {
+      const res = await unswapExerciseAction({ sessionId: session.id, exerciseId: slot }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, swap: null }));
+      setOpenEx((o) => (o.includes(slot) ? o : [...o, slot]));
+      changed(touchesOf(session.id));
+    }, failed, spot);
+  }
+
+  /** Later (`moved`) or Back: the exercise goes to the end of the list, or returns to its place. */
+  function move(item: WorkoutItem, moved: boolean, spot?: Element | null) {
+    const session = activeSession;
+    const slot = item.slotExerciseId;
+    if (!session || !slot) return;
+    const failed = "Failed to move the exercise";
+    write(async () => {
+      const res = await (moved ? moveExerciseLaterAction : moveExerciseBackAction)({ sessionId: session.id, exerciseId: slot }).catch(() => null);
+      if (!res?.success) return refused(session.id, res?.error ?? failed);
+      setChange(session.id, slot, (c) => ({ ...c, moved }));
+      changed(touchesOf(session.id));
+    }, failed, spot);
   }
 
   /** Shows the notes the server holds: the field's text and what the next save changes from. */
@@ -495,8 +617,8 @@ export function useWorkout({
           isGoodForm: x.isGoodForm,
           flagAnomaly: x.flagAnomaly,
           anomalyReason: x.anomalyReason as AnomalyReason,
-          notes: x.notes,
         })),
+        changes: snap.changes.map((c) => ({ exerciseId: c.exerciseId, swapExerciseId: c.swap?.exerciseId ?? null, moved: c.moved })),
       });
       if (!res.success) return res;
       const { session, sets } = res.details;
@@ -511,6 +633,7 @@ export function useWorkout({
           splitDayId: session.splitDayId,
           splitDayName: snap.splitDayName,
           notes: session.notes,
+          changes: res.details.changes,
           sets,
         },
       };
@@ -597,7 +720,14 @@ export function useWorkout({
     start,
     toggleTimer,
     logSet,
+    edit,
+    setEdit,
+    startEdit,
+    saveEdit,
     deleteSet,
+    swap,
+    swapBack,
+    move,
     exit,
     resume,
     cancel,

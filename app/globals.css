@@ -677,6 +677,10 @@ main {
   gap: 0.25rem;
 }
 
+/* Swap and Later, and the picker Swap opens, under the exercise's target (D-080) */
+.exercise-actions { display: flex; gap: 0.5rem; }
+.exercise-swap { display: grid; gap: 0.5rem; justify-items: start; width: 100%; }
+
 .set-input-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)); /* Reps, Value, Unit: one row, equal widths */

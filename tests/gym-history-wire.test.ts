@@ -4,7 +4,7 @@ import { addSetSchema } from "@/lib/validations/gym";
 import type { HistoryEntry } from "@/lib/gym-progress";
 
 type Set = HistoryEntry["exercises"][number]["sets"][number];
-const set = (over: Partial<Set> = {}): Set => ({ reps: 8, loadType: "kg", load: 60, plateKg: null, ...over });
+const set = (over: Partial<Set> = {}): Set => ({ reps: 8, loadType: "kg", load: 60, plateKg: null, isPartial: false, ...over });
 const session = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
   id: "s1",
   date: "2026-11-02",
@@ -27,7 +27,7 @@ describe("the compact Gym history (D-063)", () => {
           { id: "press", name: "Leg press", sets: [set({ loadType: "plates", load: 7, plateKg: null }), set({ loadType: "plates", load: 8, plateKg: 10 })] },
           { id: "pullup", name: "Pull-up", sets: [set({ loadType: "bodyweight", load: 0 }), set({ loadType: "bodyweight", load: 5, reps: 5 })] },
         ],
-        progress: 2.5,
+        progress: { up: 2, same: 1, down: 0 },
       }),
     ];
     expect(decodeHistory(encodeHistory(history))).toEqual(history);
@@ -39,6 +39,13 @@ describe("the compact Gym history (D-063)", () => {
       [8, 60, 1],
       [8, 60, 1, 12.5],
     ]);
+  });
+
+  it("sends a Partial set with a 5th element and keeps it Partial", () => {
+    const history = [session({ exercises: [{ id: "e", name: "E", sets: [set({ isPartial: true }), set({ loadType: "plates", plateKg: 10, isPartial: true }), set()] }] })];
+    const wire = encodeHistory(history);
+    expect(wire.sessions[0].exercises[0][1]).toEqual([[8, 60, 0, null, 1], [8, 60, 1, 10, 1], [8, 60, 0]]);
+    expect(decodeHistory(wire)).toEqual(history);
   });
 
   it("round-trips a session with no day and a deload week", () => {

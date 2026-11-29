@@ -10,6 +10,9 @@ import {
   addSessionSchema,
   finishSessionSchema,
   addSetSchema,
+  changeExerciseSchema,
+  swapExerciseSchema,
+  updateSetSchema,
   restoreDeloadWeeksSchema,
   restoreSessionSchema,
   saveDeloadWeeksSchema,
@@ -30,6 +33,11 @@ import {
   deleteWorkoutSet,
   finishWorkoutSession,
   addWorkoutSet,
+  updateWorkoutSet,
+  swapExercise,
+  unswapExercise,
+  moveExerciseLater,
+  moveExerciseBack,
   reopenWorkoutSession,
   restoreDeloadWeeks,
   restoreWorkoutSession,
@@ -141,6 +149,51 @@ export async function addSetAction(rawInput: unknown) {
     const set = await addWorkoutSet(userId, addSetSchema.parse(rawInput));
     if (!set) throw new Refusal("This set could not be saved.");
     return { set };
+  });
+}
+
+/** Edit of a logged set of the open workout, and the Undo of that edit (it sends the old values); answers the set and the values it had. */
+export async function updateSetAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    const updated = await updateWorkoutSet(userId, updateSetSchema.parse(rawInput));
+    if (!updated) throw new Refusal(SET_GONE);
+    return updated;
+  });
+}
+
+/** Swap of a routine exercise for another, for the open workout only (D-080); answers the substitute. Its own control undoes it. */
+export async function swapExerciseAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    return { swap: await swapExercise(userId, swapExerciseSchema.parse(rawInput)) };
+  });
+}
+
+/** Swap back: the routine exercise returns while the substitute has no sets. */
+export async function unswapExerciseAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await unswapExercise(userId, changeExerciseSchema.parse(rawInput));
+    return {};
+  });
+}
+
+/** Later: the exercise moves to the end of today's list (D-080). */
+export async function moveExerciseLaterAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await moveExerciseLater(userId, changeExerciseSchema.parse(rawInput));
+    return {};
+  });
+}
+
+/** Back: the exercise returns to its routine place. */
+export async function moveExerciseBackAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    await moveExerciseBack(userId, changeExerciseSchema.parse(rawInput));
+    return {};
   });
 }
 

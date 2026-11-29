@@ -1,8 +1,7 @@
 "use client";
 
 import { formatDMY } from "@/lib/format-date";
-import { type HistoryEntry } from "@/lib/gym-progress";
-import { kgDelta } from "@/lib/number-format";
+import type { HistoryEntry } from "@/lib/gym-progress";
 import { useState } from "react";
 import { Badge, Card, EmptyNote } from "../components/blocks";
 import { useFolded } from "../components/categories-card";
@@ -11,7 +10,7 @@ import { ListBox, useMoreDialog } from "../components/lists";
 import { setText } from "./types";
 
 /** Finished workouts, newest first, each opening into its exercises and sets; More shows them all in a dialog. */
-export function HistoryCard({ history }: { history: HistoryEntry[] }) {
+export function HistoryCard({ history, records }: { history: HistoryEntry[]; records: Set<string> }) {
   const [isFolded, toggleFolded] = useFolded("gym");
   const [openId, setOpenId] = useState<string | null>(null);
   // One workout's row, in the card and in More's dialog; the dialog's rows name their details with their own ids, as
@@ -30,6 +29,7 @@ export function HistoryCard({ history }: { history: HistoryEntry[] }) {
           <span className="history-entry-head">
             <strong>{h.dayName ?? "Workout"}</strong>
             {h.isDeload && <Badge kind="rest">Deload</Badge>}
+            {records.has(h.id) && <Badge kind="info">PR</Badge>}
             <span className="muted number-tabular history-entry-side">{formatDMY(h.date)}</span>
             <ChevronRightIcon size={14} className="history-chevron" aria-hidden />
           </span>
@@ -37,7 +37,7 @@ export function HistoryCard({ history }: { history: HistoryEntry[] }) {
             {h.deloadWeek
               ? "Deload week, left out of progress"
               : h.progress !== null
-                ? `Weight ${kgDelta(h.progress)} vs the week before`
+                ? `${h.progress.up} ↑ · ${h.progress.same} = · ${h.progress.down} ↓ vs the week before`
                 : "Nothing to compare with yet"}
           </span>
         </button>

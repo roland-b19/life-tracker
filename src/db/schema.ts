@@ -201,6 +201,7 @@ export const workoutSets = pgTable(
     isGoodForm: boolean("is_good_form").default(true).notNull(),
     flagAnomaly: boolean("flag_anomaly").default(false).notNull(),
     anomalyReason: varchar("anomaly_reason", { length: 50 }),
+    // Unused: nothing writes or reads set notes (D-079); the column stays because migrations are additive.
     notes: varchar("notes", { length: 255 }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -213,6 +214,34 @@ export const workoutSets = pgTable(
     check("workout_sets_extra_kg_non_negative", sql`${table.extraKg} >= 0`),
     foreignKey({
       name: "workout_sets_session_owner_fk",
+      columns: [table.sessionId, table.userId],
+      foreignColumns: [workoutSessions.id, workoutSessions.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/**
+ * Swap and Later in an open workout (D-080): one row per routine exercise changed for this workout only. `exerciseId`
+ * is the routine slot's exercise; `swapExerciseId` is its substitute (null when only moved); `movedAt` sends it to the
+ * end of today's list (null = routine place). Deleting the substitute exercise nulls the swap and keeps the row. The routine itself is never changed.
+ */
+export const workoutSessionChanges = pgTable(
+  "workout_session_changes",
+  {
+    sessionId: uuid("session_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id")
+      .notNull()
+      .references(() => exercises.id, { onDelete: "cascade" }),
+    swapExerciseId: uuid("swap_exercise_id").references(() => exercises.id, { onDelete: "set null" }),
+    movedAt: timestamp("moved_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.exerciseId] }),
+    foreignKey({
+      name: "workout_session_changes_session_owner_fk",
       columns: [table.sessionId, table.userId],
       foreignColumns: [workoutSessions.id, workoutSessions.userId],
     }).onDelete("cascade"),

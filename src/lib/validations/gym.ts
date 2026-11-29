@@ -28,14 +28,6 @@ const weight = (max: number, tooBig?: string) => z.number().min(0, NOT_NEGATIVE)
 /** How far a set's time may sit outside its workout (before its start, after now): the device's clock may run a little off. */
 export const SET_TIME_SKEW_MS = 60_000;
 
-/** A note: trimmed, at most `max` characters, and null when nothing visible is left. */
-const note = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((s) => (visible(s) ? s : null))
-    .nullish();
 
 /**
  * A workout's notes as the server saves them (trimmed; null when nothing visible is left), by `sessionNoteValue`, the
@@ -70,8 +62,7 @@ const setFields = z.object({
   isPartial: z.boolean().default(false),
   isGoodForm: z.boolean().default(true),
   flagAnomaly: z.boolean().default(false),
-  anomalyReason: z.enum(["too_heavy", "pain", "form", "other"]).optional().nullable(),
-  notes: note(GYM_LIMITS.setNotes),
+  anomalyReason: z.enum(["too_heavy"]).optional().nullable(),
 });
 
 /** "1 plate = X kg" for one exercise (D-038): above 0, the column's two decimals; null clears it (the Undo of a first save). */
@@ -87,6 +78,19 @@ export const savePlateWeightSchema = z.object({
 export const addSetSchema = setFields
   .extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })
   .refine((s) => s.loadType === "bodyweight" || s.loadValue > 0, { message: ZERO_LOAD, path: ["loadValue"] });
+
+/**
+ * An edit of a logged set: the fields the set form changes. The set keeps its number, time, unit and plate kg; the
+ * server decides the too-heavy flag. Undo sends the values the edit answered. A kg or plates set needs a load above 0
+ * (the server knows the set's unit).
+ */
+export const updateSetSchema = setFields.pick({ reps: true, loadValue: true, extraKg: true, isFailure: true, isPartial: true, isGoodForm: true }).extend({ id: uuid });
+
+/** Swap of a routine exercise of the open workout for another exercise (this workout only, D-080). */
+export const swapExerciseSchema = z.object({ sessionId: uuid, exerciseId: uuid, swapExerciseId: uuid });
+
+/** Swap back, Later and Back: the routine exercise of the open workout they change (D-080). */
+export const changeExerciseSchema = swapExerciseSchema.pick({ sessionId: true, exerciseId: true });
 
 // The server files a workout on its own today (D-054); a `date` sent by an older page is dropped here.
 export const addSessionSchema = z.object({
@@ -137,6 +141,8 @@ export const restoreSessionSchema = z.object({
   // The plate kg each plate set was logged with (D-054), as the delete answered it; the same bound as the exercise's own
   // plate weight, and only for the caller's own rows, which are all this ever writes.
   sets: z.array(setFields.omit({ sessionId: true }).required({ setOrder: true }).extend({ plateKg: savePlateWeightSchema.shape.kg.optional() })).max(300),
+  // The workout's swaps and Later marks (D-080), in the order they show; a slot once, `swapExerciseId` null for a move only.
+  changes: z.array(z.object({ exerciseId: uuid, swapExerciseId: uuid.nullable(), moved: z.boolean() })).max(60).default([]),
 });
 
 export const addCustomExerciseSchema = z.object({
@@ -172,6 +178,9 @@ export const saveSplitDaySchema = z.object({
 });
 
 export type AddSetInput = z.infer<typeof addSetSchema>;
+export type UpdateSetInput = z.infer<typeof updateSetSchema>;
+export type SwapExerciseInput = z.infer<typeof swapExerciseSchema>;
+export type ChangeExerciseInput = z.infer<typeof changeExerciseSchema>;
 export type AddSessionInput = z.infer<typeof addSessionSchema>;
 export type RestoreSessionInput = z.infer<typeof restoreSessionSchema>;
 export type FinishSessionInput = z.infer<typeof finishSessionSchema>;

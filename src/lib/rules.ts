@@ -48,7 +48,6 @@ export const GYM_LIMITS = {
   extra: 300,
   plateKg: 100,
   sets: 50,
-  setNotes: 255,
   sessionNotes: 500,
   exerciseName: 120,
   dayName: 100,

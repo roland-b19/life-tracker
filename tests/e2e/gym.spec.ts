@@ -225,6 +225,35 @@ test("a signed-in user starts a workout, logs a set and finishes it, each taken 
   await expect(history(page).getByText("5 × 60 kg")).toBeVisible();
 });
 
+// D-079: the small workout fixes: one Start, "2/2" sets against the target, "(failure)", the Deload switch hidden and
+// "Done" for a day finished this week.
+test("a training day has one Start, the workout shows its sets against the target and the failure set says so, and a finished day shows Done", async ({
+  signedInPage: page,
+}) => {
+  await openGym(page);
+  await expect(page.getByRole("button", { name: `Start ${DAY}`, exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Training days" }).getByText("Done", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toBeVisible();
+
+  await startWorkout(page, DAY);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toHaveCount(0);
+  const exercise = page.locator(".workout-exercise-card").filter({ has: page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }) });
+  await expect(exercise.getByText("0/2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Value").fill("60");
+  await page.getByLabel("True failure (0 RIR)").check();
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await page.keyboard.press("Shift");
+  await expect(exercise.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Set 1: 5 × 60 kg \(failure\)/)).toBeVisible();
+
+  await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
+  await expect(page.getByText(/^Finished the workout/)).toBeVisible();
+  await openGym(page);
+  await expect(page.getByRole("checkbox", { name: "Deload session" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Training days" }).getByText("Done", { exact: true })).toHaveCount(1);
+});
+
 test("a signed-in user cancels a workout and its sets, with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openGym(page);
   await startWorkout(page, DAY);
@@ -1317,7 +1346,7 @@ test("the day editor's search narrows the exercises to add, with spaces, case an
 
   // The routine's own Bayesian curl is not offered again.
   await search.fill("  CURL.");
-  await expect(options).toHaveText(["Dumbbell curl", "Incline curl", "Seated/lying hamstring curl"]);
+  await expect(options).toHaveText(["Dumbbell curl", "Incline curl", "Lying hamstring curl", "Seated hamstring curl"]);
   await search.fill("nothing like this");
   await expect(editor.getByText("No exercise matches.")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Add exercise" })).toBeHidden();
@@ -1648,6 +1677,180 @@ test("a set below its target shows a toast whose Undo takes it away, and Finish 
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
   await expect(undoIn(page, "Finished the workout")).toBeVisible();
   await expect(added).toHaveCount(0);
+});
+
+// D-079: a logged set of the open workout is edited in the set form; it keeps its number, the server flags it as for a
+// new set, and the Undo toast puts the old values back.
+test("editing a set keeps its number, flags it below the target, and Undo puts the old values back, also after a reload", async ({ signedInPage: page }) => {
+  const edited = /Set 1: 3 × 62[.,]5 kg/;
+  await openGym(page);
+  await startWorkout(page, DAY);
+  await logSet(page);
+  await expect(page.getByText(SET_LINE)).toBeVisible();
+
+  // Cancel edit leaves the set as it was and the form back to a new set's.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await expect(page.getByLabel("Value")).toHaveValue("60");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("5");
+  await expect(page.getByLabel("Unit")).toBeDisabled();
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(page.getByRole("button", { name: "Log set" })).toBeVisible();
+  await expect(page.getByText(SET_LINE)).toBeVisible();
+
+  // Save: the same set, new values, flagged below its target, with an Undo toast and no second set.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("3");
+  await page.getByLabel("Value").fill("62.5");
+  await andSettle(page, () => page.getByRole("button", { name: "Save set 1" }).click());
+  await expect(page.getByText(edited)).toBeVisible();
+  await expect(page.getByText("Too heavy")).toBeVisible();
+  await expect(page.getByText(/^Set \d+:/)).toHaveCount(1);
+  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log set" })).toBeVisible();
+  await expect(undoIn(page, "Saved set 1")).toBeVisible();
+  await openGym(page);
+  await banner(page).getByRole("button", { name: "Resume" }).click();
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await expect(page.getByText(edited)).toBeVisible();
+
+  // Edit again, and Undo that edit: the old values come back, the flag goes.
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("5");
+  await andSettle(page, () => page.getByRole("button", { name: "Save set 1" }).click());
+  await expect(page.getByText("Too heavy")).toBeHidden();
+  await page.keyboard.press("Shift"); // ends the save's tap burst (D-043)
+  await andSettle(page, () => undoIn(page, "Saved set 1").click());
+  await expect(page.getByText(edited)).toBeVisible();
+  await expect(page.getByText("Too heavy")).toBeVisible();
+});
+
+// D-076: the set form starts at the suggestion from the last normal workout (a deload session after it is left out, for
+// "Last time" too), and the owner can still change it.
+test("the set form starts at the suggestion, from the last workout that was not a deload one, and a first-time exercise starts empty", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -10), exercise: EXERCISE, load: 60, reps: 6 },
+    { date: addDays(today, -3), exercise: EXERCISE, load: 40, reps: 8, deload: true },
+  ]);
+  await startWorkout(page, DAY);
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  await expect(page.getByText(/^Last time · /)).toBeVisible();
+  await expect(page.getByText("6 × 60 kg", { exact: true })).toBeVisible();
+  await expect(page.getByText("8 × 40 kg")).toBeHidden();
+  await expect(page.getByText("Suggested: 60 kg × 7", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Value")).toHaveValue("60");
+  await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("7");
+
+  // The form can be changed, and logs what it shows.
+  await page.getByLabel("Reps", { exact: true }).fill("8");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.getByText(/Set 1: 8 × 60 kg/)).toBeVisible();
+
+  // An exercise never done before starts as before: min reps, no load, no suggestion.
+  await page.getByRole("button", { name: `Show ${FLY}`, exact: true }).click();
+  const fly = page.locator(".workout-exercise-card").filter({ has: page.getByRole("button", { name: `Show ${FLY}`, exact: true }) });
+  await expect(fly.getByLabel("Value")).toHaveValue("");
+  await expect(page.getByText(/^Suggested:/)).toHaveCount(1); // the first exercise's own line only
+});
+
+// D-077: a set above the best load, or with more reps at a load, is marked PR as soon as it is logged and its workout
+// is marked in History; a set that only ties the best, and a Partial set, are not.
+test("a set that beats the best is marked PR, and so is its workout in History", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -10), exercise: EXERCISE, load: 60, reps: 6 },
+    { date: addDays(today, -3), exercise: EXERCISE, load: 62.5, reps: 6 },
+  ]);
+  // The first workout of the exercise is never a PR; the heavier second one is.
+  await expect(history(page).getByText("PR", { exact: true })).toHaveCount(1);
+
+  await startWorkout(page, DAY);
+  await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
+  const setRow = (n: number) => page.locator(".set-list .entry-row").filter({ hasText: `Set ${n}:` });
+  const log = async (reps: string, load: string, partial = false) => {
+    await page.getByLabel("Reps", { exact: true }).fill(reps);
+    await page.getByLabel("Value").fill(load);
+    if (partial) await page.getByLabel("Partial reps at end").check();
+    await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  };
+  await log("6", "65"); // heavier than the best
+  await expect(setRow(1).getByText("PR", { exact: true })).toBeVisible();
+  await log("6", "65"); // ties the set before it
+  await expect(setRow(2)).toBeVisible();
+  await expect(setRow(2).getByText("PR", { exact: true })).toHaveCount(0);
+  await log("8", "70", true); // a Partial set never is
+  await expect(setRow(3)).toContainText("(partials)");
+  await expect(setRow(3).getByText("PR", { exact: true })).toHaveCount(0);
+
+  // Ends Log set's tap burst (D-043): Finish Workout lies where Log set was, with three sets on screen.
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
+  await expect(history(page).getByText("3 workouts", { exact: true })).toBeVisible();
+  await expect(history(page).getByText("PR", { exact: true })).toHaveCount(2);
+});
+
+// D-080: Swap and Later for a busy machine are kept on the server with the open workout, so a reload and another device
+// see them, and the routine itself is never changed.
+test("Swap and Later reorder the open workout, survive a reload, show on a second page after its refresh, and leave the routine alone", async ({ signedInPage: page, browser }) => {
+  const SUBSTITUTE = "Cable crunch";
+  await openGym(page);
+  await startWorkout(page, DAY);
+  const other = await otherDevice(browser, page);
+  await andSettle(other, () => banner(other).getByRole("button", { name: "Resume" }).click());
+  await expect(other.getByRole("timer", { name: "Workout time" })).toBeVisible();
+
+  // Swap: the substitute takes the slot, under the slot's target, and says what it replaces.
+  await page.getByRole("button", { name: `Swap ${EXERCISE}`, exact: true }).click();
+  await page.getByLabel("Swap for").selectOption({ label: SUBSTITUTE });
+  await andSettle(page, () => page.getByRole("button", { name: "Swap exercise" }).click());
+  await expect(page.getByRole("button", { name: `Show ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeHidden();
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
+
+  // The second page shows the swap once its refresh runs.
+  await refreshOnStoppedClock(other);
+  await expect(other.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+
+  // Later sends the substitute to the end; Back puts it where it was.
+  await andSettle(page, () => page.getByRole("button", { name: `Later ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await page.keyboard.press("Shift");
+
+  // Exit and Resume: both changes are still there.
+  await andSettle(page, () => page.getByRole("button", { name: "Exit, finish later" }).click());
+  await openGym(page);
+  await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+
+  // Cancel workout and its Undo bring the swap and the Later mark back.
+  await page.getByRole("button", { name: "Cancel workout" }).click();
+  await andSettle(page, () => page.getByRole("button", { name: "Delete", exact: true }).click());
+  await expect(page.getByText("Cancelled the workout")).toBeVisible();
+  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await openGym(page);
+  await andSettle(page, () => banner(page).getByRole("button", { name: "Resume" }).click());
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeVisible();
+  await expect(page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true })).toBeVisible();
+
+  await andSettle(page, () => page.getByRole("button", { name: `Back ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Later ${SUBSTITUTE}`, exact: true })).toBeVisible();
+  await page.keyboard.press("Shift");
+
+  // Swap back: the original is in its slot again.
+  await andSettle(page, () => page.getByRole("button", { name: `Swap back ${SUBSTITUTE}`, exact: true }).click());
+  await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeVisible();
+  await expect(page.getByText(`Instead of ${EXERCISE}`)).toBeHidden();
+  await page.keyboard.press("Shift");
+
+  // The routine never changed.
+  const { rows } = await asOwner((admin) =>
+    admin.query("SELECT count(*)::int AS n FROM workout_split_day_exercises sde JOIN exercises e ON e.id = sde.exercise_id WHERE e.name = $1", [SUBSTITUTE]),
+  );
+  expect(rows[0].n).toBe(0);
+  await other.context().close();
 });
 
 const notes = (page: Page) => page.getByLabel("Session notes (optional)");
@@ -2346,7 +2549,7 @@ test("Start shows the day of the server's answer, not the day that was tapped", 
   await pickDay(page, DAY);
   await startWorkout(page, DAY);
   await expect(page.getByRole("region", { name: other })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show Seated/lying hamstring curl", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Seated hamstring curl", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeHidden();
 });
 
@@ -2647,6 +2850,39 @@ test("a bodyweight exercise charts reps or added weight, and the progress contro
   await expect(added).toBeVisible();
 });
 
+// D-078: a kg exercise charts its heaviest load, its e1RM or its volume; the choice is kept on the device; a bodyweight
+// exercise has only its own Reps / Added weight switch.
+test("the Progress measure switch charts Heaviest, e1RM or Volume, is kept after a reload, and is hidden for bodyweight", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -14), exercise: EXERCISE, load: 50, reps: 8 },
+    { date: addDays(today, -7), exercise: EXERCISE, load: 60, reps: 5 },
+    { date: addDays(today, -14), exercise: PULL_UPS, loadType: "bodyweight", load: 0, reps: 10 }, // a chart needs two workouts
+    { date: addDays(today, -7), exercise: PULL_UPS, loadType: "bodyweight", load: 5, reps: 8 },
+  ]);
+  const card = progress(page);
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: EXERCISE });
+  const measures = card.getByRole("tablist", { name: "Chart measure" });
+  await expect(measures.getByRole("tab", { name: "Heaviest" })).toHaveAttribute("aria-selected", "true");
+  await expect(card.getByRole("img", { name: "Heaviest load (kg) of each workout over the last 90 days" })).toBeVisible();
+
+  await measures.getByRole("tab", { name: "e1RM" }).click();
+  await expect(card.getByRole("img", { name: "Estimated one-rep max (kg) of each workout over the last 90 days" })).toBeVisible();
+  await measures.getByRole("tab", { name: "Volume" }).click();
+  await expect(card.getByRole("img", { name: "Volume (kg × reps) of each workout over the last 90 days" })).toBeVisible();
+
+  await openGym(page);
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: EXERCISE });
+  await expect(measures.getByRole("tab", { name: "Volume" })).toHaveAttribute("aria-selected", "true");
+  await expect(card.getByRole("img", { name: "Volume (kg × reps) of each workout over the last 90 days" })).toBeVisible();
+
+  // A bodyweight exercise keeps only its own switch, whatever measure was chosen.
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: PULL_UPS });
+  await expect(measures).toBeHidden();
+  await expect(card.getByRole("tablist", { name: "Bodyweight chart" })).toBeVisible();
+  await expect(card.getByRole("img", { name: "Most reps of each workout over the last 90 days" })).toBeVisible();
+});
+
 // D-047: History shows 10 workouts, and More opens all of them in a dialog drawn with the same rows, which open into
 // their sets there too. A row open in both lists names its details with an id of its own in each (no duplicate id;
 // axe does not look behind the open dialog, so the ids are checked here).
@@ -2688,7 +2924,7 @@ test("History leaves deload weeks out of the comparison and compares past them",
     { date: addDays(sunday, -7), exercise: EXERCISE, load: 110 },
   ]);
   await expect(history(page).getByText("4 workouts", { exact: true })).toBeVisible();
-  await expect(history(page).getByText("Weight +10 kg vs the week before")).toHaveCount(1);
+  await expect(history(page).getByText("1 ↑ · 0 = · 0 ↓ vs the week before")).toHaveCount(1);
   await expect(history(page).getByText("Deload week, left out of progress")).toHaveCount(2);
   await expect(history(page).getByText("Nothing to compare with yet")).toHaveCount(1);
   await expect(progress(page).getByRole("img", { name: /^Heaviest load \(kg\)/ })).toBeVisible();

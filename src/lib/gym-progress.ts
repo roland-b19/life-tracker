@@ -81,23 +81,44 @@ function measured(s: HistorySet, measure: Measure, plates: PlateWeights): number
   return s.loadType === "bodyweight" ? null : setKg(s, plates);
 }
 
-/** An exercise's best of each training day in `measure` (`exerciseMeasure`), oldest first. Deload weeks are left out whole. */
-export function exerciseSeries(sets: HistorySet[], exerciseId: string, measure: Measure, { plates, deload }: ProgressRules) {
+/** What a kg or plate exercise's chart plots per workout (D-078): its heaviest load, its e1RM or its volume. */
+export type Stat = "heaviest" | "e1rm" | "volume";
+
+/** Epley's estimate of the one-rep max (D-078): load × (1 + reps / 30), only from sets of 1 to 12 reps. */
+const E1RM_MAX_REPS = 12;
+const epley = (load: number, reps: number) => roundTo(load * (1 + reps / 30), 2);
+
+/**
+ * An exercise's figure for each training day in `measure` (`exerciseMeasure`), oldest first: the best (`stat`
+ * "heaviest"), the best e1RM of the sets of 1 to 12 reps, Partial sets left out, or the volume (load × reps summed over
+ * the day's sets). e1RM and volume are for kg and plates only. Deload weeks are left out whole.
+ */
+export function exerciseSeries(sets: HistorySet[], exerciseId: string, measure: Measure, { plates, deload }: ProgressRules, stat: Stat = "heaviest") {
   const byDate = new Map<string, number>();
   for (const s of sets) {
     if (s.exerciseId !== exerciseId || inDeloadWeek(s.date, deload)) continue;
-    const value = measured(s, measure, plates);
-    if (value !== null) byDate.set(s.date, Math.max(byDate.get(s.date) ?? 0, value));
+    const load = measured(s, measure, plates);
+    if (load === null) continue;
+    const past = byDate.get(s.date) ?? 0;
+    if (stat === "volume") byDate.set(s.date, roundTo(past + load * s.reps, 2));
+    else if (stat === "e1rm") {
+      if (!s.isPartial && s.reps >= 1 && s.reps <= E1RM_MAX_REPS) byDate.set(s.date, Math.max(past, epley(load, s.reps)));
+    } else byDate.set(s.date, Math.max(past, load));
   }
   return [...byDate].map(([date, value]) => ({ date, value })); // sets arrive oldest first
 }
 
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+/** How many of a day's exercises went up, stayed or went down in best kg against the week before (D-079). */
+export interface WeekCounts {
+  up: number;
+  same: number;
+  down: number;
+}
 
 /**
- * How a workout day progressed week over week (D-038): for each week, the average over the day's exercises of the
- * change in their best kg (`setKg`) from the week before. An exercise only counts in a week when it was also done the
- * week before. Deload weeks are left out whole: the week after one compares with the week before it.
+ * How a workout day progressed week over week (D-038, D-079): for each week, how many of the day's exercises went up,
+ * stayed or went down in their best kg (`setKg`) from the week before; null when none was also done the week before.
+ * Deload weeks are left out whole: the week after one compares with the week before it.
  */
 export function dayProgress(sets: HistorySet[], dayId: string, { plates, deload }: ProgressRules) {
   const perExercise = new Map<string, Map<string, number>>();
@@ -113,13 +134,17 @@ export function dayProgress(sets: HistorySet[], dayId: string, { plates, deload 
   return allWeeks.map((week) => {
     let before = addDays(week, -7);
     while (deload.has(before)) before = addDays(before, -7);
-    const changes: number[] = [];
+    const counts: WeekCounts = { up: 0, same: 0, down: 0 };
+    let compared = 0;
     for (const weeks of perExercise.values()) {
       const now = weeks.get(week);
       const prev = weeks.get(before);
-      if (now !== undefined && prev !== undefined) changes.push(now - prev);
+      if (now === undefined || prev === undefined) continue;
+      const change = roundTo(now - prev, 2);
+      counts[change > 0 ? "up" : change < 0 ? "down" : "same"]++;
+      compared++;
     }
-    return { week, change: mean(changes) };
+    return { week, counts: compared ? counts : null };
   });
 }
 
@@ -129,7 +154,7 @@ type OpenWorkout = {
   isDeload: boolean;
   splitDayId?: string | null;
   splitDayName?: string | null;
-  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; plateKg?: string | null; loadValue: string; extraKg: string }[];
+  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; plateKg?: string | null; loadValue: string; extraKg: string; isPartial: boolean }[];
 };
 
 /**
@@ -146,21 +171,21 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
     const { id: sessionId, date, isDeload } = open;
     const [dayId, dayName] = [open.splitDayId ?? null, open.splitDayName ?? null];
     for (const x of open.sets) {
-      const { exerciseId, setOrder, reps, loadType } = x;
+      const { exerciseId, setOrder, reps, loadType, isPartial } = x;
       const plateKg = x.plateKg == null ? null : Number(x.plateKg);
       const exerciseName = names.get(exerciseId) ?? "Exercise";
-      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, load: setLoad(loadType, x.loadValue, x.extraKg) });
+      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, isPartial, load: setLoad(loadType, x.loadValue, x.extraKg) });
     }
   }
   return sets.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
- * Each past workout with how its day did that week against the week before (the average kg change of its
- * exercises, `dayProgress`), or null when there is nothing to compare: no day, or no earlier week. A workout in a
+ * Each past workout with how its day did that week against the week before (how many of its exercises went
+ * up, stayed or went down, `dayProgress`), or null when there is nothing to compare: no day, or no earlier week. A workout in a
  * deload week is never compared (`deloadWeek`).
  */
-export type HistoryEntry = HistorySession & { progress: number | null; deloadWeek: boolean };
+export type HistoryEntry = HistorySession & { progress: WeekCounts | null; deloadWeek: boolean };
 
 export function withProgress(sessions: HistorySession[], sets: HistorySet[], rules: ProgressRules): HistoryEntry[] {
   const byDay = new Map<string, ReturnType<typeof dayProgress>>();
@@ -169,6 +194,6 @@ export function withProgress(sessions: HistorySession[], sets: HistorySet[], rul
     if (!s.dayId || deloadWeek) return { ...s, progress: null, deloadWeek };
     let weeks = byDay.get(s.dayId);
     if (!weeks) byDay.set(s.dayId, (weeks = dayProgress(sets, s.dayId, rules)));
-    return { ...s, progress: weeks.find((x) => x.week === weekStart(s.date))?.change ?? null, deloadWeek };
+    return { ...s, progress: weeks.find((x) => x.week === weekStart(s.date))?.counts ?? null, deloadWeek };
   });
 }

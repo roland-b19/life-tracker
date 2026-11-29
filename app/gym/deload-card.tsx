@@ -32,12 +32,14 @@ export function DeloadCard({
   isDeloadMode,
   onDeloadMode,
   busy,
+  workoutOpen,
 }: {
   today: string; // the server's day
   deload: DeloadInfo;
   isDeloadMode: boolean;
   onDeloadMode: (on: boolean) => void;
   busy: boolean; // the Gym page's saving flag: the switch and Edit wait for the workout write
+  workoutOpen: boolean; // a workout is open (running or paused): it keeps the deload choice it started with
 }) {
   const { showToast } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
@@ -98,7 +100,7 @@ export function DeloadCard({
           />
         }
       >
-        <Toggle label="Deload session" checked={isDeloadMode} disabled={busy} onChange={(e) => onDeloadMode(e.target.checked)} />
+        {!workoutOpen && <Toggle label="Deload session" checked={isDeloadMode} disabled={busy} onChange={(e) => onDeloadMode(e.target.checked)} />}
       </Card>
       {/* Opened again while its save is out, also after the page was left, it waits for that save with the weeks it sent:
           a fresh opening would show the weeks from before it, and its Save would undo it (D-047). After the save, a fresh

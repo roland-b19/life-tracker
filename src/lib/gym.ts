@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, ne, or, sql, type SQLWrapper } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   exercises,
@@ -7,6 +7,7 @@ import {
   workoutSplits,
   workoutSplitDays,
   workoutSplitDayExercises,
+  workoutSessionChanges,
   workoutSessions,
   workoutSets,
 } from "@/db/schema";
@@ -17,14 +18,17 @@ import {
   AddSessionInput,
   FinishSessionInput,
   AddSetInput,
+  UpdateSetInput,
   RestoreDeloadWeeksInput,
   RestoreSessionInput,
   SaveSessionNotesInput,
   SavePlateWeightInput,
   SaveSplitDayInput,
   SET_TIME_SKEW_MS,
+  SwapExerciseInput,
+  ChangeExerciseInput,
 } from "./validations/gym";
-import { alreadyExists, GYM_LIMITS, NAME_SPACES, NOTES_CHANGED, WORKOUT_FINISHED, WORKOUT_GONE } from "./rules";
+import { alreadyExists, GYM_LIMITS, NAME_SPACES, NOTES_CHANGED, WORKOUT_FINISHED, WORKOUT_GONE, ZERO_LOAD } from "./rules";
 import { Refusal } from "./validations/result";
 import { setLoad } from "./gym-progress";
 import { DEFAULT_EXERCISES, ensureDefaultExercises, ensureUserSplit, lockUser } from "./gym-seed";
@@ -441,7 +445,8 @@ const withinWorkout = (at: Date, start: Date, now = Date.now()) =>
  * dropped, not linked.
  */
 export async function restoreWorkoutSession(userId: string, input: RestoreSessionInput) {
-  const ids = [...new Set(input.sets.map((s) => s.exerciseId))];
+  const changes = input.changes.filter((c) => c.swapExerciseId !== null || c.moved);
+  const ids = [...new Set([...input.sets.map((s) => s.exerciseId), ...changes.flatMap((c) => (c.swapExerciseId ? [c.swapExerciseId] : []))])];
   const sessionId = await db.transaction(async (tx) => {
     await lockUser(tx, "exercise", userId); // the order `addWorkoutSet` takes them in: exercise, then session
     await lockUser(tx, "session", userId);
@@ -467,6 +472,16 @@ export async function restoreWorkoutSession(userId: string, input: RestoreSessio
           .from(workoutSplitDays)
           .where(and(eq(workoutSplitDays.id, input.splitDayId), eq(workoutSplitDays.userId, userId)))
       : [];
+    // A change is a slot of the restored day's routine, once, with a substitute the user can see (checked above).
+    if (changes.length) {
+      const slots = day
+        ? await tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, day.id))
+        : [];
+      const slotIds = new Set(slots.map((x) => x.id));
+      if (new Set(changes.map((c) => c.exerciseId)).size !== changes.length || changes.some((c) => !slotIds.has(c.exerciseId))) return null;
+      const subs = changes.flatMap((c) => (c.swapExerciseId ? [c.swapExerciseId] : []));
+      if (new Set(subs).size !== subs.length || subs.some((id) => slotIds.has(id))) return null;
+    }
     // A set id that is taken would fail the whole insert with a database error: refuse it as a normal "could not restore".
     const setIds = input.sets.flatMap((s) => (s.id ? [s.id] : []));
     if (setIds.length) {
@@ -499,7 +514,18 @@ export async function restoreWorkoutSession(userId: string, input: RestoreSessio
           loadValue: s.loadValue.toFixed(2),
           extraKg: s.extraKg.toFixed(2),
           anomalyReason: s.anomalyReason ?? null,
-          notes: s.notes ?? null,
+        })),
+      );
+    }
+    if (changes.length) {
+      // Later marks keep their order: a millisecond apart, from the workout's start.
+      await tx.insert(workoutSessionChanges).values(
+        changes.map((c, i) => ({
+          sessionId: session.id,
+          userId,
+          exerciseId: c.exerciseId,
+          swapExerciseId: c.swapExerciseId,
+          movedAt: c.moved ? new Date(start.getTime() + i) : null,
         })),
       );
     }
@@ -543,6 +569,16 @@ export async function getOpenWorkoutSession(userId: string) {
 }
 
 /**
+ * The too-heavy check of a set, for a new set and an edited one alike: reps under the day's minimum for the exercise
+ * (`minReps`, null when the day has none) flag it, whatever the client says; a flag the client sends (Undo of a delete)
+ * stays.
+ */
+function anomalyOf(reps: number, minReps: number | null, sent: { flagAnomaly?: boolean; anomalyReason?: "too_heavy" | null } = {}) {
+  const below = minReps !== null && reps < minReps;
+  return { flagAnomaly: !!sent.flagAnomaly || below, anomalyReason: sent.anomalyReason ?? (below ? ("too_heavy" as const) : null) };
+}
+
+/**
  * Log a workout set with automatic '!!' anomaly detection. Only into the user's own open workout (D-039), at a time
  * within it, with an exercise the user can see. With the id the device made (D-040) a set sent twice is one row: the
  * repeat answers the row the first one made; an id that is another user's row creates nothing and answers null.
@@ -562,9 +598,14 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
       // The day's target for this exercise comes from the database, never from the request: a client cannot switch the flag off.
       .select({ id: workoutSessions.id, createdAt: workoutSessions.createdAt, durationMinutes: workoutSessions.durationMinutes, minReps: workoutSplitDayExercises.minReps })
       .from(workoutSessions)
+      // A swapped-in substitute has the rep range of the slot it stands in for (D-080).
+      .leftJoin(workoutSessionChanges, and(eq(workoutSessionChanges.sessionId, workoutSessions.id), eq(workoutSessionChanges.swapExerciseId, input.exerciseId)))
       .leftJoin(
         workoutSplitDayExercises,
-        and(eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId), eq(workoutSplitDayExercises.exerciseId, input.exerciseId)),
+        and(
+          eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId),
+          eq(workoutSplitDayExercises.exerciseId, sql`coalesce(${workoutSessionChanges.exerciseId}, ${input.exerciseId}::uuid)`),
+        ),
       )
       .where(and(eq(workoutSessions.id, input.sessionId), eq(workoutSessions.userId, userId)))
       .limit(1);
@@ -577,10 +618,7 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
     if (!exercise) throw new Refusal(EXERCISE_GONE);
     if (input.createdAt && !withinWorkout(input.createdAt, session.createdAt)) throw new Refusal("A set's time must fall within its workout.");
 
-    // Automatic anomaly check: if reps < target min reps
-    const below = session.minReps !== null && input.reps < session.minReps;
-    const flagAnomaly = input.flagAnomaly || below;
-    const anomalyReason = input.anomalyReason ?? (below ? "too_heavy" : null);
+    const { flagAnomaly, anomalyReason } = anomalyOf(input.reps, session.minReps, input);
     const extraKg = input.loadType === "bodyweight" ? 0 : input.extraKg;
     // A plate set keeps the kg of one plate as it is now (D-054), or as the Undo of its delete sends it, so a later change of "1 plate = X kg" leaves it alone.
     const [plate] =
@@ -621,7 +659,6 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
         isGoodForm: input.isGoodForm,
         flagAnomaly,
         anomalyReason,
-        notes: input.notes ?? null,
       })
       .onConflictDoNothing() // an id that is another user's row writes nothing
       .returning();
@@ -649,16 +686,209 @@ export async function deleteWorkoutSet(userId: string, setId: string) {
 }
 
 /**
+ * Change reps, load and the set checks of a set of the user's open workout (the set form's fields: its number, time,
+ * unit and plate kg stay). The too-heavy flag is set again as for a new set. A finished workout's sets are history
+ * (D-039) and are refused; undefined when the set is not the user's (or already gone). Answers the set as saved and the
+ * values it had, which Undo sends back.
+ */
+export async function updateWorkoutSet(userId: string, input: UpdateSetInput) {
+  return db.transaction(async (tx) => {
+    await lockUser(tx, "session", userId); // a Finish at the same moment lands before the edit (refused) or after it
+    const [found] = await tx
+      .select({ set: workoutSets, durationMinutes: workoutSessions.durationMinutes, minReps: workoutSplitDayExercises.minReps })
+      .from(workoutSets)
+      .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
+      // A swapped-in substitute has the rep range of the slot it stands in for (D-080).
+      .leftJoin(workoutSessionChanges, and(eq(workoutSessionChanges.sessionId, workoutSessions.id), eq(workoutSessionChanges.swapExerciseId, workoutSets.exerciseId)))
+      .leftJoin(
+        workoutSplitDayExercises,
+        and(
+          eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId),
+          eq(workoutSplitDayExercises.exerciseId, sql`coalesce(${workoutSessionChanges.exerciseId}, ${workoutSets.exerciseId})`),
+        ),
+      )
+      .where(and(eq(workoutSets.id, input.id), eq(workoutSets.userId, userId)));
+    if (!found) return undefined;
+    if (found.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
+    const previous = found.set;
+    if (previous.loadType !== "bodyweight" && input.loadValue <= 0) throw new Refusal(ZERO_LOAD);
+    const { flagAnomaly, anomalyReason } = anomalyOf(input.reps, found.minReps);
+    const [set] = await tx
+      .update(workoutSets)
+      .set({
+        reps: input.reps,
+        loadValue: input.loadValue.toFixed(2),
+        extraKg: (previous.loadType === "bodyweight" ? 0 : input.extraKg).toFixed(2),
+        isFailure: input.isFailure,
+        isPartial: input.isPartial,
+        isGoodForm: input.isGoodForm,
+        flagAnomaly,
+        anomalyReason,
+      })
+      .where(and(eq(workoutSets.id, input.id), eq(workoutSets.userId, userId)))
+      .returning();
+    return { set, previous };
+  });
+}
+
+/** A routine exercise of an open workout that was swapped (`swap`) or moved to the end (`moved`), for this workout only (D-080). */
+export interface SessionChange {
+  /** The routine exercise (the slot). */
+  exerciseId: string;
+  swap: { exerciseId: string; exerciseName: string; muscleGroup: string; equipmentType: string } | null;
+  moved: boolean;
+}
+
+export const NOT_IN_ROUTINE = "This exercise is not in this workout's day.";
+export const ALREADY_TODAY = "This exercise is already in today's workout.";
+export const SWAP_HAS_SETS = "Sets are logged for this exercise: delete them first.";
+
+/**
+ * The user's open workout, locked against a Finish at the same moment, and the routine exercise `exerciseId` of its day
+ * (Swap and Later change only those). Refuses another user's or a missing workout, a finished one, and an exercise the
+ * day does not hold.
+ */
+async function openWorkoutSlot(tx: Pick<typeof db, "select" | "execute">, userId: string, sessionId: string, exerciseId: string) {
+  await lockUser(tx, "session", userId);
+  const [session] = await tx
+    .select({ splitDayId: workoutSessions.splitDayId, durationMinutes: workoutSessions.durationMinutes })
+    .from(workoutSessions)
+    .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)));
+  if (!session) throw new Refusal(WORKOUT_GONE);
+  if (session.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
+  const [slot] = session.splitDayId
+    ? await tx
+        .select({ id: workoutSplitDayExercises.id })
+        .from(workoutSplitDayExercises)
+        .where(and(eq(workoutSplitDayExercises.splitDayId, session.splitDayId), eq(workoutSplitDayExercises.exerciseId, exerciseId)))
+    : [];
+  if (!slot) throw new Refusal(NOT_IN_ROUTINE);
+  return session.splitDayId!;
+}
+
+/** Whether the workout has sets logged for the exercise. */
+async function hasSets(tx: Pick<typeof db, "select">, sessionId: string, exerciseId: string) {
+  const [set] = await tx.select({ id: workoutSets.id }).from(workoutSets).where(and(eq(workoutSets.sessionId, sessionId), eq(workoutSets.exerciseId, exerciseId))).limit(1);
+  return !!set;
+}
+
+/**
+ * Swap a routine exercise of the user's open workout for another exercise, this workout only (D-080): the routine is not
+ * touched, and sets are logged under the substitute's own exercise. Refuses an exercise already in today's list (the
+ * day's, a substitute, or one with sets) and a slot whose substitute already has sets. Answers the substitute.
+ */
+export async function swapExercise(userId: string, input: SwapExerciseInput) {
+  return db.transaction(async (tx) => {
+    await lockUser(tx, "exercise", userId); // a custom exercise deleted at the same moment either stays or is gone before the check below
+    const splitDayId = await openWorkoutSlot(tx, userId, input.sessionId, input.exerciseId);
+    const [swap] = await tx
+      .select({ exerciseId: exercises.id, exerciseName: exercises.name, muscleGroup: exercises.muscleGroup, equipmentType: exercises.equipmentType })
+      .from(exercises)
+      .where(and(eq(exercises.id, input.swapExerciseId), or(isNull(exercises.userId), eq(exercises.userId, userId))));
+    if (!swap) throw new Refusal(EXERCISE_GONE);
+    const today = await Promise.all([
+      tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, splitDayId)),
+      tx.select({ id: workoutSessionChanges.swapExerciseId }).from(workoutSessionChanges).where(eq(workoutSessionChanges.sessionId, input.sessionId)),
+      tx.select({ id: workoutSets.exerciseId }).from(workoutSets).where(eq(workoutSets.sessionId, input.sessionId)),
+    ]);
+    if (today.some((rows) => rows.some((r) => r.id === input.swapExerciseId))) throw new Refusal(ALREADY_TODAY);
+    // A swap again (another substitute) is a swap back first: the sets of the one in place stay deleted-by-hand only.
+    const current = (await currentSwap(tx, input))?.swapExerciseId;
+    if (current && (await hasSets(tx, input.sessionId, current))) throw new Refusal(SWAP_HAS_SETS);
+    await tx
+      .insert(workoutSessionChanges)
+      .values({ sessionId: input.sessionId, userId, exerciseId: input.exerciseId, swapExerciseId: swap.exerciseId })
+      .onConflictDoUpdate({ target: [workoutSessionChanges.sessionId, workoutSessionChanges.exerciseId], set: { swapExerciseId: swap.exerciseId } });
+    return swap;
+  });
+}
+
+const currentSwap = async (tx: Pick<typeof db, "select">, input: ChangeExerciseInput) =>
+  (
+    await tx
+      .select({ swapExerciseId: workoutSessionChanges.swapExerciseId })
+      .from(workoutSessionChanges)
+      .where(and(eq(workoutSessionChanges.sessionId, input.sessionId), eq(workoutSessionChanges.exerciseId, input.exerciseId)))
+  )[0];
+
+/** A row with neither a substitute nor a move says nothing: it goes. */
+const dropEmptyChange = (tx: Pick<typeof db, "delete">, input: ChangeExerciseInput) =>
+  tx
+    .delete(workoutSessionChanges)
+    .where(
+      and(
+        eq(workoutSessionChanges.sessionId, input.sessionId),
+        eq(workoutSessionChanges.exerciseId, input.exerciseId),
+        isNull(workoutSessionChanges.swapExerciseId),
+        isNull(workoutSessionChanges.movedAt),
+      ),
+    );
+
+/** Swap back: the routine exercise returns, while its substitute has no sets (after that its sets are deleted as now). Swapping back what is not swapped does nothing. */
+export async function unswapExercise(userId: string, input: ChangeExerciseInput) {
+  return db.transaction(async (tx) => {
+    await openWorkoutSlot(tx, userId, input.sessionId, input.exerciseId);
+    const current = await currentSwap(tx, input);
+    if (!current?.swapExerciseId) return;
+    if (await hasSets(tx, input.sessionId, current.swapExerciseId)) throw new Refusal(SWAP_HAS_SETS);
+    await tx
+      .update(workoutSessionChanges)
+      .set({ swapExerciseId: null })
+      .where(and(eq(workoutSessionChanges.sessionId, input.sessionId), eq(workoutSessionChanges.exerciseId, input.exerciseId)));
+    await dropEmptyChange(tx, input);
+  });
+}
+
+/** Later: the routine exercise (and its substitute) goes to the end of today's list; one already moved keeps its place in the order. */
+export async function moveExerciseLater(userId: string, input: ChangeExerciseInput) {
+  return db.transaction(async (tx) => {
+    await openWorkoutSlot(tx, userId, input.sessionId, input.exerciseId);
+    await tx
+      .insert(workoutSessionChanges)
+      .values({ sessionId: input.sessionId, userId, exerciseId: input.exerciseId, movedAt: sql`now()` })
+      .onConflictDoUpdate({
+        target: [workoutSessionChanges.sessionId, workoutSessionChanges.exerciseId],
+        set: { movedAt: sql`coalesce(${workoutSessionChanges.movedAt}, now())` },
+      });
+  });
+}
+
+/** Back: the exercise returns to its routine place. */
+export async function moveExerciseBack(userId: string, input: ChangeExerciseInput) {
+  return db.transaction(async (tx) => {
+    await openWorkoutSlot(tx, userId, input.sessionId, input.exerciseId);
+    await tx
+      .update(workoutSessionChanges)
+      .set({ movedAt: null })
+      .where(and(eq(workoutSessionChanges.sessionId, input.sessionId), eq(workoutSessionChanges.exerciseId, input.exerciseId)));
+    await dropEmptyChange(tx, input);
+  });
+}
+
+/**
  * Fetch a session with all its sets and exercise info
  */
 export async function getWorkoutSessionDetails(userId: string, sessionId: string) {
-  const [session] = await db
-    .select()
+  const [found] = await db
+    .select({
+      ...getTableColumns(workoutSessions),
+      // The swaps and moves of D-080 ride in the workout's own query (D-041): the moved ones in the order they were moved.
+      changes: sql<SessionChange[]>`coalesce((
+        select json_agg(json_build_object(
+          'exerciseId', c.exercise_id,
+          'moved', c.moved_at is not null,
+          'swap', case when e.id is null then null else json_build_object(
+            'exerciseId', e.id, 'exerciseName', e.name, 'muscleGroup', e.muscle_group, 'equipmentType', e.equipment_type) end
+        ) order by c.moved_at, c.exercise_id)
+        from workout_session_changes c left join exercises e on e.id = c.swap_exercise_id
+        where c.session_id = workout_sessions.id and (c.swap_exercise_id is not null or c.moved_at is not null)), '[]'::json)`,
+    })
     .from(workoutSessions)
     .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))
     .limit(1);
 
-  if (!session) return null;
+  if (!found) return null;
+  const { changes, ...session } = found;
 
   const sets = await db
     .select({
@@ -679,7 +909,6 @@ export async function getWorkoutSessionDetails(userId: string, sessionId: string
       isGoodForm: workoutSets.isGoodForm,
       flagAnomaly: workoutSets.flagAnomaly,
       anomalyReason: workoutSets.anomalyReason,
-      notes: workoutSets.notes,
       createdAt: workoutSets.createdAt,
     })
     .from(workoutSets)
@@ -687,7 +916,7 @@ export async function getWorkoutSessionDetails(userId: string, sessionId: string
     .where(and(eq(workoutSets.sessionId, sessionId), eq(workoutSets.userId, userId)))
     .orderBy(workoutSets.exerciseId, workoutSets.setOrder);
 
-  return { session, sets, timer: workoutTimer(session) };
+  return { session, sets, changes, timer: workoutTimer(session) };
 }
 
 /**
@@ -822,7 +1051,7 @@ export interface HistorySession {
   durationMinutes: number | null;
   isDeload: boolean;
   /** `plateKg`: what one plate weighed when a plate set was logged (D-054), null when the exercise had no weight yet. */
-  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number; plateKg: number | null }[] }[];
+  exercises: { id: string; name: string; sets: { reps: number; loadType: string; load: number; plateKg: number | null; isPartial: boolean }[] }[];
 }
 
 /**
@@ -844,6 +1073,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
       reps: workoutSets.reps,
       loadType: workoutSets.loadType,
       plateKg: workoutSets.plateKg,
+      isPartial: workoutSets.isPartial,
       loadValue: workoutSets.loadValue,
       extraKg: workoutSets.extraKg,
     })
@@ -868,7 +1098,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
     sessions.set(r.id, s);
     let ex = s.exercises.find((e) => e.id === r.exerciseId);
     if (!ex) s.exercises.push((ex = { id: r.exerciseId, name: r.exerciseName, sets: [] }));
-    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg) });
+    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg), isPartial: r.isPartial });
   }
   return [...sessions.values()];
 }
@@ -888,4 +1118,6 @@ export interface HistorySet {
   load: number;
   /** What one plate weighed when a plate set was logged (D-054); null: it follows the exercise's current plate weight. */
   plateKg: number | null;
+  /** Logged as Partial reps at the end: it counts for no best (D-077) and no e1RM (D-078). */
+  isPartial: boolean;
 }

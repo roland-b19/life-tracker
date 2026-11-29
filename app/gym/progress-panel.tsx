@@ -12,7 +12,7 @@ import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
 import { savePlateWeightAction } from "@/actions/gym";
 import { addDays, formatDM, weekStart } from "@/lib/format-date";
-import { deloadWeeksIn, exerciseMeasure, exerciseSeries, setKg, type Measure, type PlateWeights } from "@/lib/gym-progress";
+import { deloadWeeksIn, exerciseMeasure, exerciseSeries, setKg, type Measure, type PlateWeights, type Stat } from "@/lib/gym-progress";
 import type { HistorySet } from "@/lib/gym";
 import { formatAmount } from "@/lib/number-format";
 import { AT_MOST_PLATE_KG, GYM_LIMITS, MORE_THAN_ZERO, TWO_DECIMALS, twoDecimals } from "@/lib/rules";
@@ -24,16 +24,27 @@ const BODYWEIGHT_CHARTS: { value: BodyweightChart; label: string }[] = [
   { value: "reps", label: "Reps" },
   { value: "added", label: "Added weight" },
 ];
+const STATS: { value: Stat; label: string }[] = [
+  { value: "heaviest", label: "Heaviest" },
+  { value: "e1rm", label: "e1RM" },
+  { value: "volume", label: "Volume" },
+];
 // The controls this device remembers (D-041); each fallback is a constant, as useDeviceState asks.
 const FIRST_EXERCISE: string = "";
 const DEFAULT_RANGE: string = "90";
 const DEFAULT_BODYWEIGHT: string = "reps";
+const DEFAULT_STAT: string = "heaviest";
 
 const WHAT: Record<Measure, string> = {
   kg: "Heaviest load (kg) of each workout",
   plates: "Heaviest load (plates) of each workout",
   reps: "Most reps of each workout",
   added: "Most added weight (kg) of each workout",
+};
+// The same for e1RM and Volume, which only a kg or plate exercise has (D-078).
+const WHAT_STAT: Record<Exclude<Stat, "heaviest">, Record<"kg" | "plates", string>> = {
+  e1rm: { kg: "Estimated one-rep max (kg) of each workout", plates: "Estimated one-rep max (plates) of each workout" },
+  volume: { kg: "Volume (kg × reps) of each workout", plates: "Volume (plates × reps) of each workout" },
 };
 
 /**
@@ -69,8 +80,10 @@ export function ProgressPanel({
   const [exerciseId, setExerciseId] = useDeviceState("lt-gym-progress-exercise", FIRST_EXERCISE);
   const [storedRange, setRange] = useDeviceState("lt-gym-progress-range", DEFAULT_RANGE);
   const [storedBodyweight, setBodyweight] = useDeviceState("lt-gym-progress-bodyweight", DEFAULT_BODYWEIGHT);
+  const [storedStat, setStat] = useDeviceState("lt-gym-progress-stat", DEFAULT_STAT);
   const range = RANGES.find((r) => r.value === storedRange)?.value ?? "90";
   const bodyweight: BodyweightChart = storedBodyweight === "added" ? "added" : "reps";
+  const stat: Stat = STATS.find((x) => x.value === storedStat)?.value ?? "heaviest";
   const [isFolded, toggleFolded] = useFolded("gym");
   const [plates, setPlates] = useServerState(plateWeights);
   const [editing, setEditing] = useState<{ exerciseId: string; name: string; kg: string } | null>(null);
@@ -98,7 +111,10 @@ export function ProgressPanel({
   const rules = { plates, deload };
   const measure = exerciseMeasure(sets, chosen, rules, bodyweight);
   const since = addDays(today, 1 - Number(range));
-  const all = measure ? exerciseSeries(sets, chosen, measure, rules) : [];
+  const hasStat = measure === "kg" || measure === "plates"; // a bodyweight exercise has no e1RM or Volume
+  const shown = hasStat ? stat : "heaviest";
+  const what = measure ? (hasStat && shown !== "heaviest" ? WHAT_STAT[shown][measure] : WHAT[measure]) : "Best";
+  const all = measure ? exerciseSeries(sets, chosen, measure, rules, shown) : [];
   const series = all.filter((p) => p.date >= since);
   const plateKg = plates[chosen];
   const plateProblem = plateKgProblem(editing?.kg ?? "");
@@ -173,13 +189,14 @@ export function ProgressPanel({
         />
         <ChartControls>
           <Segmented label="Chart period" value={range} options={RANGES} onChange={setRange} />
+          {hasStat && <Segmented label="Chart measure" value={stat} options={STATS} onChange={setStat} />}
           {(measure === "reps" || measure === "added") && (
             <Segmented label="Bodyweight chart" value={bodyweight} options={BODYWEIGHT_CHARTS} onChange={setBodyweight} />
           )}
         </ChartControls>
         <LineChart
           points={series.map((p) => ({ label: formatDM(p.date), value: p.value, at: Date.parse(`${p.date}T00:00:00Z`) / 86_400_000 }))}
-          summary={`${measure ? WHAT[measure] : "Best"} over the last ${range} days`}
+          summary={`${what} over the last ${range} days`}
         />
         {!measure ? (
           <ChartNote>Done only in deload weeks, which are left out of progress.</ChartNote>
@@ -189,7 +206,7 @@ export function ProgressPanel({
           series.length < 2 && <ChartNote>Not enough workouts in the last {range} days.</ChartNote>
         )}
         {platesLeftOut && <ChartNote>Plate sets show here in kg once 1 plate has a weight.</ChartNote>}
-        {measure && series.length > 0 && <ChartCaption>{WHAT[measure]}; deload weeks are left out.</ChartCaption>}
+        {measure && series.length > 0 && <ChartCaption>{what}; deload weeks are left out.</ChartCaption>}
       </Card>
 
       <FormModal

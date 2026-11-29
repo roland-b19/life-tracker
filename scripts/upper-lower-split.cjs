@@ -25,8 +25,8 @@ const DAYS = [
     name: "Legs (hamstrings)",
     isRest: false,
     exercises: [
-      { name: "Seated/lying hamstring curl", targetSets: 2, minReps: 5, maxReps: 8 },
-      { name: "Barbell squat / Leg press", targetSets: 2, minReps: 5, maxReps: 8 },
+      { name: "Seated hamstring curl", targetSets: 2, minReps: 5, maxReps: 8 },
+      { name: "Barbell squat", targetSets: 2, minReps: 5, maxReps: 8 },
       { name: "RDL (Romanian Deadlift)", targetSets: 2, minReps: 5, maxReps: 8 },
       { name: "Leg extension", targetSets: 2, minReps: 8, maxReps: 10 },
       { name: "Abductors (outside)", targetSets: 2, minReps: 8, maxReps: 10 },
@@ -53,8 +53,8 @@ const DAYS = [
     name: "Legs (quads)",
     isRest: false,
     exercises: [
-      { name: "Seated/lying hamstring curl", targetSets: 2, minReps: 5, maxReps: 8 },
-      { name: "Barbell squat / Leg press", targetSets: 2, minReps: 5, maxReps: 8 },
+      { name: "Seated hamstring curl", targetSets: 2, minReps: 5, maxReps: 8 },
+      { name: "Barbell squat", targetSets: 2, minReps: 5, maxReps: 8 },
       { name: "Hip thrust", targetSets: 2, minReps: 8, maxReps: 10 },
       { name: "Leg extension", targetSets: 2, minReps: 8, maxReps: 10 },
       { name: "Adductors (inside)", targetSets: 2, minReps: 8, maxReps: 10 },
