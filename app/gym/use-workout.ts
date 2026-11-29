@@ -17,7 +17,7 @@ import { useServerState } from "../components/server-state";
 import { undoWith, useToast } from "../components/toast";
 import { canLog, inputOfSet, UNCHECKED, type SetInput } from "./exercise-logger";
 import type { SessionChange } from "@/lib/gym";
-import type { ActiveSessionData, ExerciseItem, SplitDay, WorkoutItem, WorkoutSetData, WorkoutTimer } from "./types";
+import { withChange, type ActiveSessionData, type ExerciseItem, type SplitDay, type WorkoutItem, type WorkoutSetData, type WorkoutTimer } from "./types";
 import {
   cancelSessionAction,
   deleteSetAction,
@@ -445,9 +445,7 @@ export function useWorkout({
   const setChange = (sessionId: string, slot: string, change: (own: SessionChange) => SessionChange) =>
     setOpen((prev) => {
       if (prev?.id !== sessionId) return prev;
-      const next = change(prev.changes.find((c) => c.exerciseId === slot) ?? { exerciseId: slot, swap: null, moved: false });
-      const others = prev.changes.filter((c) => c.exerciseId !== slot);
-      return { ...prev, changes: next.swap || next.moved ? [...others, next] : others }; // a moved one comes last: the order of the moves
+      return { ...prev, changes: withChange(prev.changes, slot, change) };
     });
 
   function swap(item: WorkoutItem, to: string, spot?: Element | null) {

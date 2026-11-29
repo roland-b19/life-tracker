@@ -111,6 +111,20 @@ export interface ActiveSessionData {
   sets: WorkoutSetData[];
 }
 
+/**
+ * The open workout's changes after `change` is applied to `slot`'s entry. An entry that exists is replaced where it is, so the
+ * array keeps the order of the moves, which is the server's (the first `moved_at` stays); a new moved or swapped one comes last.
+ */
+export function withChange(changes: SessionChange[], slot: string, change: (own: SessionChange) => SessionChange): SessionChange[] {
+  const at = changes.findIndex((c) => c.exerciseId === slot);
+  const next = change(changes[at] ?? { exerciseId: slot, swap: null, moved: false });
+  const keep = next.swap || next.moved;
+  if (at < 0) return keep ? [...changes, next] : changes;
+  if (!keep) return changes.filter((_, i) => i !== at);
+  const justMoved = next.moved && !changes[at].moved; // the server stamps a new `moved_at`: it goes last
+  return justMoved ? [...changes.filter((_, i) => i !== at), next] : changes.map((c, i) => (i === at ? next : c));
+}
+
 /** "8 × 52,5 kg": one logged set as the user reads it, in the app's number format (D-037; the extra kg is already in `load`). */
 export function setText(x: { reps: number; loadType: string; load: number }) {
   const l = formatAmount(x.load, 2);
