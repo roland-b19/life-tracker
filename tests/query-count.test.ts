@@ -78,7 +78,8 @@ afterAll(async () => {
 // Every budget counts the session row check (D-041); /gym also leaves one for the plate weights.
 describe("a page view with two years of data stays cheap", () => {
   const pages: [string, () => Promise<{ default: () => Promise<unknown> }>, number, number][] = [
-    ["/gym", () => import("../app/gym/page"), 14, 300_000],
+    // /gym sends its history in the compact form of D-063: 259,364 bytes as nested objects, 77,361 compact; the budget is the compact size plus 10%.
+    ["/gym", () => import("../app/gym/page"), 14, 86_000],
     // Weight sends at most 365 weigh-ins for its chart (the database keeps all), so the page is bounded by that, not by the history.
     ["/health", () => import("../app/health/page"), 13, 40_000],
     ["/todos", () => import("../app/todos/page"), 12, 20_000],

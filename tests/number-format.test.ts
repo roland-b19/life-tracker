@@ -12,8 +12,9 @@ import {
 } from "@/lib/number-format";
 import { kgDelta, setKg } from "@/lib/gym-progress";
 import { addWishlistItemSchema } from "@/lib/validations/wishlist";
-import { addMealSchema, MEAL_CALORIES_NEGATIVE, setWaterSchema, updateNutritionTargetsSchema, updateStepsSchema } from "@/lib/validations/food";
-import { addSetSchema, REPS_RANGE, ROUTINE_RANGE, saveSplitDaySchema } from "@/lib/validations/gym";
+import { addMealSchema, setWaterSchema, updateNutritionTargetsSchema, updateStepsSchema } from "@/lib/validations/food";
+import { MEAL_CALORIES_NEGATIVE, REPS_RANGE, ROUTINE_RANGE } from "@/lib/rules";
+import { addSetSchema, saveSplitDaySchema } from "@/lib/validations/gym";
 import "@/lib/validations/result";
 import { sevenDayAverage } from "@/lib/weight-stats";
 

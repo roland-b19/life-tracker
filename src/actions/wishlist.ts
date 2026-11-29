@@ -4,7 +4,8 @@ import { requireUser } from "@/server/auth";
 import { uuid } from "@/lib/validations/common";
 import { Refusal, respond } from "@/lib/validations/result";
 import { addWishlistItem, deleteWishlistItem, restoreWishlistItem, updateWishlistItem } from "@/lib/wishlist";
-import { addWishlistItemSchema, restoreWishlistItemSchema, updateWishlistItemSchema, WISHLIST_ITEM_GONE } from "@/lib/validations/wishlist";
+import { addWishlistItemSchema, restoreWishlistItemSchema, updateWishlistItemSchema } from "@/lib/validations/wishlist";
+import { WISHLIST_ITEM_GONE } from "@/lib/rules";
 
 const gone = () => new Refusal(WISHLIST_ITEM_GONE);
 

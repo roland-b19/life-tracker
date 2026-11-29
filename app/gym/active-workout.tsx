@@ -1,7 +1,7 @@
 "use client";
 
 import type { HistoryEntry } from "@/lib/gym-progress";
-import { GYM_LIMITS } from "@/lib/validations/gym";
+import { GYM_LIMITS } from "@/lib/rules";
 import { Card, Field, SmallButton } from "../components/blocks";
 import { ListBox } from "../components/lists";
 import { emptyInput, ExerciseLogger } from "./exercise-logger";

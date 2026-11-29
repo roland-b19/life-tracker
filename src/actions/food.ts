@@ -5,7 +5,8 @@ import { toISODate } from "@/lib/format-date";
 import { metricDayEditable } from "@/lib/rules";
 import { uuid } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
-import { alreadyExists, changedSince, Refusal, respond } from "@/lib/validations/result";
+import { changedSince, Refusal, respond } from "@/lib/validations/result";
+import { alreadyExists } from "@/lib/rules";
 import {
   addShoppingItemSchema,
   addMealSchema,

@@ -1,8 +1,16 @@
 "use client";
 
-import { visible } from "@/lib/validations/common";
-import { EXERCISE_NAME_MIN, exerciseNameKey, GYM_LIMITS, MIN_OVER_MAX, NAME_REQUIRED, NAME_TOO_SHORT, ROUTINE_RANGE } from "@/lib/validations/gym";
-import { alreadyExists } from "@/lib/validations/result";
+import {
+  alreadyExists,
+  EXERCISE_NAME_MIN,
+  exerciseNameKey,
+  GYM_LIMITS,
+  MIN_OVER_MAX,
+  NAME_REQUIRED,
+  NAME_TOO_SHORT,
+  ROUTINE_RANGE,
+  visible,
+} from "@/lib/rules";
 import { MUSCLE_GROUP_KEYS, MUSCLE_GROUP_LABEL, muscleLabel, type MuscleGroupKey } from "@/lib/gym-muscles";
 import { useRef, useState } from "react";
 import { DeleteButton, DragHandle, ListBox, useDragSort } from "../components/lists";

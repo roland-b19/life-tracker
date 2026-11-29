@@ -10,6 +10,7 @@ import {
 } from "@/lib/gym";
 import { GymClient } from "./gym-client";
 import { addDays, toISODate } from "@/lib/format-date";
+import { encodeHistory } from "@/lib/gym-history-wire";
 import { deloadWeeksIn, progressSets, withProgress } from "@/lib/gym-progress";
 
 export default async function GymPage() {
@@ -40,7 +41,7 @@ export default async function GymPage() {
       plateWeights={plateWeights}
       split={split}
       deload={deload}
-      history={history}
+      history={encodeHistory(history)}
       refresh={refresh}
       openSession={
         open && {

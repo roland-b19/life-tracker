@@ -7,10 +7,10 @@ import {
   deleteTodoSchema,
   restoreTodoSchema,
   pushSubscriptionSchema,
-  TODO_GONE,
   toggleTodoSchema,
   updateTodoSchema,
 } from "@/lib/validations/todos";
+import { TODO_GONE } from "@/lib/rules";
 import { addDays, toISODate } from "@/lib/format-date";
 import { Refusal, respond } from "@/lib/validations/result";
 import {

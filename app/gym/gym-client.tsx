@@ -2,7 +2,8 @@
 
 import { weekday } from "@/lib/format-date";
 import type { MuscleGroupKey } from "@/lib/gym-muscles";
-import { progressSets, type HistoryEntry, type PlateWeights } from "@/lib/gym-progress";
+import { decodeHistory, type HistoryWire } from "@/lib/gym-history-wire";
+import { progressSets, type PlateWeights } from "@/lib/gym-progress";
 import { useMemo, useState } from "react";
 import { Banner, Page, SmallButton } from "../components/blocks";
 import { useFolded } from "../components/categories-card";
@@ -29,7 +30,8 @@ interface GymClientProps {
     days: SplitDay[];
   } | null;
   deload: DeloadInfo;
-  history: HistoryEntry[];
+  /** The history in its compact form (D-063). */
+  history: HistoryWire;
   exercises: LibraryExercise[];
   customExercises: CustomExercise[];
   openSession: ActiveSessionData | null;
@@ -37,7 +39,7 @@ interface GymClientProps {
   refresh: number;
 }
 
-export function GymClient({ userName, today, plateWeights, split, deload, history, exercises, customExercises, openSession, refresh }: GymClientProps) {
+export function GymClient({ userName, today, plateWeights, split, deload, history: wireHistory, exercises, customExercises, openSession, refresh }: GymClientProps) {
   const days = split?.days ?? [];
   const [selectedDayId, setSelectedDayId] = useState<string>(() => {
     const todayMatch = days.find((d) => d.dayOfWeek === weekday(today));
@@ -49,6 +51,8 @@ export function GymClient({ userName, today, plateWeights, split, deload, histor
   // The day being edited, as it was when the editor opened, and the discarded edits an Undo reopens it with.
   const [editing, setEditing] = useState<{ day: SplitDay; resume?: DiscardedEdit } | null>(null);
   const [isFolded, toggleFolded] = useFolded("gym");
+  // The compact history is rebuilt once per payload; every reader below keeps reading `HistoryEntry[]` (D-063).
+  const history = useMemo(() => decodeHistory(wireHistory), [wireHistory]);
   const w = useWorkout({ openSession, refresh, days, isDeloadMode, setBusy, selectDay: setSelectedDayId });
   const { activeSession, paused } = w;
 

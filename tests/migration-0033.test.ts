@@ -3,14 +3,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { Pool } from "pg";
+import { Client, Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // Builds a scratch database (never the test one, never the live one) at migration 0032, fills it with old-style rows,
 // runs 0033 and checks each backfill. It needs the migration URL's role to create databases: the local and CI superuser.
 const scratch = `migration_0033_${process.pid}`;
 let admin: Pool;
-let db: Pool;
+// A Client, not a Pool: Pool.end() resolves before its sockets close, so the DROP … WITH (FORCE) below could kill a
+// connection that was still open and pg would throw 57P01 as an uncaught error. Client.end() waits for the close.
+let db: Client;
 let folder: string;
 
 const ids = {
@@ -33,7 +35,8 @@ function urlFor(database: string) {
 beforeAll(async () => {
   admin = new Pool({ connectionString: urlFor("postgres"), max: 1 });
   await admin.query(`CREATE DATABASE "${scratch}"`);
-  db = new Pool({ connectionString: urlFor(scratch), max: 1 });
+  db = new Client({ connectionString: urlFor(scratch) });
+  await db.connect();
 
   // A copy of the migrations folder whose journal stops at 0032.
   folder = mkdtempSync(path.join(tmpdir(), "migrations-0032-"));

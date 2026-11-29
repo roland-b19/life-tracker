@@ -3,7 +3,8 @@
 import { requireUser } from "@/server/auth";
 import { addCategory, deleteCategory, renameCategory, reorderCategories, revertCategory } from "@/lib/categories";
 import { CATEGORY_GONE, categoryNameSchema, renameCategorySchema, reorderCategoriesSchema, revertCategorySchema } from "@/lib/validations/categories";
-import { alreadyExists, changedSince, Refusal, respond } from "@/lib/validations/result";
+import { changedSince, Refusal, respond } from "@/lib/validations/result";
+import { alreadyExists } from "@/lib/rules";
 
 export async function addCategoryAction(rawInput: unknown) {
   return respond(async () => {

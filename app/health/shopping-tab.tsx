@@ -3,8 +3,7 @@
 import { useRef, useState } from "react";
 import { compareShopping } from "@/lib/check-order";
 import { formatAmount, formatNumber } from "@/lib/number-format";
-import { visible } from "@/lib/validations/common";
-import { MAX_CLEARED, SHOPPING_ITEM_GONE } from "@/lib/validations/food";
+import { MAX_CLEARED, SHOPPING_ITEM_GONE, visible } from "@/lib/rules";
 import { AddButton, Card, Checkbox, Dashboard, EmptyNote, Field, FieldPair, FormModal, SelectField, SmallButton, type FormOpening } from "../components/blocks";
 import { refusal } from "../components/forms";
 import { undoWith, useToast } from "../components/toast";

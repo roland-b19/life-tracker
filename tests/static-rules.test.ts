@@ -3,23 +3,51 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { toISODate } from "@/lib/format-date";
 import { NOT_WHOLE } from "@/lib/number-format";
-import {
-  GOAL_RANGES,
-  addMealSchema,
-  mealAmounts,
-  MEAL_CALORIES_NEGATIVE,
-  MEAL_CALORIES_TOO_HIGH,
-  MEAL_LIMITS,
-  MEAL_MACROS_NEGATIVE,
-  MEAL_MACROS_TOO_HIGH,
-  updateNutritionTargetsSchema,
-} from "@/lib/validations/food";
+import { addMealSchema, updateNutritionTargetsSchema } from "@/lib/validations/food";
+import { GOAL_RANGES, mealAmountsProblem, MEAL_CALORIES_NEGATIVE, MEAL_CALORIES_TOO_HIGH, MEAL_LIMITS, MEAL_MACROS_NEGATIVE, MEAL_MACROS_TOO_HIGH } from "@/lib/rules";
 
 // Rules checked on the code itself; no test here opens the database. The Vitest setup still prepares the local one
 // unless CI=1, so to run this file alone without Postgres use the command in conventions.md (Gotchas, Postgres for tests).
 const sources = import.meta.glob("../app/**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const foodClient = sources["../app/health/food-client.tsx"];
 const code = import.meta.glob("../app/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+const lib = import.meta.glob("../src/lib/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+// D-065: a `"use client"` file imports no value from a zod validation module, or the whole validation library lands in the
+// page's JavaScript; plain rules come from src/lib/rules.ts, and `import type` is erased at build time. The same holds for
+// a module under src/lib that itself imports zod or a validation module, and for a re-export from a validation module.
+describe('a "use client" file imports from @/lib/validations/ only with import type [D-065]', () => {
+  const clients = Object.entries(code).filter(([, text]) => /^\s*["']use client["']/.test(text));
+  // Every import statement as [text, specifier] that brings in a value: not `import type`, and not only `type X` specifiers.
+  const valueImports = (text: string) =>
+    [...text.matchAll(/^import\s+(type\s+)?([^;]*?)\s*from\s+["']([^"']+)["']/gms)]
+      .filter(([, type, clause]) => !type && !(/^\{[^}]*\}$/.test(clause) && clause.slice(1, -1).split(",").map((s) => s.trim()).filter(Boolean).every((s) => /^type\s/.test(s))))
+      .map(([line, , , from]) => [line, from] as const);
+  const libFile = (from: string) => {
+    const name = from.replace(/^@\/lib\//, "");
+    return Object.keys(lib).find((file) => file === `../src/lib/${name}.ts` || file === `../src/lib/${name}/index.ts`);
+  };
+  // The modules that pull zod into whoever imports them, computed from the sources.
+  const pullsZod = new Set(
+    Object.entries(lib)
+      .filter(([, text]) => valueImports(text).some(([, from]) => from === "zod" || /^(@\/lib\/|\.\/)validations\//.test(from)))
+      .map(([file]) => file),
+  );
+  it("finds the client files and the modules that pull zod", () => {
+    expect(clients.length).toBeGreaterThan(30);
+    expect(pullsZod).toContain("../src/lib/validations/food.ts");
+    expect(pullsZod).not.toContain("../src/lib/rules.ts");
+  });
+  it.each(clients)("%s", (_file, text) => {
+    const imports = [...text.matchAll(/^import\s+(type\s+)?[^;]*?from\s+["']([^"']*validations\/[^"']*)["']/gms)];
+    expect(imports.filter(([, type]) => !type).map(([line]) => line)).toEqual([]);
+    const reExports = [...text.matchAll(/^export\s+(?!type\b)[^;]*?from\s+["']@\/lib\/validations\/[^"']*["']/gms)];
+    expect(reExports.map(([line]) => line)).toEqual([]);
+    const viaLib = valueImports(text).filter(([, from]) => pullsZod.has(libFile(from) ?? ""));
+    expect(viaLib.map(([line]) => line)).toEqual([]);
+  });
+});
 
 it("finds the sources", () => {
   expect(Object.keys(sources).length).toBeGreaterThan(30);
@@ -61,12 +89,12 @@ describe("the Health form's limits and words are the schema's [U5]", () => {
     expect(MEAL_MACROS_TOO_HIGH).toBe("Protein, carbs and fat must each be 1.000 g or less");
   });
 
-  it("refuses a negative meal value with words that name the field, and the form checks it with the schema itself", () => {
+  it("refuses a negative meal value with words that name the field, and the form checks it with the same function", () => {
     expect(refusal({ ...meal, calories: -1 })).toBe(MEAL_CALORIES_NEGATIVE);
     for (const macro of ["protein", "carbs", "fat"]) expect(refusal({ ...meal, [macro]: -0.1 })).toBe(MEAL_MACROS_NEGATIVE);
     expect(MEAL_CALORIES_NEGATIVE).toBe("Calories can't be negative");
     expect(MEAL_MACROS_NEGATIVE).toBe("Protein, carbs and fat can't be negative");
-    expect(foodClient).toContain("mealAmounts.safeParse(");
+    expect(foodClient).toContain("mealAmountsProblem(entered)");
     expect(foodClient).not.toMatch(/MEAL_LIMITS\.\w+\)? return/);
   });
 
@@ -74,7 +102,7 @@ describe("the Health form's limits and words are the schema's [U5]", () => {
   it("names the first field the schema refuses, in the schema's order", () => {
     const wrong = { ...meal, calories: 5, protein: -1, carbs: 2000 };
     expect(refusal(wrong)).toBe(MEAL_MACROS_NEGATIVE);
-    expect(mealAmounts.safeParse(wrong).error?.issues[0]?.message).toBe(MEAL_MACROS_NEGATIVE);
+    expect(mealAmountsProblem(wrong)).toBe(MEAL_MACROS_NEGATIVE);
   });
 
   // Field messages end with no full stop ("Name is required", "Must be at least 0"); the messages this form took from
@@ -102,11 +130,11 @@ describe("the Health form's limits and words are the schema's [U5]", () => {
 // A field message (what a form shows under or next to a field) ends with no full stop; a state refusal (gone, changed
 // elsewhere, signed out, already exists) is a sentence and keeps its full stop.
 describe("field messages end with no full stop", () => {
-  const validations = import.meta.glob("../src/lib/validations/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+  const validations = import.meta.glob(["../src/lib/validations/*.ts", "../src/lib/rules.ts"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
   const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   const endingInFullStop = (text: string) => [...withoutComments(text).matchAll(/"([^"\n]*\.)"|'([^'\n]*\.)'|`([^`\n]*\.)`/g)].map(([, double, single, template]) => double ?? single ?? template);
 
-  it("in src/lib/validations, only the state refusals end with one", () => {
+  it("in src/lib/validations and src/lib/rules.ts, only the state refusals end with one", () => {
     expect(Object.keys(validations).length).toBeGreaterThan(5);
     expect(Object.values(validations).flatMap(endingInFullStop).sort()).toEqual(
       [

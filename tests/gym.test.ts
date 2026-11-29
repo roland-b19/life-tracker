@@ -44,11 +44,14 @@ import {
   saveSplitDayAction,
   addSessionAction,
 } from "@/actions/gym";
+import { sessionNote, type AddSetInput } from "@/lib/validations/gym";
 import {
+  alreadyExists,
   AT_MOST_LOAD,
   AT_MOST_PLATE_KG,
   DELOAD_ORDER,
   exerciseNameKey,
+  GYM_LIMITS,
   MIN_OVER_MAX,
   MORE_THAN_ZERO,
   NAME_REQUIRED,
@@ -57,13 +60,14 @@ import {
   NOTES_CHANGED,
   REPS_RANGE,
   ROUTINE_RANGE,
+  sessionNoteValue,
+  TWO_DECIMALS,
   WORKOUT_FINISHED,
   WORKOUT_GONE,
   ZERO_LOAD,
-  type AddSetInput,
-} from "@/lib/validations/gym";
-import { alreadyExists, SIGNED_OUT } from "@/lib/validations/result";
-import { FUTURE_DATE, NOTHING_TO_SAVE, TWO_DECIMALS } from "@/lib/validations/common";
+} from "@/lib/rules";
+import { SIGNED_OUT } from "@/lib/validations/result";
+import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { refused, succeeded } from "./succeeded";
 import { setExercises } from "../app/gym/active-workout";
 import { canLog, emptyInput, inputProblem, outlierBest, type SetInput } from "../app/gym/exercise-logger";
@@ -1860,5 +1864,32 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(setText({ reps: 12, loadType: "bodyweight", load: 7.5 })).toBe("12 × BW + 7,5 kg");
       expect(setText({ reps: 12, loadType: "bodyweight", load: 0 })).toBe("12 × BW");
     });
+  });
+});
+
+// The device and the server keep one rule for a workout's notes: `sessionNote` (the server's schema) calls `sessionNoteValue`.
+describe("sessionNoteValue", () => {
+  const longest = "x".repeat(GYM_LIMITS.sessionNotes);
+
+  it("trims the text, and is null when nothing visible is left", () => {
+    expect(sessionNoteValue("  squats felt heavy \n")).toEqual({ value: "squats felt heavy" });
+    for (const blank of ["", "   ", "\n\t", "\u200B", " \u200B\uFEFF "]) expect(sessionNoteValue(blank)).toEqual({ value: null });
+  });
+
+  it("refuses text over the limit, counted after the trim", () => {
+    expect(sessionNoteValue(longest)).toEqual({ value: longest });
+    expect(sessionNoteValue(`  ${longest}  `)).toEqual({ value: longest });
+    expect(sessionNoteValue(`${longest}x`)).toEqual({ problem: `Too long (max ${GYM_LIMITS.sessionNotes})` });
+  });
+
+  it("is what the server's sessionNote answers, refusal text included", () => {
+    for (const text of ["  hi ", "", " \u200B ", longest, `${longest}y`]) {
+      const plain = sessionNoteValue(text);
+      const schema = sessionNote.safeParse(text);
+      if ("problem" in plain) expect(schema.error?.issues[0]?.message).toBe(plain.problem);
+      else expect(schema.data).toBe(plain.value);
+    }
+    expect(sessionNote.parse(undefined)).toBeUndefined();
+    expect(sessionNote.parse(null)).toBeNull();
   });
 });
