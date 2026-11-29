@@ -1,10 +1,13 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { claudeConnections } from "@/db/schema";
 
-// AES-256-GCM with a random 96-bit IV; "v1:" leaves room to change the scheme later (crypto agility).
-const VERSION = "v1";
+// AES-256-GCM with a random 96-bit IV. "v2" binds the ciphertext to its user (the user id is the associated data,
+// D-055), so a stored or Undo copy opens only for that user. "v1" has no user bound: rows written before D-055 are still
+// read, and rewritten as "v2" on their next read.
+const CURRENT = "v2";
+const LEGACY = "v1";
 
 function key(): Buffer {
   const k = Buffer.from(process.env.CLAUDE_TOKEN_KEY ?? "", "base64");
@@ -12,23 +15,40 @@ function key(): Buffer {
   return k;
 }
 
-export function encryptToken(token: string): string {
+export function encryptToken(token: string, userId: string): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), iv);
+  cipher.setAAD(Buffer.from(userId, "utf8"));
   const data = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
-  return [VERSION, iv, cipher.getAuthTag(), data].map((p) => (typeof p === "string" ? p : p.toString("base64"))).join(":");
+  return [CURRENT, iv, cipher.getAuthTag(), data].map((p) => (typeof p === "string" ? p : p.toString("base64"))).join(":");
 }
 
-export function decryptToken(stored: string): string {
+function open(stored: string, userId: string, versions: string[]): string {
   const [version, iv, tag, data] = stored.split(":");
-  if (version !== VERSION || !iv || !tag || !data) throw new Error("Unknown token format.");
+  if (!versions.includes(version) || !iv || !tag || !data) throw new Error("Unknown token format.");
   const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
+  if (version === CURRENT) decipher.setAAD(Buffer.from(userId, "utf8"));
   decipher.setAuthTag(Buffer.from(tag, "base64"));
   return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
 }
 
+/** The token a stored value holds for this user: a "v2" value of another user throws. */
+export const decryptToken = (stored: string, userId: string) => open(stored, userId, [CURRENT, LEGACY]);
+
+const isLegacy = (stored: string) => stored.startsWith(`${LEGACY}:`);
+
+/** A "v1" value as "v2" for its user; any other value as it is (one that does not open is refused where it is used). */
+function upgraded(stored: string, userId: string): string {
+  if (!isLegacy(stored)) return stored;
+  try {
+    return encryptToken(decryptToken(stored, userId), userId);
+  } catch {
+    return stored;
+  }
+}
+
 export async function saveClaudeToken(userId: string, token: string) {
-  const tokenEncrypted = encryptToken(token);
+  const tokenEncrypted = encryptToken(token, userId);
   const [row] = await db
     .insert(claudeConnections)
     .values({ userId, tokenEncrypted })
@@ -37,13 +57,16 @@ export async function saveClaudeToken(userId: string, token: string) {
   return row;
 }
 
-/** What was stored before a replace or disconnect, still encrypted, so Undo can put it back; null when nothing was. */
+/**
+ * What was stored before a replace or disconnect, still encrypted, so Undo can put it back; null when nothing was. A
+ * "v1" value comes back as "v2", the only one Undo accepts.
+ */
 export async function getStoredConnection(userId: string) {
   const [row] = await db
     .select({ tokenEncrypted: claudeConnections.tokenEncrypted, connectedAt: claudeConnections.connectedAt })
     .from(claudeConnections)
     .where(eq(claudeConnections.userId, userId));
-  return row ?? null;
+  return row ? { ...row, tokenEncrypted: upgraded(row.tokenEncrypted, userId) } : null;
 }
 
 export async function deleteClaudeToken(userId: string) {
@@ -51,11 +74,12 @@ export async function deleteClaudeToken(userId: string) {
 }
 
 /**
- * Undo: writes a previously stored (encrypted) token back. It must still decrypt, or it is refused. A date in the
- * future (a clock ahead, or a crafted call) is stored as now. Answers the date stored.
+ * Undo: writes a previously stored (encrypted) token back. It must be a "v2" value that opens for this user, or it is
+ * refused and nothing is stored, so another user's copy gives the caller nothing (D-055). A date in the future (a clock
+ * ahead, or a crafted call) is stored as now. Answers the date stored.
  */
 export async function restoreClaudeConnection(userId: string, tokenEncrypted: string, wantedAt: Date) {
-  decryptToken(tokenEncrypted);
+  open(tokenEncrypted, userId, [CURRENT]);
   const now = new Date();
   const connectedAt = wantedAt > now ? now : wantedAt;
   await db
@@ -74,11 +98,20 @@ export async function getClaudeConnection(userId: string) {
   return row ?? null;
 }
 
-/** The owner's decrypted token, server-side only; null when not connected. */
+/** The owner's decrypted token, server-side only; null when not connected. A "v1" row is written back as "v2". */
 export async function getClaudeToken(userId: string): Promise<string | null> {
   const [row] = await db
     .select({ tokenEncrypted: claudeConnections.tokenEncrypted })
     .from(claudeConnections)
     .where(eq(claudeConnections.userId, userId));
-  return row ? decryptToken(row.tokenEncrypted) : null;
+  if (!row) return null;
+  const token = decryptToken(row.tokenEncrypted, userId);
+  if (isLegacy(row.tokenEncrypted)) {
+    // Only the value read: a token another tab saved meanwhile stays.
+    await db
+      .update(claudeConnections)
+      .set({ tokenEncrypted: encryptToken(token, userId) })
+      .where(and(eq(claudeConnections.userId, userId), eq(claudeConnections.tokenEncrypted, row.tokenEncrypted)));
+  }
+  return token;
 }
