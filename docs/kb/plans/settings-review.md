@@ -53,4 +53,4 @@ The owner cannot take a readable copy of their data before clearing past data, a
 - The NextAuth v4 `jwt` callback may not see the sign-in request's headers — settled by step 2 (stop and ask if not).
 
 ## Approval
-Status: draft
+Status: approved 2026-11-29
