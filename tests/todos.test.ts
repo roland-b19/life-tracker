@@ -1218,6 +1218,13 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
         expect(await deleteTodo(userA, a.id)).toBeNull(); // already deleted
       });
 
+      it("an edit of a marked task is refused like a hard-deleted one and changes nothing", async () => {
+        const a = await habit("Keep me");
+        await deleteTodo(userA, a.id);
+        expect(await updateTodo(userA, { id: a.id, title: "Renamed", reminderTime: "08:30" })).toBeNull();
+        expect((await admin.query("SELECT title FROM todos WHERE id = $1", [a.id])).rows[0].title).toBe("Keep me");
+      });
+
       it("Undo clears the mark and brings the task and today's tick back", async () => {
         const a = await habit();
         const b = await habit("Other");

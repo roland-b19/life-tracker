@@ -32,7 +32,7 @@ async function moveItems(tx: Pick<typeof db, "update" | "select">, userId: strin
   }
   const rows = await tx.select().from(todos).where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, from), isNull(todos.deletedOn)));
   const { before, place } = liftedPlacement(rows.filter((t) => t.isRecurring));
-  for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(and(eq(todos.id, t.id), eq(todos.userId, userId)));
+  for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(and(eq(todos.id, t.id), eq(todos.userId, userId), isNull(todos.deletedOn)));
   return { itemIds: rows.map((r) => r.id), before };
 }
 
@@ -157,10 +157,10 @@ export async function revertCategory(
         await tx
           .update(todos)
           .set({ category: name })
-          .where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, current), inArray(todos.id, itemIds)));
+          .where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, current), inArray(todos.id, itemIds), isNull(todos.deletedOn)));
       for (const b of before)
         if (itemIds.includes(b.id))
-          await tx.update(todos).set({ placedAt: new Date(b.placedAt) }).where(and(eq(todos.id, b.id), eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, name)));
+          await tx.update(todos).set({ placedAt: new Date(b.placedAt) }).where(and(eq(todos.id, b.id), eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, name), isNull(todos.deletedOn)));
     }
     // Never the category just put back: a revert that names the same category twice must not delete it.
     if (!dropCurrent || current === "other" || current === name) return { keptCurrent: false };
