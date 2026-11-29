@@ -18,7 +18,7 @@ Every change waits on CI before it merges, often 2–7 times per PR, because `ma
 - [ ] The four shards together run each of the 311 tests once — checked by `CI=1 npx playwright test --list --shard=<n>/4` with the CI env for n = 1 to 4: the totals add up to the unsharded `--list` total, and the job logs of the four shards show the same counts.
 - [ ] Every step of the old job still runs with the same command and settings — checked by a table in the PR body that maps each old step name to its new job, made from `git diff main -- .github/workflows/ci.yml`.
 - [ ] A failing job fails the gate — checked once on the PR: a temporary commit that makes one Vitest assertion fail turns `fast` and `checks` red while the other jobs pass, and its revert turns both green.
-- [ ] Branch protection is unchanged — checked by `gh api repos/roland-b19/life_tracker/branches/main/protection --jq '.required_status_checks'` before and after: `strict: true`, contexts `["checks"]`.
+- [ ] Branch protection is unchanged — checked by `gh api repos/roland-b19/life-tracker/branches/main/protection --jq '.required_status_checks'` before and after: `strict: true`, contexts `["checks"]`.
 - [ ] `npm run check` passes locally.
 
 ## Decisions
