@@ -326,7 +326,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect(c.isBought).toBe(false);
   });
 
-  describe("Shopping list (D-042)", () => {
+  describe("Shopping list (D-053)", () => {
     const list = async (userId = userA) => (await getShoppingList(userId)).map((i) => `${i.name} ${Number(i.amount)} ${i.unit} ${i.category}${i.isBought ? " bought" : ""}`);
     const rowCount = async (userId: string) => Number((await admin.query("SELECT count(*) AS n FROM shopping_items WHERE user_id = $1", [userId])).rows[0].n);
     /** Bought rows made straight in the table: hundreds of adds through the action would only slow the test. */

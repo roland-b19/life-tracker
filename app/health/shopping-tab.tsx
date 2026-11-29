@@ -126,7 +126,7 @@ export function ShoppingTab({
 
   /**
    * Adds an item; the server adds the amount to the same item (name and unit) when it is already on the list, which then
-   * takes the new category (D-042) and the add's id. The id is the form opening's, so a repeat of the same add after a
+   * takes the new category (D-053) and the add's id. The id is the form opening's, so a repeat of the same add after a
    * lost answer adds nothing (D-040): the server answers the row the first one made, and the toast says it was already
    * added, without an Undo (whether that add merged is no longer known). Answers the refusal, or "" once added.
    */
@@ -246,7 +246,7 @@ export function ShoppingTab({
   const refileUnit = (from: string, to: string, only?: string[]) =>
     setShoppingList((prev) => prev.map((i) => (i.unit === from && (!only || only.includes(i.id)) ? { ...i, unit: to } : i)));
 
-  // What a restore answered: the rows now on the list. A row that merged into one with its name and unit leaves the screen (D-042).
+  // What a restore answered: the rows now on the list. A row that merged into one with its name and unit leaves the screen (D-053).
   function showRestored(ids: string[], items: ShoppingItemData[], merged: number) {
     const back = new Set(items.map((i) => i.id));
     setShoppingList((prev) => [...prev.filter((i) => !ids.includes(i.id) && !back.has(i.id)), ...items]);

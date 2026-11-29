@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-28
+last_verified: 2026-11-29
 ---
 
 # Status
@@ -45,7 +45,7 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 - Units of measure (Gym, Shopping).
 - Animations.
 - New features.
-- Data storage: the database, backups, limits and what stays on the device.
+- Data storage: the database, backups, limits and what stays on the device. The audit's fixes and the empty routine for new accounts are planned: [plan](plans/data-storage.md) (D-050 to D-055).
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 
 ## Open questions

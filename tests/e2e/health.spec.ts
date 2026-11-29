@@ -373,7 +373,7 @@ test("Undo of a tick puts the item back in its place, also after a reload [HSHOP
   await expect(rows).toHaveText([new RegExp(first), new RegExp(second)]);
 });
 
-// An add of a name and unit already on the list adds the amount to that row, which takes the new category (D-042).
+// An add of a name and unit already on the list adds the amount to that row, which takes the new category (D-053).
 test("adding an item already on the list adds the amounts in the new category, with Undo and a clear cap [HSHOP-12, HSHOP-10]", async ({ signedInPage: page }) => {
   await openHealth(page, "Shopping");
   const name = itemName();
@@ -772,7 +772,7 @@ test("Undo of a weigh-in add refused when signed out keeps the weigh-in on scree
   expect((await asOwner((db) => db.query("SELECT kilograms FROM weight_entries WHERE user_id = $1", [user]))).rows).toEqual([{ kilograms: "77.00" }]);
 });
 
-// A merging add takes the add's id, so the row it replaced is gone (D-042). This adds `name` on the page, then the same
+// A merging add takes the add's id, so the row it replaced is gone (D-053). This adds `name` on the page, then the same
 // item in another browser, which merges into it: the page, which hears nothing of that write, still shows the old row.
 async function mergeAwayElsewhere(page: Page, browser: Browser, name: string) {
   await addShoppingItem(page, name, 1);
