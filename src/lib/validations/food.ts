@@ -23,7 +23,7 @@ const mealAmount = (field: Parameters<typeof mealAmountProblem>[0]) =>
 
 const mealFields = z.object({
   date: isoDate,
-  // The manual form has no name field (meals are not listed any more); the assistant still names its own.
+  // The form's Name field is optional and the assistant names its own meals; a meal with no name is "Meal" (D-081).
   name: z.string().trim().min(1).max(120).refine(visible, "Name is required").default("Meal"),
   calories: mealAmount("calories"),
   protein: mealAmount("protein"),

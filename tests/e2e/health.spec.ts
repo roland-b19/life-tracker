@@ -40,8 +40,8 @@ async function openHealth(page: Page, tab: "Today" | "Shopping") {
   await expect(page.getByRole("button", { name: tab === "Today" ? "Add meal" : "Add item" })).toBeVisible();
 }
 
-// The meal form has no name field; the server names the meal "Meal". Its numbers are two lines under the name; its
-// Delete names the meal, its time and its calories (HTODAY-12).
+// The meal form's Name is optional; with it empty the server names the meal "Meal". Its numbers are two lines under the
+// name; its Delete names the meal, its time and its calories (HTODAY-12).
 const MEAL_NUMBERS = "450 kcal · P 30";
 const deleteMeal = (kcal: string) => new RegExp(`^Delete Meal of \\d\\d:\\d\\d, ${kcal.replace(".", "\\.")} kcal$`);
 
@@ -589,6 +589,57 @@ test("Save again after a lost answer adds the item once, also when the add merge
   await expect(shoppingRow(page, name)).toHaveCount(1);
   await expect(shoppingRow(page, name)).toContainText("2 pcs");
   expect((await asOwner((db) => db.query("SELECT amount FROM shopping_items WHERE name = $1 AND cleared_at IS NULL", [name]))).rows).toEqual([{ amount: "2.00" }]);
+});
+
+test("a meal with a name logs that name, and one with the name empty logs \"Meal\" [D-081]", async ({ signedInPage: page }) => {
+  await openHealth(page, "Today");
+  await page.getByRole("button", { name: "Add meal" }).click();
+  const form = page.getByRole("dialog", { name: "New meal" });
+  await form.getByLabel("Name").fill("Oatmeal");
+  await form.getByLabel("Calories (kcal)").fill("333");
+  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Delete Oatmeal of \d\d:\d\d, 333 kcal$/ })).toBeVisible();
+  await addMeal(page);
+  expect((await asOwner((db) => db.query("SELECT name FROM meals WHERE calories IN (333, 450) ORDER BY calories"))).rows).toEqual([{ name: "Oatmeal" }, { name: "Meal" }]);
+});
+
+test("recent foods fill the meal form without saving, and the search finds an older one [D-081]", async ({ signedInPage: page }) => {
+  const user = await signedInUserId(page);
+  // 12 named foods, one older "Meal" (never listed), one per day so the order is certain.
+  await asOwner(async (db) => {
+    for (let i = 1; i <= 12; i++) {
+      const name = `Food ${String(i).padStart(2, "0")}`;
+      await db.query(
+        "INSERT INTO meals (user_id, date, name, calories, protein, carbs, fat, created_at) VALUES ($1, (now() AT TIME ZONE 'Europe/Bucharest')::date - 30, $2, $3, 20.5, 30, 10, now() - make_interval(days => $4))",
+        [user, name, 100 + i, 40 - i],
+      );
+    }
+    await db.query("INSERT INTO meals (user_id, date, name, calories, protein, carbs, fat, created_at) VALUES ($1, (now() AT TIME ZONE 'Europe/Bucharest')::date - 30, 'Meal', 999, 1, 1, 1, now())", [user]);
+  });
+  await openHealth(page, "Today");
+  await page.getByRole("button", { name: "Add meal" }).click();
+  const form = page.getByRole("dialog", { name: "New meal" });
+  const recent = form.locator(".recent-foods-list button");
+  await expect(recent).toHaveCount(10);
+  await expect(recent.first()).toHaveText("Food 12 · 112 kcal");
+  await expect(form.getByRole("button", { name: /^Meal ·/ })).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Food 01 ·/ })).toHaveCount(0);
+
+  // The search looks through all 40 loaded: the oldest food is found, and a tap fills the form without saving.
+  await form.getByLabel("Search recent foods").fill("food 01");
+  await expect(recent).toHaveCount(1);
+  await recent.click();
+  await expect(form.getByLabel("Name")).toHaveValue("Food 01");
+  await expect(form.getByLabel("Calories (kcal)")).toHaveValue("101");
+  await expect(form.getByLabel("Protein (g)")).toHaveValue("20,5");
+  expect((await asOwner((db) => db.query("SELECT count(*) FROM meals WHERE user_id = $1 AND date = (now() AT TIME ZONE 'Europe/Bucharest')::date", [user]))).rows).toEqual([{ count: "0" }]);
+
+  // Save adds the meal with the new name, and the row's Delete is the way back (D-066).
+  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
+  await expect(form).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Delete Food 01 of \d\d:\d\d, 101 kcal$/ })).toBeVisible();
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 });
 
 test("Save again after a lost answer logs the meal once [D-040]", async ({ signedInPage: page }) => {

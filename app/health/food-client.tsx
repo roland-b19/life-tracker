@@ -83,7 +83,12 @@ interface FoodClientProps {
   shoppingCategories: string[];
   /** The user's units in order, without the built-in "pcs". */
   shoppingUnits: string[];
+  /** The 40 latest distinct named foods with their latest amounts, newest first: the meal form's recent foods (D-081). */
+  recentFoods: { name: string; calories: number; protein: string; carbs: string; fat: string }[];
 }
+
+/** The recent foods shown before a search is typed. */
+const RECENT_SHOWN = 10;
 
 type Goals = FoodClientProps["targets"];
 const NUTRITION_GOALS = [
@@ -113,7 +118,7 @@ const reversed = (change?: ValueChange) => change && { from: change.to, to: chan
 const TAB_KEY = "lt-health-tab";
 const FIRST_TAB: string = "daily";
 
-/** A meal's own name for its buttons: the manual form names every meal "Meal", so the time and calories tell them apart. */
+/** A meal's own name for its buttons: a meal saved with no name is "Meal", so the time and calories tell them apart. */
 function mealLabel(meal: MealData) {
   const name = visible(meal.name) ? meal.name : "Meal";
   const time = meal.createdAt ? ` of ${appTime(new Date(meal.createdAt))}` : "";
@@ -130,6 +135,7 @@ export function FoodClient({
   initialShoppingList,
   shoppingCategories: initialCategories,
   shoppingUnits: initialUnits,
+  recentFoods,
 }: FoodClientProps) {
   // The day and its data come from the server: a refresh (after a write, on focus, at midnight) brings the new ones.
   const [summary, setSummary] = useServerState(initialSummary);
@@ -163,6 +169,7 @@ export function FoodClient({
   const noteTap = (e: React.MouseEvent) => (tappedButton.current = (e.target as Element).closest("button"));
   const openMealForm = () => {
     setErrorMsg("");
+    setFoodQuery("");
     setIsMealModalOpen(true);
   };
 
@@ -179,6 +186,8 @@ export function FoodClient({
   const [chatLoading, setChatLoading] = useState(false);
 
   // Meal input state: machine numbers ("12.5") from the number fields.
+  const [mealName, setMealName] = useState("");
+  const [foodQuery, setFoodQuery] = useState("");
   const [mealCalories, setMealCalories] = useState("");
   const [mealProtein, setMealProtein] = useState("");
   const [mealCarbs, setMealCarbs] = useState("");
@@ -285,12 +294,14 @@ export function FoodClient({
 
     setErrorMsg("");
     // The id comes from the form's opening, so a repeat of the same save after a lost answer adds nothing (D-040).
-    const res = await addMealAction({ id, date: todayDate, ...entered }).catch(() => null);
+    // An empty name is not sent: the server names the meal "Meal".
+    const res = await addMealAction({ id, date: todayDate, name: mealName.trim() || undefined, ...entered }).catch(() => null);
     if (!res?.success) return refused(res?.error ?? "Failed to add meal", stillOpen, () => setIsMealModalOpen(false));
     const meal = res.meal as MealData;
     applyMeal(meal, 1);
     // Only the fields still holding what this save sent are cleared, so a form opened since keeps what was typed in it.
     const sent: [string, (set: (now: string) => string) => void][] = [
+      [mealName, setMealName],
       [mealCalories, setMealCalories],
       [mealProtein, setMealProtein],
       [mealCarbs, setMealCarbs],
@@ -687,9 +698,10 @@ export function FoodClient({
         onSubmit={handleLogMeal}
         error={errorMsg}
         keepsOpening
-        snapshot={() => ({ calories: mealCalories, protein: mealProtein, carbs: mealCarbs, fat: mealFat })}
+        snapshot={() => ({ name: mealName, calories: mealCalories, protein: mealProtein, carbs: mealCarbs, fat: mealFat })}
         onOpen={(sent) => {
           if (!sent) return;
+          setMealName(sent.name);
           setMealCalories(sent.calories);
           setMealProtein(sent.protein);
           setMealCarbs(sent.carbs);
@@ -697,6 +709,49 @@ export function FoodClient({
         }}
         canSubmit={mealHasValue(entered)}
       >
+        {recentFoods.length > 0 && (
+          <div className="recent-foods">
+            {recentFoods.length > RECENT_SHOWN && (
+              <Field
+                label="Search recent foods"
+                type="text"
+                enterKeyHint="search"
+                value={foodQuery}
+                onChange={(e) => setFoodQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter only searches; it does not save the meal.
+                  if (e.key === "Enter") e.preventDefault();
+                }}
+              />
+            )}
+            {(() => {
+              const search = foodQuery.trim().toLowerCase();
+              const shown = search ? recentFoods.filter((f) => f.name.toLowerCase().includes(search)) : recentFoods.slice(0, RECENT_SHOWN);
+              if (shown.length === 0) return <EmptyNote>No recent food matches.</EmptyNote>;
+              return (
+                <div className="recent-foods-list">
+                  {shown.map((food) => (
+                    <button
+                      key={food.name}
+                      type="button"
+                      className="secondary btn-sm"
+                      onClick={() => {
+                        setMealName(food.name);
+                        setMealCalories(String(food.calories));
+                        setMealProtein(String(Number(food.protein)));
+                        setMealCarbs(String(Number(food.carbs)));
+                        setMealFat(String(Number(food.fat)));
+                      }}
+                    >
+                      {food.name} · {formatNumber(food.calories)} kcal
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+        <Field label="Name" type="text" maxLength={120} placeholder="Meal" value={mealName} onChange={(e) => setMealName(e.target.value)} />
         <FieldPair>
           <Field
             label="Calories (kcal)"

@@ -233,6 +233,21 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect((await getPastFoods(userA)).map((f) => f.name)).toEqual(["Shown"]);
   });
 
+  it("names a meal \"Meal\" when no name is sent, and keeps the name that is", async () => {
+    const today = toISODate();
+    const plain = succeeded(await addMealAction({ date: today, calories: 100, protein: 0, carbs: 0, fat: 0 })).meal!;
+    const named = succeeded(await addMealAction({ date: today, name: "  Oatmeal ", calories: 200, protein: 0, carbs: 0, fat: 0 })).meal!;
+    expect([plain.name, named.name]).toEqual(["Meal", "Oatmeal"]);
+  });
+
+  it("leaves meals named Meal out of past foods when asked, in any case, and each user reads only their own", async () => {
+    for (const name of ["Meal", "MEAL", "Rice"]) await addMeal(userA, { date: "2026-10-31", name, calories: 100, protein: 1, carbs: 1, fat: 1 });
+    await addMeal(userB, { date: "2026-10-31", name: "Other's", calories: 100, protein: 1, carbs: 1, fat: 1 });
+    expect((await getPastFoods(userA, 40, { named: true })).map((f) => f.name)).toEqual(["Rice"]);
+    expect((await getPastFoods(userA)).map((f) => f.name.toLowerCase()).sort()).toEqual(["meal", "rice"]); // the assistant's call is unchanged
+    expect((await getPastFoods(userB, 40, { named: true })).map((f) => f.name)).toEqual(["Other's"]);
+  });
+
   it("deletes a shopping item softly, and Undo brings it back exactly, bought state included", async () => {
     authState.id = userA;
     const item = await addItem(userA, { name: "Milk", amount: 2, unit: "l", category: "dairy" });

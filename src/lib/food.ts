@@ -151,10 +151,11 @@ export async function restoreMeal(userId: string, input: RestoreMealInput) {
 }
 
 /**
- * Foods logged before, newest first, one entry per name: the assistant's context. Meals marked `forgotten` (the removed
- * forget feature set it before c23e0cb; nothing writes it now) stay out of it.
+ * Foods logged before, newest first, one entry per name: the assistant's context and the meal form's recent foods.
+ * Meals marked `forgotten` (the removed forget feature set it before c23e0cb; nothing writes it now) stay out of it.
+ * `named` also leaves out the meals called "Meal" (any case), the name a meal gets when none was typed (D-081).
  */
-export async function getPastFoods(userId: string, limit = 40) {
+export async function getPastFoods(userId: string, limit = 40, { named = false }: { named?: boolean } = {}) {
   const latest = db
     .selectDistinctOn([sql`lower(${meals.name})`], {
       name: meals.name,
@@ -166,7 +167,7 @@ export async function getPastFoods(userId: string, limit = 40) {
       createdAt: meals.createdAt,
     })
     .from(meals)
-    .where(and(eq(meals.userId, userId), eq(meals.forgotten, false)))
+    .where(and(eq(meals.userId, userId), eq(meals.forgotten, false), named ? sql`lower(trim(${meals.name})) <> 'meal'` : undefined))
     .orderBy(sql`lower(${meals.name})`, desc(meals.createdAt))
     .as("latest");
   return db.select().from(latest).orderBy(desc(latest.createdAt)).limit(limit);
