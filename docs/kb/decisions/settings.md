@@ -3,7 +3,7 @@ summary: Decisions on the Settings page (data export, signed-in devices, the set
 covers:
   - app/settings/
   - src/server/sessions.ts
-last_verified: 2026-11-29
+last_verified: 2026-11-30
 ---
 
 # Decisions: settings
@@ -18,7 +18,7 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 ## D-088: Settings lists the signed-in devices (2026-11-29)
 - **Why:** A session on live lasts 180 days and each device has its own row (D-041), but nothing shows them, so a lost phone stays signed in. A "Devices" card lists each live session: a device name ("iPhone · Safari") read from the browser at sign-in, when it was signed in and when last used; the current one is marked "This device" and has no button (Sign out in the menu ends it). Each other row has Sign out, and the card has "Sign out everywhere else" (GitHub and Google show the same). Like every change (D-066), a sign-out has Undo: the toast re-inserts the deleted rows under their old ids for the same user, so those devices work again. A session from before this ships has no name and shows "Unknown device".
 - **Rejected:** rows without a device name (they differ only by date, so the owner cannot tell which phone is which); no card (the lost-phone case stays open); a sign-out with no Undo (breaks the one-Undo rule; the restore re-inserts only rows the same user just deleted).
-- **Status:** active; to be built by [plans/settings-review.md](../plans/settings-review.md).
+- **Status:** active; built 2026-11-30 (migration 0037).
 
 ## D-089: Settings has no time zone, unit, import or data-clear setting (2026-11-29)
 - **Why:** The owner chose the recommendation: the app keeps one calendar (`APP_TZ`, Europe/Bucharest) and kilograms, because a time zone choice would change "today" on every page and the only user lives there; there is no other app's data to import; clearing past data is a manual step the owner runs (status, Open questions), not a button, because it cannot be undone. Reminder settings are left to the app-wide review.
