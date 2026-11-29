@@ -1,6 +1,6 @@
-import { and, desc, eq, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
-import { pushSubscriptions, todoCompletions, todos } from "@/db/schema";
+import { pushSubscriptions, todoCompletions, todoDayStats, todos } from "@/db/schema";
 import { ensureCategory } from "./categories";
 import { APP_TZ, appDay, toISODate } from "./format-date";
 import { compareTodos } from "./todo-order";
@@ -56,6 +56,26 @@ const dueOn = (day: string) => or(and(eq(todos.isRecurring, false), eq(todos.due
 /** Whether a task counts as done on `day`: a repeating one only if it was ticked that day, so every day starts open. */
 const isDoneOn = (t: { isRecurring: boolean; isCompleted: boolean; completedAt: Date | null }, day: string) =>
   t.isCompleted && (!t.isRecurring || (t.completedAt !== null && appDay(t.completedAt) === day));
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Freezes today's count of the Daily list (D-075): in `tx`, counts the space's repeating tasks due `today` (not marked deleted)
+ * and those done today, the same way the Progress ring does, and upserts that one row of `todo_day_stats`. Only today's row
+ * is ever written, so past days stay as they were closed.
+ */
+async function writeDayStats(tx: Tx, userId: string, space: TodoSpace, today: string) {
+  const rows = await tx
+    .select({ isRecurring: todos.isRecurring, isCompleted: todos.isCompleted, completedAt: todos.completedAt })
+    .from(todos)
+    .where(and(eq(todos.userId, userId), eq(todos.space, space), repeatsOn(today), isNull(todos.deletedOn)));
+  const total = rows.length;
+  const done = rows.filter((t) => isDoneOn(t, today)).length;
+  await tx
+    .insert(todoDayStats)
+    .values({ userId, space, day: today, done, total })
+    .onConflictDoUpdate({ target: [todoDayStats.userId, todoDayStats.space, todoDayStats.day], set: { done, total } });
+}
 
 /** A repeating task without a usable pattern repeats every day. */
 const patternFor = (isRecurring: boolean, pattern: string) => (!isRecurring ? "none" : pattern === "none" ? "daily" : pattern);
@@ -145,28 +165,36 @@ const categoryFor = (isRecurring: boolean, category: string | undefined) => (isR
  * answers it, with `repeated`. An id another user's task holds writes nothing and answers a null task, so it neither
  * changes nor shows that row.
  */
-export async function addTodo(userId: string, input: AddTodoInput & { id?: string }): Promise<{ todo: TodoItem | null; repeated: boolean }> {
+export async function addTodo(
+  userId: string,
+  input: AddTodoInput & { id?: string },
+  today = toISODate(),
+): Promise<{ todo: TodoItem | null; repeated: boolean }> {
   const isRecurring = Boolean(input.isRecurring);
   const recurrencePattern = patternFor(isRecurring, input.recurrencePattern);
 
-  const [created] = await db
-    .insert(todos)
-    .values({
-      id: input.id,
-      userId,
-      space: input.space,
-      title: input.title,
-      isRecurring,
-      recurrencePattern,
-      dueDate: input.dueDate,
-      reminderTime: input.reminderTime ?? null,
-      isCompleted: false,
-      isCarriedOver: false,
-      category: categoryFor(isRecurring, input.category),
-      placedAt: new Date(), // the app's clock, like the carry-over's: the database default could order a new task under a carried one
-    })
-    .onConflictDoNothing()
-    .returning();
+  const created = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(todos)
+      .values({
+        id: input.id,
+        userId,
+        space: input.space,
+        title: input.title,
+        isRecurring,
+        recurrencePattern,
+        dueDate: input.dueDate,
+        reminderTime: input.reminderTime ?? null,
+        isCompleted: false,
+        isCarriedOver: false,
+        category: categoryFor(isRecurring, input.category),
+        placedAt: new Date(), // the app's clock, like the carry-over's: the database default could order a new task under a carried one
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (row && row.isRecurring) await writeDayStats(tx, userId, input.space, today);
+    return row;
+  });
   if (created) {
     await ensureCategory(userId, input.space, created.category);
     return { todo: { ...created, space: created.space as TodoSpace }, repeated: false };
@@ -181,7 +209,7 @@ export async function addTodo(userId: string, input: AddTodoInput & { id?: strin
  * Puts a deleted task back as it was, with the days it was ticked (D-052). An id that is already taken is left alone and
  * returns null, and then no day is stored: the days only ever go to the task this call inserted for this user.
  */
-export async function restoreTodo(userId: string, input: RestoreTodoInput): Promise<TodoItem | null> {
+export async function restoreTodo(userId: string, input: RestoreTodoInput, today = toISODate()): Promise<TodoItem | null> {
   const restored = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(todos)
@@ -210,6 +238,7 @@ export async function restoreTodo(userId: string, input: RestoreTodoInput): Prom
         .values(input.completions.map((c) => ({ todoId: row.id, userId, day: c.day, completedAt: c.completedAt })))
         .onConflictDoNothing();
     }
+    if (row && row.isRecurring) await writeDayStats(tx, userId, input.space, today);
     return row;
   });
   if (!restored) return null;
@@ -253,6 +282,7 @@ export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "d
       const own = and(eq(todoCompletions.todoId, existing.id), eq(todoCompletions.userId, userId));
       await tx.delete(todoCompletions).where(existing.isRecurring ? and(own, eq(todoCompletions.day, day)) : own);
     }
+    if (existing.isRecurring) await writeDayStats(tx, userId, existing.space as TodoSpace, day);
     return true;
   });
 }
@@ -280,7 +310,7 @@ export async function updateTodo(userId: string, input: UpdateTodoInput): Promis
  * Deletes a task for good, with its completion days (they go with it). Answers those days, at most 5000, for the
  * Undo's copy (D-052). Null when the task is not the user's.
  */
-export async function deleteTodo(userId: string, todoId: string): Promise<{ completions: TodoCompletion[] } | null> {
+export async function deleteTodo(userId: string, todoId: string, today = toISODate()): Promise<{ completions: TodoCompletion[] } | null> {
   const task = await findTodo(userId, todoId);
   if (!task) return null;
   return db.transaction(async (tx) => {
@@ -291,7 +321,9 @@ export async function deleteTodo(userId: string, todoId: string): Promise<{ comp
       .orderBy(desc(todoCompletions.day))
       .limit(MAX_COMPLETIONS);
     const gone = await tx.delete(todos).where(and(eq(todos.id, task.id), eq(todos.userId, userId))).returning({ id: todos.id });
-    return gone.length > 0 ? { completions } : null;
+    if (gone.length === 0) return null;
+    if (task.isRecurring) await writeDayStats(tx, userId, task.space as TodoSpace, today);
+    return { completions };
   });
 }
 
