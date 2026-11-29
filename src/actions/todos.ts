@@ -102,15 +102,17 @@ export async function updateTodoAction(rawInput: unknown) {
   });
 }
 
-/** Deleted for good; Undo restores it from the screen's copy. A task that is not there is not a failure: `deleted` says so. */
+/** Deleted for good; Undo restores it from the screen's copy. A task that is not there is not a failure: `deleted` says so.
+ * `completions` are the days it was ticked, for the Undo (D-052). */
 export async function deleteTodoAction(id: string) {
   return respond(async () => {
     const userId = await requireUser();
     const parsed = deleteTodoSchema.parse({ id });
     const task = await findTodo(userId, parsed.id);
-    if (!task) return { deleted: false };
+    if (!task) return { deleted: false, completions: [] };
     assertChangeable(task);
-    return { deleted: (await deleteTodo(userId, parsed.id)) !== null };
+    const result = await deleteTodo(userId, parsed.id);
+    return { deleted: result !== null, completions: result?.completions ?? [] };
   });
 }
 
