@@ -27,6 +27,7 @@ import { ShoppingTab, type ShoppingItemData } from "./shopping-tab";
 import { DeleteButton, EditButton, ListBox, useMoreDialog } from "../components/lists";
 import {
   setWaterAction,
+  copyYesterdayMealsAction,
   deleteMealAction,
   restoreMealAction,
   addMealAction,
@@ -83,6 +84,8 @@ interface FoodClientProps {
   shoppingCategories: string[];
   /** The user's units in order, without the built-in "pcs". */
   shoppingUnits: string[];
+  /** Whether yesterday has meals: today's meal list then offers to copy them. */
+  copyableMeals: boolean;
   /** The 40 latest distinct named foods with their latest amounts, newest first: the meal form's recent foods (D-081). */
   recentFoods: { name: string; calories: number; protein: string; carbs: string; fat: string }[];
 }
@@ -135,6 +138,7 @@ export function FoodClient({
   initialShoppingList,
   shoppingCategories: initialCategories,
   shoppingUnits: initialUnits,
+  copyableMeals,
   recentFoods,
 }: FoodClientProps) {
   // The day and its data come from the server: a refresh (after a write, on focus, at midnight) brings the new ones.
@@ -230,28 +234,41 @@ export function FoodClient({
   }
 
   /**
-   * Undo of a log: the meals leave the day at once; one the server refuses to delete comes back, and the toast says the
-   * first refusal's reason. `removed` gets the ids that went.
+   * Undo of a log or a copy: the meals leave the day at once, in one delete; if the server refuses it they come back and
+   * the toast says why. `removed` gets the ids that went.
    */
   const undoLogged = (logged: MealData[], removed?: (ids: Set<string>) => void) =>
     undoWith(
       showToast,
       async () => {
         logged.forEach((m) => applyMeal(m, -1));
-        const results = await Promise.all(logged.map((m) => deleteMealAction(m.id).catch(() => null)));
-        const gone = results.map((r) => r?.success === true);
-        logged.filter((_, i) => !gone[i]).forEach((m) => applyMeal(m, 1));
-        removed?.(new Set(logged.filter((_, i) => gone[i]).map((m) => m.id)));
-        const first = gone.indexOf(false);
-        return first === -1 ? true : results[first];
+        const res = await deleteMealAction({ mealIds: logged.map((m) => m.id) }).catch(() => null);
+        const gone = new Set(res?.success ? res.deleted.map((m) => m.id) : []);
+        logged.filter((m) => !gone.has(m.id)).forEach((m) => applyMeal(m, 1));
+        removed?.(gone);
+        return res?.success ? true : res;
       },
       (back) => (back && !back.success ? back.error : "Failed to undo"),
     );
 
+  /** Copies yesterday's meals into today (the server picks both days); one Undo toast removes exactly the copies. */
+  async function handleCopyYesterday() {
+    const res = await copyYesterdayMealsAction().catch(() => null);
+    if (!res?.success) return setStatusMessage(res?.error ?? "Failed to copy yesterday's meals");
+    const copies = res.meals as MealData[];
+    copies.forEach((m) => applyMeal(m, 1));
+    showToast({
+      message: `Copied ${copies.length} meal${copies.length === 1 ? "" : "s"} from yesterday`,
+      type: "success",
+      touches: mealKeys(copies),
+      onUndo: undoLogged(copies),
+    });
+  }
+
   /** Delete from the list: the meal leaves the day at once; Undo puts the same meal back under its old id and time. */
   function handleDeleteMeal(meal: MealData) {
     applyMeal(meal, -1);
-    const saved = deleteMealAction(meal.id).catch(() => null);
+    const saved = deleteMealAction({ mealIds: [meal.id] }).catch(() => null);
     void saved.then((res) => {
       if (res?.success) return;
       applyMeal(meal, 1);
@@ -594,7 +611,16 @@ export function FoodClient({
               </div>
             </Card>
 
-            <Card id="meals-title" title="Meals" count={summary.meals.length}>
+            <Card
+              id="meals-title"
+              title="Meals"
+              count={summary.meals.length}
+              actions={
+                copyableMeals ? (
+                  <SmallButton onClick={(e) => once("copy-meals", handleCopyYesterday, e.currentTarget)}>Copy yesterday&apos;s meals</SmallButton>
+                ) : undefined
+              }
+            >
               <ListBox wash className="entries">
                 {summary.meals.length === 0 && <EmptyNote>No meals logged today.</EmptyNote>}
                 {shownMeals.map(mealRow)}

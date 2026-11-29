@@ -1,7 +1,7 @@
 "use server";
 
 import { requireUser } from "@/server/auth";
-import { toISODate } from "@/lib/format-date";
+import { addDays, toISODate } from "@/lib/format-date";
 import { metricDayEditable } from "@/lib/rules";
 import { uuid } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
@@ -12,6 +12,7 @@ import {
   addMealSchema,
   saveWeightSchema,
   ONLY_TODAY_AND_YESTERDAY,
+  deleteMealsSchema,
   restoreMealSchema,
   restoreWeightSchema,
   renameShoppingCategorySchema,
@@ -35,6 +36,7 @@ import {
   deleteShoppingItem,
   deleteWeightEntry,
   addMeal,
+  copyMeals,
   renameShoppingCategory,
   reorderShoppingCategories,
   restoreMeal,
@@ -75,10 +77,22 @@ export async function addMealAction(rawInput: unknown) {
   });
 }
 
-export async function deleteMealAction(id: string) {
+/** Deletes the caller's meals among `mealIds` (one for a row's Delete, several for the Undo of a log or a copy); answers the deleted rows. */
+export async function deleteMealAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
-    return { deleted: await deleteMeal(userId, uuid.parse(id), assertWritableDay) };
+    return { deleted: await deleteMeal(userId, deleteMealsSchema.parse(rawInput).mealIds, assertWritableDay) };
+  });
+}
+
+/** Copies yesterday's meals into today (both days from the server's clock, never the page); answers the new meals. */
+export async function copyYesterdayMealsAction() {
+  return respond(async () => {
+    const userId = await requireUser();
+    const today = toISODate();
+    const meals = await copyMeals(userId, addDays(today, -1), today);
+    if (meals.length === 0) throw new Refusal("Yesterday has no meals to copy.");
+    return { meals };
   });
 }
 

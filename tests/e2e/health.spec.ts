@@ -642,6 +642,41 @@ test("recent foods fill the meal form without saving, and the search finds an ol
   await expect(page.locator(".toast-item")).toHaveCount(0);
 });
 
+test("copy yesterday's meals adds them to today, and its Undo removes exactly those [D-081]", async ({ signedInPage: page }) => {
+  const user = await signedInUserId(page);
+  const copy = page.getByRole("button", { name: "Copy yesterday's meals" });
+  await openHealth(page, "Today");
+  await expect(copy).toHaveCount(0); // yesterday has no meals
+
+  await asOwner(async (db) => {
+    const yesterday = "(now() AT TIME ZONE 'Europe/Bucharest')::date - 1";
+    await db.query(`INSERT INTO meals (user_id, date, name, calories, protein, carbs, fat, created_at) VALUES ($1, ${yesterday}, 'Oats', 301, 10, 50, 5, now() - interval '2 hours')`, [user]);
+    await db.query(`INSERT INTO meals (user_id, date, name, calories, protein, carbs, fat, is_estimated, created_at) VALUES ($1, ${yesterday}, 'Salmon', 502, 40, 10, 25, true, now() - interval '1 hour')`, [user]);
+  });
+  await openHealth(page, "Today");
+  await addMeal(page); // today already has a meal of its own: the copy adds to it
+  await expect(copy).toBeVisible();
+  await andSettle(page, () => copy.click());
+  await expect(page.getByText("Copied 2 meals from yesterday")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete Oats of \d\d:\d\d, 301 kcal$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete Salmon of \d\d:\d\d, 502 kcal$/ })).toBeVisible();
+  const todays = "SELECT name, is_estimated FROM meals WHERE user_id = $1 AND date = (now() AT TIME ZONE 'Europe/Bucharest')::date ORDER BY created_at";
+  expect((await asOwner((db) => db.query(todays, [user]))).rows).toEqual([
+    { name: "Meal", is_estimated: false },
+    { name: "Oats", is_estimated: false },
+    { name: "Salmon", is_estimated: true },
+  ]);
+
+  // Undo removes the two copies only: the meal logged by hand and yesterday's meals stay.
+  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
+  await expect(page.getByRole("button", { name: /^Delete Oats / })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: deleteMeal("450") })).toBeVisible();
+  await openHealth(page, "Today");
+  await expect(page.getByRole("button", { name: /^Delete Salmon / })).toHaveCount(0);
+  expect((await asOwner((db) => db.query(todays, [user]))).rows).toEqual([{ name: "Meal", is_estimated: false }]);
+  expect((await asOwner((db) => db.query("SELECT count(*) FROM meals WHERE user_id = $1 AND date = (now() AT TIME ZONE 'Europe/Bucharest')::date - 1", [user]))).rows).toEqual([{ count: "2" }]);
+});
+
 test("Save again after a lost answer logs the meal once [D-040]", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
   // A number no other meal test uses, to find this meal's write.

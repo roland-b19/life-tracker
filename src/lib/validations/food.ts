@@ -34,6 +34,9 @@ const mealFields = z.object({
 
 export const addMealSchema = mealFields.extend({ id: newId }).refine(mealHasValue, "Enter calories or a macro above 0");
 
+/** The meals one delete removes: a row's Delete sends one, the Undo of a log or a copy sends all it added. */
+export const deleteMealsSchema = z.object({ mealIds: z.array(uuid).min(1).max(100) }).strict();
+
 /** Undo of a delete: the same meal, under its old id and time. */
 export const restoreMealSchema = mealFields.extend({ id: uuid, createdAt: z.string().datetime().optional() });
 

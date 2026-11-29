@@ -32,6 +32,8 @@ import { and, eq } from "drizzle-orm";
 import { dailyMetrics, weightEntries } from "@/db/schema";
 import {
   addShoppingItem,
+  copyMeals,
+  countMeals,
   deleteMeal,
   getDailyFoodSummary,
   getNutritionTargets,
@@ -57,6 +59,7 @@ import {
   clearBoughtItemsAction,
   addShoppingCategoryAction,
   addShoppingItemAction,
+  copyYesterdayMealsAction,
   deleteMealAction,
   deleteShoppingItemAction,
   deleteShoppingCategoryAction,
@@ -180,12 +183,12 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     })).meal!;
 
     // User B tries to delete User A's meal -> fails / returns undefined
-    const deletedByB = await deleteMeal(userB, meal.id);
-    expect(deletedByB).toBeUndefined();
+    const deletedByB = await deleteMeal(userB, [meal.id]);
+    expect(deletedByB).toEqual([]);
 
     // User A can delete their own meal
-    const deletedByA = await deleteMeal(userA, meal.id);
-    expect(deletedByA?.id).toBe(meal.id);
+    const deletedByA = await deleteMeal(userA, [meal.id]);
+    expect(deletedByA.map((m) => m.id)).toEqual([meal.id]);
   });
 
   it("deletes a meal and Undo brings the same row back: id, time, macros, estimate flag", async () => {
@@ -195,11 +198,11 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect(before.id).toBe(meal.id);
     const undo = { id: meal.id, date: today, name: meal.name, calories: meal.calories, protein: 40.5, carbs: 10, fat: 25.2, isEstimated: true, createdAt: meal.createdAt.toISOString() };
     authState.id = userB;
-    expect(succeeded(await deleteMealAction(meal.id)).deleted).toBeUndefined(); // another user's delete changes nothing
+    expect(succeeded(await deleteMealAction({ mealIds: [meal.id] })).deleted).toEqual([]); // another user's delete changes nothing
     expect(await restoreMealAction(undo)).toEqual(refused("This meal could not be restored.")); // the id is taken, so B cannot claim or overwrite it
     expect((await getDailyFoodSummary(userA, today)).meals).toEqual([before]);
     authState.id = userA;
-    expect(succeeded(await deleteMealAction(meal.id)).deleted?.id).toBe(meal.id);
+    expect(succeeded(await deleteMealAction({ mealIds: [meal.id] })).deleted.map((m) => m.id)).toEqual([meal.id]);
     expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(0);
     succeeded(await restoreMealAction(undo));
     expect((await getDailyFoodSummary(userA, today)).meals).toEqual([before]);
@@ -208,7 +211,49 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     await expect(restoreMealAction({ ...undo, date: addDays(today, -2) })).resolves.toEqual(refused("Only today and yesterday can be changed."));
     authState.id = "";
     expect(await restoreMealAction(undo)).toEqual(refused(SIGNED_OUT));
-    expect(await deleteMealAction(meal.id)).toEqual(refused(SIGNED_OUT));
+    expect(await deleteMealAction({ mealIds: [meal.id] })).toEqual(refused(SIGNED_OUT));
+    expect(await copyYesterdayMealsAction()).toEqual(refused(SIGNED_OUT));
+  });
+
+  it("copies yesterday's meals into today as new rows, and one delete of the copies is its Undo", async () => {
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    succeeded(await addMealAction({ date: yesterday, name: "Oats", calories: 300, protein: 10.5, carbs: 50, fat: 5.2 }));
+    succeeded(await addMealAction({ date: yesterday, name: "Salmon", calories: 500, protein: 40, carbs: 10, fat: 25, isEstimated: true }));
+    await addMeal(userB, { date: yesterday, name: "Theirs", calories: 900, protein: 1, carbs: 1, fat: 1 });
+    expect(await countMeals(userA, yesterday)).toBe(2);
+    expect(await countMeals(userA, today)).toBe(0);
+
+    const copied = succeeded(await copyYesterdayMealsAction()).meals;
+    expect(copied.map((m) => [m.name, m.calories, m.protein, m.carbs, m.fat, m.isEstimated, m.date])).toEqual([
+      ["Oats", 300, "10.5", "50.0", "5.2", false, today],
+      ["Salmon", 500, "40.0", "10.0", "25.0", true, today],
+    ]);
+    const original = (await getDailyFoodSummary(userA, yesterday)).meals;
+    expect(original).toHaveLength(2); // yesterday is unchanged
+    expect(copied.some((c) => original.some((o) => o.id === c.id))).toBe(false); // new ids
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(copied.map((m) => m.id));
+    expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]); // another user's meals are never copied in
+    expect(await countMeals(userB, today)).toBe(0);
+
+    // The Undo removes exactly the copies, and a second copy then Undo of the first leaves the second.
+    const second = succeeded(await copyYesterdayMealsAction()).meals;
+    expect(succeeded(await deleteMealAction({ mealIds: copied.map((m) => m.id) })).deleted).toHaveLength(2);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(second.map((m) => m.id));
+    expect((await getDailyFoodSummary(userA, yesterday)).meals).toEqual(original);
+  });
+
+  it("refuses to copy when yesterday has no meals, and a list delete is one refusal for a closed day", async () => {
+    const today = toISODate();
+    expect(await copyYesterdayMealsAction()).toEqual(refused("Yesterday has no meals to copy."));
+    expect((await getDailyFoodSummary(userA, today)).meals).toEqual([]);
+    expect(await copyMeals(userA, addDays(today, -1), today)).toEqual([]);
+
+    const { meal: old } = await addMeal(userA, { date: addDays(today, -2), name: "Old", calories: 100, protein: 1, carbs: 1, fat: 1 });
+    const fresh = succeeded(await addMealAction({ date: today, name: "New", calories: 100, protein: 1, carbs: 1, fat: 1 })).meal!;
+    expect(await deleteMealAction({ mealIds: [fresh.id, old!.id] })).toEqual(refused("Only today and yesterday can be changed."));
+    expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(1); // nothing was deleted
+    expect(await deleteMealAction({ mealIds: [] })).toMatchObject({ success: false });
   });
 
   it("refuses a rename onto itself, and an Undo never deletes the name it puts back", async () => {
@@ -788,7 +833,8 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       const today = toISODate();
       const answers = await Promise.all([
         addMealAction({ date: today, name: "Test", calories: 100, protein: 10, carbs: 10, fat: 2 }),
-        deleteMealAction(itemId),
+        deleteMealAction({ mealIds: [itemId] }),
+        copyYesterdayMealsAction(),
         restoreMealAction({ id: itemId, date: today, name: "Test", calories: 100, protein: 0, carbs: 0, fat: 0 }),
         saveWeightAction({ date: today, kilograms: 80 }),
         deleteWeightAction(itemId),
@@ -1025,7 +1071,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       authState.id = userA;
 
       // 7. Delete meal
-      succeeded(await deleteMealAction(mealRes.meal!.id));
+      succeeded(await deleteMealAction({ mealIds: [mealRes.meal!.id] }));
     });
 
     it("saves goals for the signed-in owner only and validates their ranges", async () => {

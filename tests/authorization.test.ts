@@ -9,9 +9,9 @@ import { refused, succeeded } from "./succeeded";
 import { db } from "@/server/db";
 import { eq } from "drizzle-orm";
 import { exercisePlateWeights, weightEntries } from "@/db/schema";
-import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
+import { addMealAction, copyYesterdayMealsAction, deleteMealAction, deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
 import { savePlateWeightAction } from "@/actions/gym";
-import { listWeightEntries } from "@/lib/food";
+import { getDailyFoodSummary, listWeightEntries } from "@/lib/food";
 import { FUTURE_DATE } from "@/lib/validations/common";
 import { TWO_DECIMALS, WEIGHT_ENTRY_GONE } from "@/lib/rules";
 import { addDays, toISODate } from "@/lib/format-date";
@@ -111,6 +111,35 @@ describe("weight authorization", () => {
     expect(await restoreWeightAction({ id: created.entry.id, date: today, kilograms: 90 })).toEqual(refused("This weight entry could not be restored.")); // another user's id cannot be claimed
     authState.id = ownerId;
     expect(await listWeightEntries(ownerId)).toEqual([created.entry]);
+  });
+
+  it("lets only the owner copy or delete meals; another user and an anonymous caller change nothing", async () => {
+    const ownerId = authState.id;
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    succeeded(await addMealAction({ date: yesterday, name: "Oats", calories: 300, protein: 10, carbs: 50, fat: 5 }));
+
+    // Anonymous: both refused, nothing written.
+    authState.id = "";
+    expect(await copyYesterdayMealsAction()).toEqual(refused(SIGNED_OUT));
+    expect(await deleteMealAction({ mealIds: [randomUUID()] })).toEqual(refused(SIGNED_OUT));
+
+    // Another user: has no yesterday of their own, so the copy is refused; the owner's meals are out of their reach.
+    const otherId = await seedUser(`m-${randomUUID()}`);
+    authState.id = otherId;
+    expect(await copyYesterdayMealsAction()).toEqual(refused("Yesterday has no meals to copy."));
+    expect((await getDailyFoodSummary(otherId, today)).meals).toEqual([]);
+
+    // The owner copies, the other user's delete of the copy removes nothing, the owner's removes it.
+    authState.id = ownerId;
+    const copies = succeeded(await copyYesterdayMealsAction()).meals;
+    expect(copies).toHaveLength(1);
+    authState.id = otherId;
+    expect(succeeded(await deleteMealAction({ mealIds: copies.map((m) => m.id) })).deleted).toEqual([]);
+    expect(await getDailyFoodSummary(ownerId, today).then((d) => d.meals)).toHaveLength(1);
+    authState.id = ownerId;
+    expect(succeeded(await deleteMealAction({ mealIds: copies.map((m) => m.id) })).deleted).toHaveLength(1);
+    expect((await getDailyFoodSummary(ownerId, today)).meals).toEqual([]);
   });
 
   it("refuses a weigh-in under an id another user holds, and writes nothing", async () => {

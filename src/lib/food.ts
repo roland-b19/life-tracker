@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -173,18 +173,56 @@ export async function getPastFoods(userId: string, limit = 40, { named = false }
   return db.select().from(latest).orderBy(desc(latest.createdAt)).limit(limit);
 }
 
-/** `assertDay` throws for a day that can no longer change, so a delete never outlives the day its Undo is allowed on. */
-export async function deleteMeal(userId: string, mealId: string, assertDay?: (date: string) => void) {
+/**
+ * Deletes the user's meals among `mealIds` in one statement and answers the deleted rows (another user's id and an id
+ * already gone answer nothing). `assertDay` throws for a day that can no longer change, checked for each meal before
+ * any is deleted, so a delete never outlives the day its Undo is allowed on.
+ */
+export async function deleteMeal(userId: string, mealIds: string[], assertDay?: (date: string) => void) {
+  const own = and(inArray(meals.id, mealIds), eq(meals.userId, userId));
   if (assertDay) {
-    const [meal] = await db.select({ date: meals.date }).from(meals).where(and(eq(meals.id, mealId), eq(meals.userId, userId)));
-    if (meal) assertDay(meal.date);
+    const days = await db.selectDistinct({ date: meals.date }).from(meals).where(own);
+    days.forEach(({ date }) => assertDay(date));
   }
-  const [deleted] = await db
-    .delete(meals)
-    .where(and(eq(meals.id, mealId), eq(meals.userId, userId)))
-    .returning();
+  return db.delete(meals).where(own).returning();
+}
 
-  return deleted;
+/**
+ * Copies every meal of `fromDate` into `toDate` in one transaction: new ids, the same name, macros and estimate mark,
+ * in the same order, created now. Answers the new rows (none when the day has no meals).
+ */
+export async function copyMeals(userId: string, fromDate: string, toDate: string) {
+  return db.transaction(async (tx) => {
+    const source = await tx
+      .select()
+      .from(meals)
+      .where(and(eq(meals.userId, userId), eq(meals.date, fromDate)))
+      .orderBy(meals.createdAt);
+    if (source.length === 0) return [];
+    const now = Date.now();
+    return tx
+      .insert(meals)
+      .values(
+        source.map(({ name, calories, protein, carbs, fat, isEstimated }, i) => ({
+          userId,
+          date: toDate,
+          name,
+          calories,
+          protein,
+          carbs,
+          fat,
+          isEstimated,
+          createdAt: new Date(now + i), // one tick apart, so the copies keep the source's order
+        })),
+      )
+      .returning();
+  });
+}
+
+/** How many meals a day holds: the page shows "Copy yesterday's meals" when yesterday has any. */
+export async function countMeals(userId: string, date: string) {
+  const [row] = await db.select({ count: count() }).from(meals).where(and(eq(meals.userId, userId), eq(meals.date, date)));
+  return row.count;
 }
 
 /**
