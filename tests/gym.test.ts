@@ -1216,6 +1216,21 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(await changesOf(session.id)).toEqual([]); // a row that says nothing is not kept
     });
 
+    it("flags a substitute's set under its slot's minimum reps as too heavy, new and edited, and not a set at the minimum", async () => {
+      const { session, slot, outside } = await setup();
+      const sub = outside[0];
+      succeeded(await swapExerciseAction(swapIn(session.id, slot.exerciseId, sub.id)));
+      const low = (await addWorkoutSet(userA, setOf(session.id, sub.id, { reps: slot.minReps - 1 })))!;
+      expect([low.flagAnomaly, low.anomalyReason]).toEqual([true, "too_heavy"]);
+      const ok = (await addWorkoutSet(userA, setOf(session.id, sub.id, { reps: slot.minReps })))!;
+      expect([ok.flagAnomaly, ok.anomalyReason]).toEqual([false, null]);
+      const edit = (id: string, reps: number) => ({ id, reps, loadValue: 45, extraKg: 0, isFailure: false, isPartial: false, isGoodForm: true });
+      const edited = succeeded(await updateSetAction(edit(ok.id, slot.minReps - 1))).set;
+      expect([edited.flagAnomaly, edited.anomalyReason]).toEqual([true, "too_heavy"]);
+      const back = succeeded(await updateSetAction(edit(ok.id, slot.minReps))).set;
+      expect([back.flagAnomaly, back.anomalyReason]).toEqual([false, null]);
+    });
+
     it("keeps the original's sets when it is swapped, and swaps again while the substitute has none", async () => {
       const { session, slot, outside } = await setup();
       await addWorkoutSet(userA, setOf(session.id, slot.exerciseId));

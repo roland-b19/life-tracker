@@ -111,6 +111,13 @@ describe("migration 0036", () => {
     await expect(insertChange(ids.u1)).rejects.toThrow(/workout_session_changes_session_id_exercise_id_pk/);
   });
 
+  it("keeps a row and its Later mark when the substitute exercise is deleted, with the swap emptied", async () => {
+    await db.query("UPDATE workout_session_changes SET moved_at = now() WHERE session_id = $1 AND exercise_id = $2", [ids.s1, ids.squat]);
+    await db.query("DELETE FROM exercises WHERE id = $1", [ids.other]);
+    const { rows } = await db.query("SELECT swap_exercise_id, moved_at IS NOT NULL AS moved FROM workout_session_changes WHERE session_id = $1 AND exercise_id = $2", [ids.s1, ids.squat]);
+    expect(rows).toEqual([{ swap_exercise_id: null, moved: true }]);
+  });
+
   it("deletes its rows with the workout", async () => {
     await db.query("DELETE FROM workout_sessions WHERE id = $1", [ids.s1]);
     expect((await db.query("SELECT count(*)::int AS n FROM workout_session_changes")).rows[0].n).toBe(0);

@@ -237,14 +237,14 @@ test("a training day has one Start, the workout shows its sets against the targe
 
   await startWorkout(page, DAY);
   await expect(page.getByRole("checkbox", { name: "Deload session" })).toHaveCount(0);
-  const exercise = page.getByText("0/2", { exact: true });
-  await expect(exercise).toBeVisible();
+  const exercise = page.locator(".workout-exercise-card").filter({ has: page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }) });
+  await expect(exercise.getByText("0/2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true }).click();
   await page.getByLabel("Value").fill("60");
   await page.getByLabel("True failure (0 RIR)").check();
   await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
   await page.keyboard.press("Shift");
-  await expect(page.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(exercise.getByText("1/2", { exact: true })).toBeVisible();
   await expect(page.getByText(/Set 1: 5 × 60 kg \(failure\)/)).toBeVisible();
 
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
@@ -1748,7 +1748,8 @@ test("the set form starts at the suggestion, from the last workout that was not 
 
   // An exercise never done before starts as before: min reps, no load, no suggestion.
   await page.getByRole("button", { name: `Show ${FLY}`, exact: true }).click();
-  await expect(page.getByLabel("Value")).toHaveValue("");
+  const fly = page.locator(".workout-exercise-card").filter({ has: page.getByRole("button", { name: `Show ${FLY}`, exact: true }) });
+  await expect(fly.getByLabel("Value")).toHaveValue("");
   await expect(page.getByText(/^Suggested:/)).toHaveCount(1); // the first exercise's own line only
 });
 
@@ -1781,6 +1782,8 @@ test("a set that beats the best is marked PR, and so is its workout in History",
   await expect(setRow(3)).toContainText("(partials)");
   await expect(setRow(3).getByText("PR", { exact: true })).toHaveCount(0);
 
+  // Ends Log set's tap burst (D-043): Finish Workout lies where Log set was, with three sets on screen.
+  await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: "Finish workout" }).click());
   await expect(history(page).getByText("3 workouts", { exact: true })).toBeVisible();
   await expect(history(page).getByText("PR", { exact: true })).toHaveCount(2);
@@ -2854,6 +2857,7 @@ test("the Progress measure switch charts Heaviest, e1RM or Volume, is kept after
   await pastWorkouts(page, [
     { date: addDays(today, -14), exercise: EXERCISE, load: 50, reps: 8 },
     { date: addDays(today, -7), exercise: EXERCISE, load: 60, reps: 5 },
+    { date: addDays(today, -14), exercise: PULL_UPS, loadType: "bodyweight", load: 0, reps: 10 }, // a chart needs two workouts
     { date: addDays(today, -7), exercise: PULL_UPS, loadType: "bodyweight", load: 5, reps: 8 },
   ]);
   const card = progress(page);

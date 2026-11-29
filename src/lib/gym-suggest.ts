@@ -38,7 +38,8 @@ const STEP = { kg: 2.5, plates: 1, bodyweight: 1.25 } as const;
  */
 export function suggestNextSet(history: HistoryEntry[], session: { date: string; isDeload: boolean; splitDayId?: string | null }, exerciseId: string, slot: Slot): Suggestion | null {
   if (session.isDeload) return null;
-  const all = lastWorkout(history, session, exerciseId)?.exercises.find((e) => e.id === exerciseId)?.sets ?? [];
+  // A partial set is no reference, as in the records (gym-records).
+  const all = (lastWorkout(history, session, exerciseId)?.exercises.find((e) => e.id === exerciseId)?.sets ?? []).filter((s) => !s.isPartial);
   if (!all.length) return null;
   const loadType = all[all.length - 1].loadType as Suggestion["loadType"];
   const sets = all.filter((s) => s.loadType === loadType);

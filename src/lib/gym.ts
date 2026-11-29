@@ -598,9 +598,14 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
       // The day's target for this exercise comes from the database, never from the request: a client cannot switch the flag off.
       .select({ id: workoutSessions.id, createdAt: workoutSessions.createdAt, durationMinutes: workoutSessions.durationMinutes, minReps: workoutSplitDayExercises.minReps })
       .from(workoutSessions)
+      // A swapped-in substitute has the rep range of the slot it stands in for (D-080).
+      .leftJoin(workoutSessionChanges, and(eq(workoutSessionChanges.sessionId, workoutSessions.id), eq(workoutSessionChanges.swapExerciseId, input.exerciseId)))
       .leftJoin(
         workoutSplitDayExercises,
-        and(eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId), eq(workoutSplitDayExercises.exerciseId, input.exerciseId)),
+        and(
+          eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId),
+          eq(workoutSplitDayExercises.exerciseId, sql`coalesce(${workoutSessionChanges.exerciseId}, ${input.exerciseId}::uuid)`),
+        ),
       )
       .where(and(eq(workoutSessions.id, input.sessionId), eq(workoutSessions.userId, userId)))
       .limit(1);
@@ -693,9 +698,14 @@ export async function updateWorkoutSet(userId: string, input: UpdateSetInput) {
       .select({ set: workoutSets, durationMinutes: workoutSessions.durationMinutes, minReps: workoutSplitDayExercises.minReps })
       .from(workoutSets)
       .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
+      // A swapped-in substitute has the rep range of the slot it stands in for (D-080).
+      .leftJoin(workoutSessionChanges, and(eq(workoutSessionChanges.sessionId, workoutSessions.id), eq(workoutSessionChanges.swapExerciseId, workoutSets.exerciseId)))
       .leftJoin(
         workoutSplitDayExercises,
-        and(eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId), eq(workoutSplitDayExercises.exerciseId, workoutSets.exerciseId)),
+        and(
+          eq(workoutSplitDayExercises.splitDayId, workoutSessions.splitDayId),
+          eq(workoutSplitDayExercises.exerciseId, sql`coalesce(${workoutSessionChanges.exerciseId}, ${workoutSets.exerciseId})`),
+        ),
       )
       .where(and(eq(workoutSets.id, input.id), eq(workoutSets.userId, userId)));
     if (!found) return undefined;
@@ -871,7 +881,7 @@ export async function getWorkoutSessionDetails(userId: string, sessionId: string
             'exerciseId', e.id, 'exerciseName', e.name, 'muscleGroup', e.muscle_group, 'equipmentType', e.equipment_type) end
         ) order by c.moved_at, c.exercise_id)
         from workout_session_changes c left join exercises e on e.id = c.swap_exercise_id
-        where c.session_id = workout_sessions.id), '[]'::json)`,
+        where c.session_id = workout_sessions.id and (c.swap_exercise_id is not null or c.moved_at is not null)), '[]'::json)`,
     })
     .from(workoutSessions)
     .where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)))

@@ -223,7 +223,7 @@ export const workoutSets = pgTable(
 /**
  * Swap and Later in an open workout (D-080): one row per routine exercise changed for this workout only. `exerciseId`
  * is the routine slot's exercise; `swapExerciseId` is its substitute (null when only moved); `movedAt` sends it to the
- * end of today's list (null = routine place). The routine itself is never changed.
+ * end of today's list (null = routine place). Deleting the substitute exercise nulls the swap and keeps the row. The routine itself is never changed.
  */
 export const workoutSessionChanges = pgTable(
   "workout_session_changes",
@@ -235,7 +235,7 @@ export const workoutSessionChanges = pgTable(
     exerciseId: uuid("exercise_id")
       .notNull()
       .references(() => exercises.id, { onDelete: "cascade" }),
-    swapExerciseId: uuid("swap_exercise_id").references(() => exercises.id, { onDelete: "cascade" }),
+    swapExerciseId: uuid("swap_exercise_id").references(() => exercises.id, { onDelete: "set null" }),
     movedAt: timestamp("moved_at", { withTimezone: true }),
   },
   (table) => [

@@ -27,6 +27,13 @@ describe("the next-set suggestion (D-076)", () => {
     expect(suggest([entry("2026-11-22", [kg(8, 80), kg(8, 80), kg(8, 70), kg(8, 70)])])).toEqual({ loadType: "kg", load: 80, reps: 8 });
   });
 
+  it("leaves partial sets out of the reference sets, as the records do", () => {
+    const partial = { ...kg(8, 100), isPartial: true } as S;
+    expect(suggest([entry("2026-11-22", [kg(8, 80), kg(8, 80), kg(8, 80), partial])])).toEqual({ loadType: "kg", load: 82.5, reps: 5 });
+    expect(suggest([entry("2026-11-22", [kg(6, 80), partial])])).toEqual({ loadType: "kg", load: 80, reps: 7 });
+    expect(suggest([entry("2026-11-22", [partial])])).toBeNull();
+  });
+
   it("never goes below last time's load, whatever came before it", () => {
     expect(suggest([entry("2026-11-22", [kg(5, 70), kg(5, 60)]), entry("2026-11-15", [kg(8, 90)])])).toMatchObject({ load: 70 });
     expect(suggest([entry("2026-11-22", [kg(1, 70)])])).toMatchObject({ load: 70, reps: 2 });
