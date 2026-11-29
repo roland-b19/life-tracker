@@ -1,4 +1,4 @@
-import { MEAL_CALORIES_NEGATIVE, MEAL_MACROS_NEGATIVE } from "../../src/lib/validations/food";
+import { MEAL_CALORIES_NEGATIVE, MEAL_MACROS_NEGATIVE } from "../../src/lib/rules";
 import { expect, type Browser, type Page } from "@playwright/test";
 import {
   andSettle,

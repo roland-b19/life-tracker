@@ -32,10 +32,11 @@ last_verified: 2026-11-29
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 | Workflow update: each session does only its own model's work; every other step, a skill's agents included, goes to a subagent with the table's model and effort (`CLAUDE.md`, Model and effort) | done 2026-11-29 |
 | Data storage fixes and the empty routine for new accounts (D-050 to D-055), four PRs: #186 (water and steps kept, the Claude token bound to its user), #192 (a daily tick carries its day, a restored custom exercise keeps its plate weight, updates name the user), #189 (the empty routine, the server's workout day) and #195 (every tick, bought item and plate kg kept, one user per push endpoint; migration 0033) | done 2026-11-29 |
+| Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065), two PRs: #188 (the muscle map: first-visit longest task 271 → 50–54 ms, none on a second visit) and #196 (`/gym` RSC payload 360,798 B → 116,058 B, about 31 KB gzip less initial JavaScript on each data page) | done 2026-11-29 |
 | Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | built 2026-11-29; migration 0034 ran on live 2026-11-29; waiting on the merge |
 
 ## In progress
-- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 can start (the data storage fixes and toast-feedback are in); the Gym history sets now carry `plateKg` ([plan](plans/performance-pass.md)).
+- Hardening (D-068 to D-071): its PR waits for CI and the owner's review.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).

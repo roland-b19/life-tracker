@@ -1,4 +1,6 @@
 import { z, ZodError } from "zod";
+import { NOT_A_NUMBER } from "@/lib/number-format";
+import { tooLong } from "@/lib/rules";
 
 /** An expected failure (bad input, a rule of the page, a row that is not there): the user may read its message. */
 export class Refusal extends Error {}
@@ -10,9 +12,6 @@ export type Answer<T extends object = object> = ({ success: true } & T) | Failur
 
 /** What a signed-out caller is told (D-040): a refusal the page can show, never a server error. */
 export const SIGNED_OUT = "You're signed out. Sign in again.";
-
-/** A name the user gave is taken already. */
-export const alreadyExists = (name: string) => `"${name}" already exists.`;
 
 /** An Undo refused because the row it would put back has changed since the change it undoes (D-040). */
 export const changedSince = (name: string) => `Can't undo: "${name}" has changed since.`;
@@ -30,11 +29,11 @@ z.config({
     switch (issue.code) {
       case "invalid_type":
         if (issue.input === undefined || issue.input === null) return "Required";
-        if (issue.expected === "number" || issue.expected === "int") return "Must be a number";
+        if (issue.expected === "number" || issue.expected === "int") return NOT_A_NUMBER;
         if (issue.expected === "date") return "Invalid date";
         return "Invalid value";
       case "too_big":
-        if (issue.origin === "string") return `Too long (max ${issue.maximum})`;
+        if (issue.origin === "string") return tooLong(Number(issue.maximum));
         if (issue.origin === "array" || issue.origin === "set") return `Too many (max ${issue.maximum})`;
         if (issue.origin === "number" || issue.origin === "int" || issue.origin === "bigint") return numberLimit("most", issue.maximum, issue.inclusive);
         return "Too large";

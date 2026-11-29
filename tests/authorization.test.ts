@@ -12,11 +12,11 @@ import { exercisePlateWeights, weightEntries } from "@/db/schema";
 import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
 import { savePlateWeightAction } from "@/actions/gym";
 import { listWeightEntries } from "@/lib/food";
-import { FUTURE_DATE, TWO_DECIMALS } from "@/lib/validations/common";
+import { FUTURE_DATE } from "@/lib/validations/common";
+import { TWO_DECIMALS, WEIGHT_ENTRY_GONE } from "@/lib/rules";
 import { addDays, toISODate } from "@/lib/format-date";
 import { addCustomExercise, EXERCISE_GONE, getExercises, getPlateWeights } from "@/lib/gym";
 import { SIGNED_OUT } from "@/lib/validations/result";
-import { WEIGHT_ENTRY_GONE } from "@/lib/validations/food";
 import { securityHeaders } from "../next.config";
 import { resetDb } from "./db";
 

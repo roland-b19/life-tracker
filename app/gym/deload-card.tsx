@@ -1,7 +1,7 @@
 "use client";
 
 import { addDays, formatDMY, weekStart } from "@/lib/format-date";
-import { DELOAD_ORDER } from "@/lib/validations/gym";
+import { DELOAD_ORDER } from "@/lib/rules";
 import { useState } from "react";
 import { Card, FormModal, SelectField, Toggle, type FormOpening } from "../components/blocks";
 import { refusal } from "../components/forms";

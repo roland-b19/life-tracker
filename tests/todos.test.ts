@@ -30,7 +30,8 @@ import {
 import { addDays, toISODate } from "@/lib/format-date";
 import { SIGNED_OUT } from "@/lib/validations/result";
 import { FUTURE_DATE } from "@/lib/validations/common";
-import { restoreTodoSchema, TODO_GONE } from "@/lib/validations/todos";
+import { restoreTodoSchema } from "@/lib/validations/todos";
+import { TODO_GONE } from "@/lib/rules";
 import { resetDb } from "./db";
 
 // The task an add made (tests that look at a repeated add call addTodo itself).

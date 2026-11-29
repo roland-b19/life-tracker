@@ -17,9 +17,8 @@ import {
   saveSessionNotesSchema,
   saveSplitDaySchema,
   sessionIdSchema,
-  SET_GONE,
-  WORKOUT_GONE,
 } from "@/lib/validations/gym";
+import { SET_GONE, WORKOUT_GONE } from "@/lib/rules";
 import { Refusal, respond } from "@/lib/validations/result";
 import {
   cancelWorkoutSession,

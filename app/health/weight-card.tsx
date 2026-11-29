@@ -10,7 +10,7 @@ import { useServerState } from "../components/server-state";
 import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/actions/food";
 import { sevenDayAverage } from "@/lib/weight-stats";
 import { formatAmount } from "@/lib/number-format";
-import { WEIGHT_ENTRY_GONE } from "@/lib/validations/food";
+import { WEIGHT_ENTRY_GONE } from "@/lib/rules";
 import { TrendChart } from "./trend-chart";
 
 export type WeightEntry = { id: string; date: string; kilograms: string };

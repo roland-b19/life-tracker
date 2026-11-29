@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { uuid, visible } from "./common";
+import { uuid } from "./common";
+import { visible } from "@/lib/rules";
 
 const categoryScopeSchema = z.enum(["wishlist", "personal", "business"]);
 export type CategoryScope = z.infer<typeof categoryScopeSchema>;

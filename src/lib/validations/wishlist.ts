@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { categorySchema } from "./categories";
 import { roundTo } from "@/lib/number-format";
-import { FUTURE_DATE, newId, uuid, visible } from "./common";
-
-/** The refusal for an item that is not there (deleted on another device, or another user's): the client drops its row. */
-export const WISHLIST_ITEM_GONE = "This item no longer exists.";
+import { FUTURE_DATE, newId, uuid } from "./common";
+import { visible } from "@/lib/rules";
 
 const wishlistFields = z.object({
   // trim() leaves zero-width characters, so a name of only those would look empty on screen.

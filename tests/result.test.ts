@@ -99,12 +99,13 @@ describe("a refusal or check several actions give is written once [U6]", () => {
   it.each([
     ["Category not found.", "../src/lib/validations/categories.ts"],
     ["has changed since.", "../src/lib/validations/result.ts"],
-    ["already exists.", "../src/lib/validations/result.ts"],
+    ["already exists.", "../src/lib/rules.ts"],
     ["Only today and yesterday can be changed.", "../src/lib/validations/food.ts"],
     ["Date cannot be in the future", "../src/lib/validations/common.ts"],
-    ["Maximum two decimal places", "../src/lib/validations/common.ts"],
+    ["Maximum two decimal places", "../src/lib/rules.ts"],
     ["Nothing to save", "../src/lib/validations/common.ts"],
-    ["< 1e-6", "../src/lib/validations/common.ts"],
+    ["< 1e-6", "../src/lib/rules.ts"],
+    ["Must be a number", "../src/lib/number-format.ts"],
   ])("%s", (words, home) => {
     expect(writtenIn(words)).toEqual([home]);
   });

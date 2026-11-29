@@ -6,17 +6,26 @@ vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
 import { authState, seedUser } from "./auth";
 
 import { refused, succeeded } from "./succeeded";
-import { alreadyExists, SIGNED_OUT } from "@/lib/validations/result";
-import { FUTURE_DATE, NOTHING_TO_SAVE, TWO_DECIMALS } from "@/lib/validations/common";
-import { CATEGORY_GONE } from "@/lib/validations/categories";
-import { buildFoodChatPrompt } from "@/lib/food-ai-chat";
+import { SIGNED_OUT } from "@/lib/validations/result";
 import {
+  alreadyExists,
   CHANGED_ELSEWHERE,
   MAX_WATER_ML,
+  mealAmountsProblem,
   mealHasValue,
-  SHOPPING_ITEM_GONE,
+  MEAL_CALORIES_NEGATIVE,
+  MEAL_CALORIES_TOO_HIGH,
+  MEAL_LIMITS,
+  MEAL_MACROS_NEGATIVE,
+  MEAL_MACROS_TOO_HIGH,
+  SHOPPING_ITEM_GONE, TWO_DECIMALS,
   WEIGHT_ENTRY_GONE,
-} from "@/lib/validations/food";
+} from "@/lib/rules";
+import { NOT_A_NUMBER } from "@/lib/number-format";
+import { addMealSchema } from "@/lib/validations/food";
+import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
+import { CATEGORY_GONE } from "@/lib/validations/categories";
+import { buildFoodChatPrompt } from "@/lib/food-ai-chat";
 import { db } from "@/server/db";
 import { addDays, toISODate } from "@/lib/format-date";
 import { and, eq } from "drizzle-orm";
@@ -1324,5 +1333,43 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await addMealAction({ ...meal, fat: 1000.5 })).toEqual(refused("Protein, carbs and fat must each be 1.000 g or less"));
       expect((await getDailyFoodSummary(userA, toISODate())).meals).toEqual([]);
     });
+  });
+});
+
+// The Health meal form and the server keep one rule for a meal's amounts: `addMealSchema` calls the same function.
+describe("mealAmountsProblem", () => {
+  const ok = { calories: 100, protein: 10, carbs: 20, fat: 5 };
+
+  it("is undefined for amounts within the limits, the limits included", () => {
+    expect(mealAmountsProblem(ok)).toBeUndefined();
+    expect(mealAmountsProblem({ calories: 0, protein: 0, carbs: 0, fat: 0 })).toBeUndefined();
+    expect(mealAmountsProblem({ calories: MEAL_LIMITS.calories, protein: MEAL_LIMITS.macroGrams, carbs: MEAL_LIMITS.macroGrams, fat: MEAL_LIMITS.macroGrams })).toBeUndefined();
+  });
+
+  it("refuses each amount with its own words", () => {
+    expect(mealAmountsProblem({ ...ok, calories: -1 })).toBe(MEAL_CALORIES_NEGATIVE);
+    expect(mealAmountsProblem({ ...ok, calories: MEAL_LIMITS.calories + 1 })).toBe(MEAL_CALORIES_TOO_HIGH);
+    expect(mealAmountsProblem({ ...ok, calories: 1.5 })).toBe(NOT_A_NUMBER);
+    expect(mealAmountsProblem({ ...ok, calories: NaN })).toBe(NOT_A_NUMBER);
+    for (const macro of ["protein", "carbs", "fat"]) {
+      expect(mealAmountsProblem({ ...ok, [macro]: -0.1 })).toBe(MEAL_MACROS_NEGATIVE);
+      expect(mealAmountsProblem({ ...ok, [macro]: MEAL_LIMITS.macroGrams + 0.1 })).toBe(MEAL_MACROS_TOO_HIGH);
+      expect(mealAmountsProblem({ ...ok, [macro]: Infinity })).toBe(NOT_A_NUMBER);
+    }
+  });
+
+  it("names the first refusal in the order calories, protein, carbs, fat", () => {
+    expect(mealAmountsProblem({ calories: -1, protein: -1, carbs: 5000, fat: 5000 })).toBe(MEAL_CALORIES_NEGATIVE);
+    expect(mealAmountsProblem({ calories: 100, protein: -1, carbs: 5000, fat: 5000 })).toBe(MEAL_MACROS_NEGATIVE);
+    expect(mealAmountsProblem({ calories: 100, protein: 1, carbs: 5000, fat: -1 })).toBe(MEAL_MACROS_TOO_HIGH);
+  });
+
+  it("is what the server's meal schema answers for the same amounts, on the same field", () => {
+    const cases = [ok, { ...ok, calories: -1 }, { ...ok, calories: 10001 }, { ...ok, calories: 2.5 }, { ...ok, protein: -1 }, { ...ok, carbs: 1001 }, { ...ok, fat: -2, carbs: 2000 }];
+    for (const amounts of cases) {
+      const issue = addMealSchema.safeParse({ date: toISODate(), ...amounts }).error?.issues[0];
+      expect(issue?.message).toBe(mealAmountsProblem(amounts));
+    }
+    expect(addMealSchema.safeParse({ date: toISODate(), ...ok, protein: -1 }).error?.issues[0]?.path).toEqual(["protein"]);
   });
 });

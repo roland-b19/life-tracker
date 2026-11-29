@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { visible } from "@/lib/validations/common";
+import { GYM_LIMITS, visible } from "@/lib/rules";
 import { MUSCLE_GROUP_KEYS, MUSCLE_GROUP_LABEL } from "@/lib/gym-muscles";
 import { Card, EmptyNote, Field, FieldPair, FormModal, SelectField, type FormOpening } from "../components/blocks";
 import { refusal } from "../components/forms";
@@ -9,7 +9,6 @@ import { ListBox, RowActions } from "../components/lists";
 import { useOnce } from "../components/once";
 import { undoWith, useToast } from "../components/toast";
 import { deleteCustomExerciseAction, restoreCustomExerciseAction, updateCustomExerciseAction } from "@/actions/gym";
-import { GYM_LIMITS } from "@/lib/validations/gym";
 import { MuscleTag } from "./muscle-tag";
 
 export interface CustomExercise {
