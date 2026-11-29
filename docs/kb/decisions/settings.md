@@ -1,0 +1,26 @@
+---
+summary: Decisions on the Settings page (data export, signed-in devices, the settings left out), from the 2026 feature review on, with their reasons and rejected alternatives.
+covers:
+  - app/settings/
+  - src/server/sessions.ts
+last_verified: 2026-11-29
+---
+
+# Decisions: settings
+
+Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions.md`. Superseded and obsolete decisions are deleted; the one that replaces a decision names it.
+
+## D-087: Settings exports the user's data (2026-11-29)
+- **Why:** Strong, Hevy, MyFitnessPal and Daylio export to CSV, and the owner plans to clear past data when the app is finished (status, Open questions), so a copy they can read matters; the weekly backup is encrypted and made for a restore, not for reading. An "Export" card on Settings downloads "All data (JSON)" (every table the user owns) or one CSV per area: meals, weight, water and steps, gym sets, tasks with their ticks, shopping, wishlist. Secrets and device data stay out: the Claude token, push subscriptions and sessions. The download is a signed-in `GET` route with the same session check as every action, `Cache-Control: no-store`, and only the caller's rows. A download changes nothing, so there is nothing to undo. The file goes to the user's device, never to an AI provider (D-086).
+- **Rejected:** one ZIP with every file (a new dependency); JSON only (not readable in a spreadsheet); CSV only (loses the links between rows, such as a set's workout); an import (no other app's format to match).
+- **Status:** active; to be built by [plans/settings-review.md](../plans/settings-review.md).
+
+## D-088: Settings lists the signed-in devices (2026-11-29)
+- **Why:** A session on live lasts 180 days and each device has its own row (D-041), but nothing shows them, so a lost phone stays signed in. A "Devices" card lists each live session: a device name ("iPhone · Safari") read from the browser at sign-in, when it was signed in and when last used; the current one is marked "This device" and has no button (Sign out in the menu ends it). Each other row has Sign out, and the card has "Sign out everywhere else" (GitHub and Google show the same). Like every change (D-066), a sign-out has Undo: the toast re-inserts the deleted rows under their old ids for the same user, so those devices work again. A session from before this ships has no name and shows "Unknown device".
+- **Rejected:** rows without a device name (they differ only by date, so the owner cannot tell which phone is which); no card (the lost-phone case stays open); a sign-out with no Undo (breaks the one-Undo rule; the restore re-inserts only rows the same user just deleted).
+- **Status:** active; to be built by [plans/settings-review.md](../plans/settings-review.md).
+
+## D-089: Settings has no time zone, unit, import or data-clear setting (2026-11-29)
+- **Why:** The owner chose the recommendation: the app keeps one calendar (`APP_TZ`, Europe/Bucharest) and kilograms, because a time zone choice would change "today" on every page and the only user lives there; there is no other app's data to import; clearing past data is a manual step the owner runs (status, Open questions), not a button, because it cannot be undone. Reminder settings are left to the app-wide review.
+- **Rejected:** a time zone setting; kg or lb; an import; a "clear data before" button.
+- **Status:** active.
