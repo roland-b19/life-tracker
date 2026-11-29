@@ -18,6 +18,7 @@ export const DUE_REMINDERS_SQL = `
 SELECT t.id AS "todoId", t.user_id AS "userId"
 FROM todos t
 WHERE t.reminder_time = $1
+  AND t.deleted_on IS NULL
   AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = t.user_id)
   AND (
     (NOT t.is_recurring AND t.due_date <= $2::date AND NOT t.is_completed)
@@ -58,7 +59,7 @@ export const MAX_ATTEMPTS = 5;
  */
 export async function deliverReminder({ query, sendPush }, { todoId, userId }) {
   // The owner is part of the lookup: a forged message with someone else's task id finds nothing.
-  const todo = await query("SELECT title FROM todos WHERE id = $1 AND user_id = $2", [todoId, userId]);
+  const todo = await query("SELECT title FROM todos WHERE id = $1 AND user_id = $2 AND deleted_on IS NULL", [todoId, userId]);
   if (todo.rows.length === 0) return "skipped";
   const subs = await query("SELECT id, endpoint, p256dh_key, auth_key FROM push_subscriptions WHERE user_id = $1", [userId]);
   const payload = buildPayload(todo.rows[0].title);

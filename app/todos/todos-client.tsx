@@ -8,6 +8,7 @@ import { BellIcon } from "../components/icons";
 import { ListBox, RowActions } from "../components/lists";
 import { Segmented } from "../components/segmented";
 import { ProgressRing } from "../components/charts";
+import { TrendChart } from "../components/trend-chart";
 import { undoWith, useToast } from "../components/toast";
 import { useOnce } from "../components/once";
 import { useServerState } from "../components/server-state";
@@ -26,6 +27,8 @@ import type { TodoItem } from "@/lib/todos";
 import type { TodoSpace } from "@/lib/validations/todos";
 import { TODO_GONE } from "@/lib/rules";
 import { blockPlacements, compareTodos } from "@/lib/todo-order";
+import { todoHistory, type TodoDayRow } from "@/lib/todo-history";
+import { roundTo } from "@/lib/number-format";
 
 type TaskTab = "daily" | "one-day";
 
@@ -37,6 +40,8 @@ interface TodosClientProps {
   initialPersonalTodos: TodoItem[];
   initialBusinessTodos: TodoItem[];
   initialCategories: Record<TodoSpace, string[]>;
+  /** The frozen days of each space's Daily list (D-074); the History card renders it. */
+  history: Record<TodoSpace, TodoDayRow[]>;
 }
 
 export function TodosClient({
@@ -45,6 +50,7 @@ export function TodosClient({
   initialPersonalTodos,
   initialBusinessTodos,
   initialCategories,
+  history,
 }: TodosClientProps) {
   const [space, setSpace] = useState<TodoSpace>("personal");
   const [tab, setTab] = useState<TaskTab>("daily");
@@ -407,6 +413,25 @@ export function TodosClient({
               )}
             </ListBox>
           </Card>
+          {/* The Daily list's percent done per day (D-074): past days frozen, today's point the list on screen. */}
+          {isDaily && (
+            <Card id="history-title" title="History">
+              <TrendChart
+                noun="Daily tasks done"
+                days={[7, 30, 90]}
+                initial={30}
+                today={todayDate}
+                entries={todoHistory(history[space], { done: doneCount, total: totalCount }, todayDate, 90).points.flatMap((p) =>
+                  p.percent === null ? [] : [{ date: p.day, value: p.percent }],
+                )}
+                bounds={[0, 100]}
+                line={(days) => {
+                  const { average } = todoHistory(history[space], { done: doneCount, total: totalCount }, todayDate, days as 7 | 30 | 90);
+                  return average === null ? null : <p className="muted metric-avg number-tabular">{`Average over ${days} days: ${roundTo(average, 0)}%`}</p>;
+                }}
+              />
+            </Card>
+          )}
           {/* A daily task is filed under a category of its own space, so each space has its own list. */}
           {isDaily && (
             <CategoriesCard

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { addDays, appDay } from "../../src/lib/format-date";
 import {
   andSettle,
   asOwner,
@@ -13,6 +14,7 @@ import {
   pauseClock,
   recordStates,
   refreshesDone,
+  signedInUserId,
   signInThroughForm,
   test,
   toast,
@@ -42,6 +44,10 @@ async function addTask(page: Page, title: string, dialogName: "New task" | "New 
 // Tests tagged @a11y run on every project (desktop and phone width, dark and light); the rest run on desktop only, because only the
 // axe scan depends on the width and the color scheme (see playwright.config.ts).
 test("the Tasks page has no serious violations, also with the New task form open", { tag: "@a11y" }, async ({ signedInPage: page }) => {
+  // The Daily tab with its History card.
+  await openTasks(page, "Daily");
+  await expect(page.getByRole("region", { name: "History" })).toBeVisible();
+  await expectNoSeriousViolations(page);
   await openTasks(page, "Today");
   await addTask(page, taskTitle(), "New task");
   await expectNoSeriousViolations(page);
@@ -191,6 +197,54 @@ test("a daily task shows only on the Daily tab of its own space", async ({ signe
   await expect(page.getByRole("region", { name: "Daily tasks" }).getByText("No daily tasks yet.")).toBeVisible();
   await tab("Today").click();
   await expect(page.getByText("Nothing planned for today.")).toBeVisible();
+});
+
+test("the History card shows on Daily only, with the period's average, and today's ticks move it", async ({ signedInPage: page }) => {
+  // Two frozen days (D-075): yesterday 4 of 4 and the day before 2 of 4, written straight to the database.
+  const today = appDay(new Date());
+  const user = await signedInUserId(page);
+  await asOwner(async (admin) => {
+    await admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, 'personal', $2, 4, 4), ($1, 'personal', $3, 2, 4)", [
+      user,
+      addDays(today, -1),
+      addDays(today, -2),
+    ]);
+  });
+  await openTasks(page, "Daily");
+  const history = page.getByRole("region", { name: "History" });
+  const period = (name: string) => history.getByRole("tablist", { name: "Chart period" }).getByRole("tab", { name, exact: true });
+  await expect(history).toBeVisible();
+  await expect(period("30D")).toHaveAttribute("aria-selected", "true");
+
+  // No tasks today: today is a gap, so the average is that of the two frozen days (50 and 100).
+  await expect(history.getByText("Average over 30 days: 75%")).toBeVisible();
+
+  // Two daily tasks, none ticked: today is 0%, so (50 + 100 + 0) / 3.
+  const first = taskTitle();
+  await addTask(page, first, "New daily task");
+  await addTask(page, taskTitle(), "New daily task");
+  await expect(history.getByText("Average over 30 days: 50%")).toBeVisible();
+
+  // One ticked: today is 50%, so (50 + 100 + 50) / 3 = 66.7, shown as 67.
+  await andSettle(page, () => page.getByRole("button", { name: `Mark ${first} as complete` }).click(), `"isCompleted":true`);
+  await expect(history.getByText("Average over 30 days: 67%")).toBeVisible();
+
+  await period("7D").click();
+  await expect(period("7D")).toHaveAttribute("aria-selected", "true");
+  await expect(history.getByText("Average over 7 days: 67%")).toBeVisible();
+  await period("90D").click();
+  await expect(history.getByText("Average over 90 days: 67%")).toBeVisible();
+
+  // The other space has no frozen day and no task: nothing to average.
+  await page.getByRole("tab", { name: "Business", exact: true }).click();
+  await expect(history).toBeVisible();
+  await expect(history.getByText(/^Average over/)).toBeHidden();
+  await page.getByRole("tab", { name: "Personal", exact: true }).click();
+  await expect(history.getByText("Average over 90 days: 67%")).toBeVisible();
+
+  // Not on the Today tab.
+  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await expect(page.getByRole("region", { name: "History" })).toBeHidden();
 });
 
 test("a signed-out visit to /todos goes to the sign-in form, which comes back to /todos [PATH]", async ({ page }) => {

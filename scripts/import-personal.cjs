@@ -86,12 +86,12 @@ async function main() {
           const { rowCount } = await db.query(
             `INSERT INTO todos (user_id, space, title, is_recurring, recurrence_pattern, due_date, category, created_at, placed_at)
              SELECT $1::uuid, $2::varchar, $3::varchar, $4::boolean, $5::varchar, $6::date, $8::varchar, now() - make_interval(secs => $7::int), now() - make_interval(secs => $7::int)
-             WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1::uuid AND space = $2::varchar AND lower(title) = lower($3::varchar) AND is_recurring = $4::boolean)`,
+             WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = $1::uuid AND space = $2::varchar AND lower(title) = lower($3::varchar) AND is_recurring = $4::boolean AND deleted_on IS NULL)`,
             [userId, space, title, daily, daily ? "daily" : "none", today, i, c],
           );
           if (!rowCount && c !== "other")
             await db.query(
-              `UPDATE todos SET category = $4::varchar WHERE user_id = $1::uuid AND space = $2::varchar AND lower(title) = lower($3::varchar) AND is_recurring AND category = 'other'`,
+              `UPDATE todos SET category = $4::varchar WHERE user_id = $1::uuid AND space = $2::varchar AND lower(title) = lower($3::varchar) AND is_recurring AND category = 'other' AND deleted_on IS NULL`,
               [userId, space, title, c],
             );
           n += rowCount;

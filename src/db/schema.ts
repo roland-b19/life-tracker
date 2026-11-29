@@ -387,6 +387,8 @@ export const todos = pgTable(
     dueDate: date("due_date").notNull(),
     // The day a carried-over task was first due (D-052); null for a task that was never carried.
     originalDueDate: date("original_due_date"),
+    // The day a daily task that has a past was deleted (D-075): its past ticks stay; null for a task in use.
+    deletedOn: date("deleted_on"),
     reminderTime: varchar("reminder_time", { length: 10 }), // e.g. "09:00"
     isCompleted: boolean("is_completed").default(false).notNull(),
     // When the box last changed (ticked or unticked). A repeating task is done only if it was ticked today: the next day it reads as open.
@@ -423,6 +425,24 @@ export const todoCompletions = pgTable(
       columns: [table.todoId, table.userId],
       foreignColumns: [todos.id, todos.userId],
     }).onDelete("cascade"),
+  ],
+);
+
+/** The Daily list's frozen count per user, space and day, written only for today (D-075). */
+export const todoDayStats = pgTable(
+  "todo_day_stats",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    space: varchar("space", { length: 20 }).notNull(), // 'personal' | 'business', like todos.space
+    day: date("day").notNull(),
+    done: integer("done").notNull(),
+    total: integer("total").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.space, table.day] }),
+    check("todo_day_stats_done_total", sql`${table.done} >= 0 AND ${table.total} >= ${table.done}`),
   ],
 );
 

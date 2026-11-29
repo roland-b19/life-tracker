@@ -13,7 +13,10 @@ import { pushSubscriptions, todoCompletions } from "@/db/schema";
 import {
   addTodo,
   deleteTodo,
+  findTodo,
   getDailyTodos,
+  getTodoHistory,
+  restoreTodo,
   savePushSubscription,
   toggleTodo,
   updateTodo,
@@ -622,8 +625,8 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect((await getDailyTodos(userB, "personal", today)).todos).toHaveLength(0);
 
       authState.id = userA;
-      await deleteTodoAction(habit.id);
-      succeeded(await restoreTodoAction(input));
+      const { completions } = succeeded(await deleteTodoAction(habit.id));
+      succeeded(await restoreTodoAction({ ...input, completions }));
       const [back] = (await getDailyTodos(userA, "personal", today)).todos;
       expect(back).toMatchObject({ id: habit.id, isCompleted: true });
       expect((await admin.query("SELECT * FROM todos WHERE id = $1", [habit.id])).rows[0]).toEqual(rowBefore);
@@ -763,8 +766,8 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
 
         authState.id = userA;
         const { completions } = succeeded(await deleteTodoAction(habit.id));
-        expect(completions.map((c) => c.day).sort()).toEqual([yesterday, today]);
-        expect(await daysOf(habit.id)).toEqual([]); // they went with the task
+        expect(completions.map((c) => c.day)).toEqual([today]); // a task with a past keeps its earlier days (D-075): only today's goes
+        expect(await daysOf(habit.id)).toEqual([yesterday]);
 
         authState.id = "";
         expect(await restoreTodoAction({ ...input, completions })).toEqual(refused(SIGNED_OUT));
@@ -803,7 +806,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       });
     });
 
-    it("deletes a task for good, keeps only the day's counts for the charts, owner only", async () => {
+    it("deletes a task, keeps its past, owner only", async () => {
       const today = toISODate();
       const habit = await add(userA, { space: "personal", title: "Stretch", dueDate: addDays(today, -3), isRecurring: true, recurrencePattern: "daily" });
       await toggleTodo(userA, { id: habit.id, isCompleted: true });
@@ -819,14 +822,15 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(await deleteTodoAction(habit.id)).toEqual(refused(SIGNED_OUT));
 
       authState.id = userA;
-      expect(succeeded(await deleteTodoAction(habit.id)).deleted).toBe(true);
-      expect(await rows(habit.id)).toBe(0); // nothing of the task is left
-      expect((await admin.query("SELECT count(*)::int AS n FROM todos WHERE user_id = $1", [userA])).rows[0].n).toBe(1);
+      const { completions } = succeeded(await deleteTodoAction(habit.id));
+      expect((await getDailyTodos(userA, "personal", today)).todos.map((t) => t.id)).toEqual([other.id]); // marked: gone from the list
+      expect((await admin.query("SELECT deleted_on::text AS d FROM todos WHERE id = $1", [habit.id])).rows[0].d).toBe(today);
+      expect((await admin.query("SELECT count(*)::int AS n FROM todos WHERE user_id = $1", [userA])).rows[0].n).toBe(2);
 
-      // Undo gives the row back, even while another task has its title (D-036).
+      // Undo clears the mark, even while another task has its title (D-036).
       succeeded(await addTodoAction({ space: "personal", title: "stretch", dueDate: today, isRecurring: true, recurrencePattern: "daily" }));
-      succeeded(await restoreTodoAction(input));
-      expect(await rows(habit.id)).toBe(1);
+      succeeded(await restoreTodoAction({ ...input, completions }));
+      expect((await admin.query("SELECT deleted_on FROM todos WHERE id = $1", [habit.id])).rows[0].deleted_on).toBeNull();
       authState.id = userB; // the id is taken now: another user cannot overwrite or take the row
       expect(await restoreTodoAction(input)).toEqual(refused("This task could not be restored."));
       authState.id = userA;
@@ -1049,17 +1053,18 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(await titlesOn(today)).toEqual(["Floss well"]);
     });
 
-    it("deleting a task that ran before today removes it for good, and Undo gives back the same row", async () => {
+    it("deleting a task that ran before today marks it, and Undo gives back the same row", async () => {
       const task = await daily("Stretch", addDays(today, -4));
       await toggleTodo(userA, { id: task.id, isCompleted: true });
       const before = await snapOf(task.id);
       const rowBefore = (await admin.query("SELECT * FROM todos WHERE id = $1", [task.id])).rows[0];
-      expect(await deleteTodoAction(task.id)).toMatchObject({ success: true, deleted: true });
+      const answer = await deleteTodoAction(task.id);
+      expect(answer).toMatchObject({ success: true, deleted: true });
       expect(await titlesOn(today)).toEqual([]);
-      expect(await titlesOn(yesterday)).toEqual([]); // nothing of it is left on any day
-      expect((await admin.query("SELECT count(*)::int AS n FROM todos WHERE id = $1", [task.id])).rows[0].n).toBe(0);
+      expect(await titlesOn(yesterday)).toEqual([]); // a marked task is on no day's list
+      expect((await admin.query("SELECT count(*)::int AS n FROM todos WHERE id = $1 AND deleted_on IS NOT NULL", [task.id])).rows[0].n).toBe(1);
 
-      succeeded(await restoreTodoAction(before));
+      succeeded(await restoreTodoAction({ ...before, completions: succeeded(answer).completions }));
       expect(await titlesOn(today)).toEqual(["Stretch"]);
       expect((await admin.query("SELECT * FROM todos WHERE id = $1", [task.id])).rows[0]).toEqual(rowBefore);
       expect((await admin.query("SELECT count(*)::int AS n FROM todos WHERE user_id = $1 AND title = 'Stretch'", [userA])).rows[0].n).toBe(1);
@@ -1092,6 +1097,208 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       const old = await add(userA, { space: "personal", title: "Old", dueDate: addDays(today, -3), isRecurring: false, recurrencePattern: "none" });
       await expect(updateTodoAction({ id: old.id, title: "New" })).resolves.toEqual(refused("Tasks can only be added or changed for today."));
       await expect(deleteTodoAction(old.id)).resolves.toEqual(refused("Tasks can only be added or changed for today."));
+    });
+  });
+  describe("getTodoHistory [D-074]", () => {
+    const today = toISODate();
+    const stat = (user: string, space: string, day: string, done: number, total: number) =>
+      admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, $2, $3, $4, $5)", [user, space, day, done, total]);
+
+    it("reads only the caller's rows, for both spaces, oldest first", async () => {
+      await stat(userA, "personal", addDays(today, -2), 1, 2);
+      await stat(userA, "business", addDays(today, -1), 3, 3);
+      await stat(userA, "personal", addDays(today, -1), 2, 2);
+      await stat(userB, "personal", addDays(today, -1), 0, 9);
+      expect(await getTodoHistory(userA, today)).toEqual({
+        personal: [
+          { day: addDays(today, -2), done: 1, total: 2 },
+          { day: addDays(today, -1), done: 2, total: 2 },
+        ],
+        business: [{ day: addDays(today, -1), done: 3, total: 3 }],
+      });
+      expect(await getTodoHistory(userB, today)).toEqual({
+        personal: [{ day: addDays(today, -1), done: 0, total: 9 }],
+        business: [],
+      });
+    });
+
+    it("includes day 89 before today, excludes today and later, and carries in the last older row of each space", async () => {
+      await stat(userA, "personal", addDays(today, -91), 1, 1);
+      await stat(userA, "personal", addDays(today, -90), 2, 4);
+      await stat(userA, "personal", addDays(today, -89), 3, 4);
+      await stat(userA, "personal", today, 4, 4);
+      await stat(userA, "personal", addDays(today, 1), 4, 4);
+      await stat(userA, "business", addDays(today, -95), 1, 5);
+      const h = await getTodoHistory(userA, today);
+      expect(h.personal).toEqual([
+        { day: addDays(today, -90), done: 2, total: 4 },
+        { day: addDays(today, -89), done: 3, total: 4 },
+      ]);
+      expect(h.business).toEqual([{ day: addDays(today, -95), done: 1, total: 5 }]);
+    });
+  });
+  describe("Today's frozen count of the Daily list [D-075]", () => {
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    const daily = (title: string, space: "personal" | "business" = "personal") =>
+      add(userA, { space, title, dueDate: today, isRecurring: true, recurrencePattern: "daily", category: "other" });
+    const rows = async () =>
+      (await admin.query("SELECT user_id, space, day::text AS day, done, total FROM todo_day_stats ORDER BY space, day")).rows.map(
+        (r) => [r.space, r.day, r.done, r.total],
+      );
+
+    it("upserts today's row of that space on add, tick, untick, delete and restore", async () => {
+      const a = await daily("A");
+      expect(await rows()).toEqual([["personal", today, 0, 1]]);
+      const b = await daily("B");
+      expect(await rows()).toEqual([["personal", today, 0, 2]]);
+      await toggleTodo(userA, { id: a.id, isCompleted: true });
+      expect(await rows()).toEqual([["personal", today, 1, 2]]);
+      await toggleTodo(userA, { id: a.id, isCompleted: false });
+      expect(await rows()).toEqual([["personal", today, 0, 2]]);
+      await toggleTodo(userA, { id: b.id, isCompleted: true });
+      const deleted = await deleteTodo(userA, b.id);
+      expect(await rows()).toEqual([["personal", today, 0, 1]]);
+      const input = restoreTodoSchema.parse({ ...b, isCompleted: true, completedAt: new Date(), completions: deleted!.completions });
+      expect(await restoreTodo(userA, input)).not.toBeNull();
+      expect(await rows()).toEqual([["personal", today, 1, 2]]);
+      // The other space is untouched.
+      await daily("Biz", "business");
+      expect(await rows()).toEqual([
+        ["business", today, 0, 1],
+        ["personal", today, 1, 2],
+      ]);
+    });
+
+    it("never changes a row of an earlier day", async () => {
+      await admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, 'personal', $2, 2, 5)", [userA, yesterday]);
+      const a = await daily("A");
+      await toggleTodo(userA, { id: a.id, isCompleted: true });
+      await deleteTodo(userA, a.id);
+      expect(await rows()).toEqual([
+        ["personal", yesterday, 2, 5],
+        ["personal", today, 0, 0],
+      ]);
+    });
+
+    it("does not touch the stats for a one-off task", async () => {
+      const t = await add(userA, { space: "personal", title: "Once", dueDate: today, isRecurring: false, recurrencePattern: "none" });
+      await toggleTodo(userA, { id: t.id, isCompleted: true });
+      await deleteTodo(userA, t.id);
+      const input = restoreTodoSchema.parse({ ...t, isCompleted: false, completions: [] });
+      await restoreTodo(userA, input);
+      expect(await rows()).toEqual([]);
+    });
+
+    describe("a delete that keeps the past", () => {
+      const habit = async (title = "Habit", dueDate = addDays(today, -5)) =>
+        add(userA, { space: "personal", title, dueDate, isRecurring: true, recurrencePattern: "daily", category: "other" });
+      const tickOn = (id: string, day: string) =>
+        admin.query("INSERT INTO todo_completions (todo_id, user_id, day, completed_at) VALUES ($1, $2, $3, now())", [id, userA, day]);
+      const tickDays = async (id: string) => (await admin.query("SELECT day::text AS day FROM todo_completions WHERE todo_id = $1 ORDER BY day", [id])).rows.map((r) => r.day);
+      const row = async (id: string) => (await admin.query("SELECT deleted_on::text AS deleted_on, is_completed FROM todos WHERE id = $1", [id])).rows[0];
+
+      it("marks a daily task with a past, keeps its earlier ticks and rows, and removes only today's tick", async () => {
+        const a = await habit();
+        await tickOn(a.id, addDays(today, -2));
+        await tickOn(a.id, yesterday);
+        await admin.query("INSERT INTO todo_day_stats (user_id, space, day, done, total) VALUES ($1, 'personal', $2, 1, 1)", [userA, yesterday]);
+        await toggleTodo(userA, { id: a.id, isCompleted: true });
+        expect(await tickDays(a.id)).toEqual([addDays(today, -2), yesterday, today]);
+
+        const deleted = await deleteTodo(userA, a.id);
+        expect(deleted!.completions.map((c) => c.day)).toEqual([today]);
+        expect(await row(a.id)).toEqual({ deleted_on: today, is_completed: false });
+        expect(await tickDays(a.id)).toEqual([addDays(today, -2), yesterday]);
+        expect(await rows()).toEqual([
+          ["personal", yesterday, 1, 1],
+          ["personal", today, 0, 0],
+        ]);
+        expect(await findTodo(userA, a.id)).toBeUndefined();
+        expect(await deleteTodo(userA, a.id)).toBeNull(); // already deleted
+      });
+
+      it("an edit of a marked task is refused like a hard-deleted one and changes nothing", async () => {
+        const a = await habit("Keep me");
+        await deleteTodo(userA, a.id);
+        expect(await updateTodo(userA, { id: a.id, title: "Renamed", reminderTime: "08:30" })).toBeNull();
+        expect((await admin.query("SELECT title FROM todos WHERE id = $1", [a.id])).rows[0].title).toBe("Keep me");
+      });
+
+      it("Undo clears the mark and brings the task and today's tick back", async () => {
+        const a = await habit();
+        const b = await habit("Other");
+        await tickOn(a.id, yesterday);
+        await toggleTodo(userA, { id: a.id, isCompleted: true });
+        const before = (await findTodo(userA, a.id))!;
+        const deleted = await deleteTodo(userA, a.id);
+        expect(await rows()).toEqual([["personal", today, 0, 1]]);
+
+        const input = restoreTodoSchema.parse({ ...before, isCompleted: true, completions: deleted!.completions });
+        expect(await restoreTodo(userA, input)).toMatchObject({ id: a.id, title: "Habit" });
+        expect(await row(a.id)).toEqual({ deleted_on: null, is_completed: true });
+        expect(await tickDays(a.id)).toEqual([yesterday, today]);
+        expect(await rows()).toEqual([["personal", today, 1, 2]]);
+        expect((await getDailyTodos(userA, "personal", today, today)).todos.map((t) => [t.id, t.isCompleted]).sort()).toEqual(
+          [[a.id, true], [b.id, false]].sort(),
+        );
+        expect(await restoreTodo(userA, input)).toBeNull(); // no longer marked: nothing to restore
+      });
+
+      it("Undo of an unticked task brings it back unticked", async () => {
+        const a = await habit();
+        const before = (await findTodo(userA, a.id))!;
+        const deleted = await deleteTodo(userA, a.id);
+        await restoreTodo(userA, restoreTodoSchema.parse({ ...before, completions: deleted!.completions }));
+        expect(await row(a.id)).toEqual({ deleted_on: null, is_completed: false });
+        expect(await tickDays(a.id)).toEqual([]);
+        expect(await rows()).toEqual([["personal", today, 0, 1]]);
+      });
+
+      it("another user cannot delete or restore the owner's marked task", async () => {
+        const a = await habit();
+        const before = (await findTodo(userA, a.id))!;
+        await deleteTodo(userA, a.id);
+        const input = restoreTodoSchema.parse({ ...before, completions: [] });
+        expect(await restoreTodo(userB, input)).toBeNull();
+        expect((await row(a.id)).deleted_on).toBe(today);
+      });
+
+      it("deletes the row of a daily task created today and of a one-off task", async () => {
+        const fresh = await daily("Fresh");
+        const once = await add(userA, { space: "personal", title: "Once", dueDate: today, isRecurring: false, recurrencePattern: "none" });
+        await toggleTodo(userA, { id: fresh.id, isCompleted: true });
+        await deleteTodo(userA, fresh.id);
+        await deleteTodo(userA, once.id);
+        expect((await admin.query("SELECT id FROM todos")).rows).toEqual([]);
+        expect((await admin.query("SELECT 1 FROM todo_completions")).rows).toEqual([]);
+        // Undo still inserts it again.
+        expect(await restoreTodo(userA, restoreTodoSchema.parse({ ...fresh, isCompleted: false, completions: [] }))).toMatchObject({ id: fresh.id });
+      });
+
+      it("a marked task is not listed, counted, ticked, edited or found, and does not block its title", async () => {
+        const a = await habit("Same");
+        const keep = await habit("Keep");
+        await deleteTodo(userA, a.id);
+        const day = await getDailyTodos(userA, "personal", today, today);
+        expect(day.todos.map((t) => t.id)).toEqual([keep.id]);
+        expect(day.stats).toEqual({ total: 1, completed: 0, percentage: 0 });
+        expect(await findTodo(userA, a.id)).toBeUndefined();
+        expect(await toggleTodo(userA, { id: a.id, isCompleted: true })).toBe(false);
+        expect(await updateTodo(userA, { id: a.id, title: "Renamed", reminderTime: null })).toBeNull();
+        expect(await tickDays(a.id)).toEqual([]);
+        await habit("Same"); // the same title again
+        expect(await rows()).toEqual([["personal", today, 0, 2]]);
+        // Marked tasks are gone from every day's list; the new "Same" shows beside "Keep".
+        expect((await getDailyTodos(userA, "personal", yesterday, today)).todos.map((t) => t.title).sort()).toEqual(["Keep", "Same"]);
+      });
+    });
+
+    it("counts only the user's own tasks", async () => {
+      await add(userB, { space: "personal", title: "B's", dueDate: today, isRecurring: true, recurrencePattern: "daily", category: "other" });
+      await daily("A");
+      expect((await admin.query("SELECT user_id, total FROM todo_day_stats ORDER BY total")).rows).toHaveLength(2);
+      expect((await admin.query("SELECT total FROM todo_day_stats WHERE user_id = $1", [userA])).rows[0].total).toBe(1);
     });
   });
 });

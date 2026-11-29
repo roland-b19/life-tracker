@@ -96,6 +96,17 @@ describe("worker: which reminders are due (flag-independent, Azure only)", () =>
     expect(await due()).toEqual([overdue.id]);
   });
 
+  it("never reminds of a task marked deleted [D-075]", async () => {
+    const user = await seedUser();
+    await subscribe(user);
+    const marked = await task(user, "deleted", { isRecurring: true, dueDate: addDays(toISODate(), -3) });
+    const live = await task(user, "live", { isRecurring: true, dueDate: addDays(toISODate(), -3) });
+    await admin.query("UPDATE todos SET deleted_on = $2 WHERE id = $1", [marked.id, toISODate()]);
+
+    expect(await due()).toEqual([live.id]);
+    expect(await deliverReminder({ query, sendPush: vi.fn() }, { todoId: marked.id, userId: user })).toBe("skipped");
+  });
+
   it("treats a repeating task as open again each day", async () => {
     const user = await seedUser();
     await subscribe(user);
