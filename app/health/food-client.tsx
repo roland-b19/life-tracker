@@ -98,7 +98,7 @@ interface FoodClientProps {
 const RECENT_SHOWN = 10;
 
 type Goals = FoodClientProps["targets"];
-const NUTRITION_GOALS = [
+const GOALS = [
   { key: "calories", label: "Calories (kcal)", ...GOAL_RANGES.calories },
   { key: "proteinGrams", label: "Protein (g)", ...GOAL_RANGES.proteinGrams },
   { key: "carbsGrams", label: "Carbs (g)", ...GOAL_RANGES.carbsGrams },
@@ -106,7 +106,7 @@ const NUTRITION_GOALS = [
   { key: "waterMl", label: "Water (ml)", ...GOAL_RANGES.waterMl },
   { key: "steps", label: "Steps", ...GOAL_RANGES.steps },
 ] as const;
-type NutritionGoal = (typeof NUTRITION_GOALS)[number]["key"];
+type Goal = (typeof GOALS)[number]["key"];
 // The most one day's total can hold: the same limits as setWaterAction and updateStepsAction.
 const METRIC_MAX = { water: MAX_WATER_ML, steps: MAX_STEPS };
 const METRIC_KEY = { water: "waterMl", steps: "steps" } as const;
@@ -160,7 +160,7 @@ export function FoodClient({
   const setMetricForm = (metric: Metric, patch: Partial<MetricForm>) =>
     setMetricForms((forms) => ({ ...forms, [metric]: { ...forms[metric], ...patch } }));
   const [goalsOpen, setGoalsOpen] = useState(false);
-  const [goalInputs, setGoalInputs] = useState<Record<NutritionGoal, string>>({ calories: "", proteinGrams: "", carbsGrams: "", fatGrams: "", waterMl: "", steps: "" });
+  const [goalInputs, setGoalInputs] = useState<Record<Goal, string>>({ calories: "", proteinGrams: "", carbsGrams: "", fatGrams: "", waterMl: "", steps: "" });
   const [goalsBase, setGoalsBase] = useState<Goals>(targets);
   // While a water form's save is unanswered the water taps wait: they send the total on screen, which that save is
   // about to change. Only disables the taps; the guard is `once` (D-047).
@@ -247,7 +247,8 @@ export function FoodClient({
         logged.forEach((m) => applyMeal(m, -1));
         const res = await deleteMealAction({ mealIds: logged.map((m) => m.id) }).catch(() => null);
         const gone = new Set(res?.success ? res.deleted.map((m) => m.id) : []);
-        logged.filter((m) => !gone.has(m.id)).forEach((m) => applyMeal(m, 1));
+        // Only a failed call puts meals back; after a success, one missing from `deleted` is already gone elsewhere.
+        if (!res?.success) logged.forEach((m) => applyMeal(m, 1));
         removed?.(gone);
         return res?.success ? true : res;
       },
@@ -437,18 +438,18 @@ export function FoodClient({
   // A new opening of the goals form starts from the goals on screen.
   function startGoals() {
     setGoalsBase(goals);
-    setGoalInputs(Object.fromEntries(NUTRITION_GOALS.map((g) => [g.key, String(goals[g.key])])) as Record<NutritionGoal, string>);
+    setGoalInputs(Object.fromEntries(GOALS.map((g) => [g.key, String(goals[g.key])])) as Record<Goal, string>);
   }
 
   async function handleGoalsSubmit(e: React.FormEvent, { stillOpen }: FormOpening) {
     e.preventDefault();
-    const next = Object.fromEntries(NUTRITION_GOALS.map((g) => [g.key, Number(goalInputs[g.key])])) as Record<NutritionGoal, number>;
-    const bad = NUTRITION_GOALS.find((g) => !Number.isInteger(next[g.key]) || next[g.key] < g.min || next[g.key] > g.max);
+    const next = Object.fromEntries(GOALS.map((g) => [g.key, Number(goalInputs[g.key])])) as Record<Goal, number>;
+    const bad = GOALS.find((g) => !Number.isInteger(next[g.key]) || next[g.key] < g.min || next[g.key] > g.max);
     if (bad) return setErrorMsg(`${bad.label.split(" ")[0]} must be between ${formatNumber(bad.min)} and ${formatNumber(bad.max)}`);
     // Only the goals this edit changed are sent, each with the value the form showed, so an older tab never writes back
     // goals it did not touch nor overwrites one another device changed (D-040).
     const patch: Partial<Goals> = changedFields(goalsBase, next);
-    const changed = Object.keys(patch) as NutritionGoal[];
+    const changed = Object.keys(patch) as Goal[];
     if (changed.length === 0) return setGoalsOpen(false);
     const previous: Partial<Goals> = valuesOf(goalsBase, changed);
     const fromTo = (from: Partial<Goals>, to: Partial<Goals>) => Object.fromEntries(changed.map((key) => [key, { from: from[key], to: to[key] }]));
@@ -458,7 +459,7 @@ export function FoodClient({
     putGoals(patch);
     if (stillOpen()) setGoalsOpen(false);
     showToast({
-      message: "Saved nutrition goals",
+      message: "Saved goals",
       type: "success",
       touches: changed.map((key) => `nutrition_targets:${key}`),
       onUndo: undoWith(
@@ -846,7 +847,7 @@ export function FoodClient({
         onOpen={startGoals}
         canSubmit={!Object.values(goalInputs).some((v) => v === "")}
       >
-        {NUTRITION_GOALS.map((g) => (
+        {GOALS.map((g) => (
           <Field
             key={g.key}
             label={g.label}

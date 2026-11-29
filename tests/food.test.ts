@@ -22,7 +22,7 @@ import {
   WEIGHT_ENTRY_GONE,
 } from "@/lib/rules";
 import { NOT_A_NUMBER } from "@/lib/number-format";
-import { addMealSchema } from "@/lib/validations/food";
+import { addMealSchema, setWaterSchema, updateStepsSchema } from "@/lib/validations/food";
 import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
 import { buildFoodChatPrompt } from "@/lib/food-ai-chat";
@@ -1508,5 +1508,15 @@ describe("mealAmountsProblem", () => {
       expect(issue?.message).toBe(mealAmountsProblem(amounts));
     }
     expect(addMealSchema.safeParse({ date: toISODate(), ...ok, protein: -1 }).error?.issues[0]?.path).toEqual(["protein"]);
+  });
+});
+
+describe("water and steps schemas refuse a stale goal", () => {
+  const change = { from: 0, to: 100 };
+  it("accepts the total alone and refuses a goal key (a tab loaded before D-085)", () => {
+    expect(setWaterSchema.safeParse({ date: "2026-11-09", waterMl: change }).success).toBe(true);
+    expect(setWaterSchema.safeParse({ date: "2026-11-09", waterMl: change, goal: 2000 }).success).toBe(false);
+    expect(updateStepsSchema.safeParse({ date: "2026-11-09", steps: change }).success).toBe(true);
+    expect(updateStepsSchema.safeParse({ date: "2026-11-09", steps: change, goal: 8000 }).success).toBe(false);
   });
 });

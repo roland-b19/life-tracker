@@ -59,7 +59,7 @@ export function HistoryCard({
           return (
             <>
               <p className="muted metric-avg number-tabular">{`Average over ${days} days: ${formatNumber(Math.round(average))}${metric.unit}`}</p>
-              {goalMet && <p className="muted metric-avg number-tabular">{`Goal met on ${goalMet.met} of ${goalMet.of} days`}</p>}
+              {goalMet && goalMet.of > 0 && <p className="muted metric-avg number-tabular">{`Goal met on ${goalMet.met} of ${goalMet.of} days`}</p>}
             </>
           );
         }}

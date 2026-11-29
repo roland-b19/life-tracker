@@ -156,7 +156,7 @@ test("a signed-in user edits all six goals in Edit goals, with Undo, also after 
     await form.getByLabel("Steps").fill("12000");
     await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
     await expect(form).toBeHidden();
-    await expect(page.getByText("Saved nutrition goals")).toBeVisible();
+    await expect(page.getByText("Saved goals")).toBeVisible();
     await goals("2.800", 150, 250, 70, "2.500", "12.000");
   };
 
@@ -1080,7 +1080,7 @@ test("a water or goals form opened again while its last save is unanswered holds
   await openHealth(page, "Today");
   const forms = [
     { region: "Water", edit: "Edit water", dialog: "Edit water", field: "Water today (ml)", first: "1000", saved: "1.000", toast: "Water set to 1.000 ml", next: "1500", shown: "1.500 / 3.000 ml" },
-    { region: "Nutrition", edit: "Edit goals", dialog: "Edit goals", field: "Calories (kcal)", first: "2800", saved: "2.800", toast: "Saved nutrition goals", next: "2900", shown: "/ 2.900 kcal" },
+    { region: "Nutrition", edit: "Edit goals", dialog: "Edit goals", field: "Calories (kcal)", first: "2800", saved: "2.800", toast: "Saved goals", next: "2900", shown: "/ 2.900 kcal" },
   ];
   for (const { region: regionName, edit, dialog, field, first, saved, toast: message, next, shown } of forms) {
     const region = page.getByRole("region", { name: regionName });
@@ -1243,12 +1243,12 @@ test("two tabs editing different goals, or a goal and today's steps, both keep t
     const otherForm = other.getByRole("dialog", { name: "Edit goals" });
     await otherForm.getByLabel("Calories (kcal)").fill("2800");
     await andSettle(other, () => otherForm.getByRole("button", { name: "Save" }).click());
-    await expect(other.getByText("Saved nutrition goals")).toBeVisible();
+    await expect(other.getByText("Saved goals")).toBeVisible();
     await expect(page.getByText("/ 2.800 kcal", { exact: true })).toBeAttached();
     // This tab changes the protein only.
     await form.getByLabel("Protein (g)").fill("150");
     await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
-    await expect(page.getByText("Saved nutrition goals")).toBeVisible();
+    await expect(page.getByText("Saved goals")).toBeVisible();
 
     // The same with steps: this tab's steps form is open while the other tab sets the steps goal; this tab sets the amount.
     const steps = (p: Page) => p.getByRole("region", { name: "Steps" });
@@ -1259,7 +1259,7 @@ test("two tabs editing different goals, or a goal and today's steps, both keep t
     const otherGoals = other.getByRole("dialog", { name: "Edit goals" });
     await otherGoals.getByLabel("Steps").fill("12000");
     await andSettle(other, () => otherGoals.getByRole("button", { name: "Save" }).click());
-    await expect(other.getByText("Saved nutrition goals")).toBeVisible();
+    await expect(other.getByText("Saved goals")).toBeVisible();
     await expect(page.getByText("/ 12.000", { exact: true })).toBeAttached();
     await stepsForm.getByLabel("Steps today").fill("8000");
     await andSettle(page, () => stepsForm.getByRole("button", { name: "Save" }).click());
@@ -1322,7 +1322,7 @@ test("a stale device's water tap, steps or goal save is refused and then shows t
     const goalsForm = page.getByRole("dialog", { name: "Edit goals" });
     await goalsForm.getByLabel("Calories (kcal)").fill("2800");
     await andSettle(page, () => goalsForm.getByRole("button", { name: "Save" }).click());
-    await expect(page.getByText("Saved nutrition goals")).toBeVisible();
+    await expect(page.getByText("Saved goals")).toBeVisible();
     await otherGoals.getByLabel("Calories (kcal)").fill("3000");
     await andSettle(other, () => otherGoals.getByRole("button", { name: "Save" }).click());
     await expect(other.getByText(CHANGED)).toBeVisible();

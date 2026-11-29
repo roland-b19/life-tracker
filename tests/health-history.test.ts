@@ -59,6 +59,10 @@ describe("healthHistory", () => {
     expect(healthHistory([], today, 30).goalMet).toBeNull();
   });
 
+  it("has a goal count of 0 of 0 when only today has a value and it is below the goal (the card then hides the line)", () => {
+    expect(healthHistory([{ date: today, value: 800 }], today, 7, 2000).goalMet).toEqual({ met: 0, of: 0 });
+  });
+
   it("counts the goal met among the days with a value, a gap being neither met nor missed", () => {
     const values = [
       { date: "2026-11-09", value: 10000 },

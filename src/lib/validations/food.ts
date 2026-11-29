@@ -100,8 +100,8 @@ const goalChanges = Object.fromEntries(
 export const updateNutritionTargetsSchema = z.object(goalChanges).refine((goals) => anySet(Object.values(goals)), NOTHING_TO_SAVE);
 
 /** The day's water or steps total (a quick tap sends the total it showed and the new one); the goals are set in Edit goals. */
-export const setWaterSchema = z.object({ date: isoDate, waterMl: valueChange(z.number().int().min(0).max(MAX_WATER_ML)) });
-export const updateStepsSchema = z.object({ date: isoDate, steps: valueChange(z.number().int().min(0).max(MAX_STEPS)) });
+export const setWaterSchema = z.object({ date: isoDate, waterMl: valueChange(z.number().int().min(0).max(MAX_WATER_ML)) }).strict();
+export const updateStepsSchema = z.object({ date: isoDate, steps: valueChange(z.number().int().min(0).max(MAX_STEPS)) }).strict();
 
 /** The most one shopping item can hold: an add or a merge that would pass it is refused. */
 export const MAX_SHOPPING_AMOUNT = 1000;
