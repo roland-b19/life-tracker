@@ -253,7 +253,7 @@ export function useWorkout({
 
   // The server numbers the set (D-040): two pages logging into one workout never repeat a number. The checks go back to
   // unchecked for the next set (D-039); reps and value stay, for straight sets. The new set shows on screen, and its
-  // Delete takes it back, so it has no toast (D-050); a set outside its target, likely a typo, gets an Undo toast.
+  // Delete takes it back, so it has no toast (D-050); a set below its target, likely a typo, gets an Undo toast.
   function logSet(exercise: ExerciseItem, spot?: Element | null) {
     const session = activeSession;
     if (!session) return;

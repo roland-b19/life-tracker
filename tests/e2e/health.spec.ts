@@ -531,8 +531,9 @@ test("the shopping item form opened again after an add still waits with what it 
   // The add goes once the edit answers, so its answer comes last.
   await andSettle(page, async () => release(), `"name":"${added}"`);
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Saved "${renamed}"`, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Edit ${added}`, exact: true })).toBeVisible();
+  // The add answers last and is a write with no toast, so it takes the rename's Undo toast away (D-050).
+  await expect(page.locator(".toast-item")).toHaveCount(0);
   await expect(itemLine(page, renamed, 2)).toBeVisible();
   const user = await signedInUserId(page);
   const { rows } = await asOwner((db) => db.query("SELECT name FROM shopping_items WHERE user_id = $1 AND cleared_at IS NULL ORDER BY name", [user]));
