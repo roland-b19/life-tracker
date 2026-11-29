@@ -58,6 +58,7 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 
 ## Open questions
 - The owner's intent: when the app is finished, the past data in the live database is cleared up to that day, so history starts then (the Tasks History card already starts on its ship day, D-074). What stays is one test account, kept for testing and changes whenever they are needed. When and how is not settled; it is a manual step the owner runs, never a command an agent runs against live.
+- Migration 0036 renamed two shared default exercises ("Seated/lying hamstring curl" to "Seated hamstring curl", "Barbell squat / Leg press" to "Barbell squat") before #202's code was deployed. A `/gym` request in that gap made the old seed insert the old names again as extra shared rows. The owner checks the Gym exercise picker on live; if an old name shows, a data migration that moves its references to the new row and deletes the old one is needed. It is written on the owner's word and runs from the owner's Mac, never by an agent.
 
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
