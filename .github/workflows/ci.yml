@@ -9,12 +9,14 @@ permissions:
   contents: read
   pull-requests: read
 
+# The checks run in parallel jobs, the end-to-end specs in four shards; the `checks` job at the bottom is the one
+# branch protection requires, and it passes only when every other job passed (D-060).
 jobs:
-  checks:
+  fast:
     runs-on: ubuntu-latest
     services:
       postgres:
-        # Keep the same version in docker-compose.yml, backup.yml and scripts/backup-now.sh.
+        # Keep the same version in the other job's service block, docker-compose.yml, backup.yml and scripts/backup-now.sh.
         image: postgres:17.6
         env:
           POSTGRES_PASSWORD: postgres
@@ -50,6 +52,47 @@ jobs:
       # The one check command (see docs/kb/conventions.md): lint, typecheck, tests and the KB check.
       - name: Fast checks
         run: npm run check
+
+  e2e:
+    runs-on: ubuntu-latest
+    strategy:
+      # Every shard runs to the end, so one failing shard does not hide another's failures.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        # Keep the same version in the other job's service block, docker-compose.yml, backup.yml and scripts/backup-now.sh.
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: life_tracker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d life_tracker"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/life_tracker
+      DATABASE_URL_MIGRATE: postgresql://postgres:postgres@127.0.0.1:5432/life_tracker
+      NEXTAUTH_SECRET: ci-only-secret
+      AUTH_DEV: "true"
+    steps:
+      - name: Checkout v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Create test role
+        run: psql "$DATABASE_URL" -c "CREATE ROLE life_tracker_app LOGIN PASSWORD 'ci';"
+      - name: Migrate database
+        run: npm run db:migrate
       # The browser spec (see docs/kb/conventions.md): next dev on port 3100 against the job's database, Chromium only.
       - name: Read Playwright version
         id: playwright
@@ -64,16 +107,22 @@ jobs:
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - name: End-to-end spec
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.shard }}/4
       - name: Upload end-to-end report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Build production container
         run: docker build --tag life-tracker:ci .
       # Syft runs from its Docker Hub image, pinned by digest: the sbom-action downloads it from
@@ -108,6 +157,19 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
           exit-code: "1"
+
+  audits:
+    runs-on: ubuntu-latest
+    steps:
+      # The secret scan reads the whole history.
+      - name: Checkout v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Setup Node 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
       - name: Worker dependency audit
         working-directory: worker
         run: npm audit --audit-level=high --omit=optional
@@ -128,3 +190,19 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  checks:
+    # Branch protection on main requires this job by name. It runs even when a job above failed or was cancelled,
+    # and fails unless every one of them passed.
+    if: always()
+    needs: [fast, e2e, images, audits]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then exit 1; fi
+          done
