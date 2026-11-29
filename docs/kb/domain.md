@@ -1,6 +1,6 @@
 ---
 summary: What Life Tracker is, who uses it, its feature areas, domain rules, glossary and configuration values.
-last_verified: 2026-11-29
+last_verified: 2026-11-30
 ---
 
 # Product and domain
@@ -12,7 +12,7 @@ last_verified: 2026-11-29
   - **Wishlist:** items with a price; the price range (low, medium, high) is derived from the price, never picked by hand.
   - **Tasks:** spaces personal and business, one-off or daily (D-036), optional reminder time, overdue tasks carry over; on the Daily tab a History card charts the percent of the Daily list done per day (7D, 30D, 90D, with the period's average), from the day it shipped (D-074).
   - **Gym:** training split with days and exercises (a new account starts with an empty routine: seven rest days), sessions, sets, deload weeks, progress, custom exercises, a 3D muscle map.
-  - **Food and health** (route `/health`; `/food` redirects there): Today (meals, water, steps), Weight, Shopping, and an Assistant tab that turns free text into logged meals.
+  - **Food and health** (route `/health`; `/food` redirects there): Today (meals with an optional name, recent foods that fill the meal form, Copy yesterday's meals with one Undo; water and steps with an Edit button for today's value; a History card for calories, protein, water and steps against the goal, D-081, D-083), Weight (a smoothed trend over the weigh-in points, D-082), Shopping (suggests items bought before, D-084), and an Assistant tab that turns free text into logged meals. Every goal (calories, protein, carbs, fat, water, steps) is set in one place, Edit goals (D-085).
   - **Settings:** always shown. Appearance picks Auto (follow the system), Light or Dark for this device; with the Claude flag on, the Claude card connects a Claude token. Push reminders are set on Tasks.
 - The UI has a dark and a light mode: it follows the system, or the Appearance switch in Settings (Auto, Light, Dark) kept per device. The Wishlist page is the visual reference; every page matches it. Every change can be undone: on the screen (the same control, the row's Delete, its form) or with the Undo toast (D-066). A change the screen shows in place (an add, a tick, a toggle, an in-place edit) gets no message; one toast with Undo shows at a time, with no timer; errors stay until dismissed.
 - Out of scope: other users' data, sending health data (weight, water, steps, gym) to an AI provider.
@@ -32,4 +32,4 @@ last_verified: 2026-11-29
 
 ## Configuration
 - `APP_TZ = "Europe/Bucharest"`, a constant in `src/lib/format-date.ts`. Servers run in UTC, so "today" is computed in this zone. The week starts on Sunday. Reminder times such as 09:00 are Bucharest time.
-- Query budgets per page with two years of data (gym 14 queries, health 13, todos 13, wishlist 4, each with the session row check, D-041) protect the Neon and Vercel free-tier limits; they are enforced by `tests/query-count.test.ts`.
+- Query budgets per page with two years of data (gym 14 queries, health 16, todos 13, wishlist 4, each with the session row check, D-041) protect the Neon and Vercel free-tier limits; they are enforced by `tests/query-count.test.ts`.

@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-29
+last_verified: 2026-11-30
 ---
 
 # Status
@@ -36,15 +36,17 @@ last_verified: 2026-11-29
 | Eight end-to-end shards instead of four (D-073) | done 2026-11-29 (PR #198: CI wall time 3 min 15 s, was about 5 min; slowest shard 187 s, was 299 s) |
 | Merge on green: GitHub auto-merge merges a PR once `checks` passes (D-072) | done 2026-11-29 |
 | Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | done 2026-11-29 (PR #197; migration 0034 ran on live 2026-11-29) |
-| Tasks History card and closed past days (D-074, D-075) | built 2026-11-29, PR pending; migration 0035 to run on live by the owner |
+| Tasks History card and closed past days (D-074, D-075) | done 2026-11-30 (PR #201; migration 0035 ran on live) |
+| Gym: next-set suggestion, PR marks, Progress chart measures, Swap and Later (D-076 to D-080) | built, PR #202 pending the owner's live migration 0036 and the merge |
+| Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals (D-081 to D-085) | built on `feat/health-review`, PR pending; no migration |
 
 ## In progress
-- The Tasks plan (a History card for the Daily list, with past days closed, D-074 and D-075) is built on `feat/tasks-history`: PR pending, waiting for the owner to run migration 0035 on live and for the merge. The page-by-page feature review (2026-11-29) left three more approved plans, none built: Gym, the next-set suggestion, PR marks, Heaviest / e1RM / Volume, set edit, Swap and Later for a busy machine, and the review's small fixes (D-076 to D-080, [plan](plans/gym-progression.md)); Health, a meal name, recent foods and copy yesterday, the weight trend, a History card on Today, Shopping suggestions, one Goals dialog, and the assistant's food-data-only rule (D-081 to D-086, [plan](plans/health-review.md)); Settings, an Export card and a Devices card (D-087 to D-089, [plan](plans/settings-review.md)). The app as a whole: no reminders, notifications or new pages (D-090). Each plan is built and merged on its own.
+- The Gym plan is built, PR #202 pending the owner's live migration 0036 and the merge. The Health plan is built on `feat/health-review`, PR pending, no migration. One approved plan is not built: Settings, an Export card and a Devices card (D-087 to D-089, [plan](plans/settings-review.md)). The app as a whole: no reminders, notifications or new pages (D-090). Each plan is built and merged on its own.
 
 ## Next steps
-1. The owner runs migration 0035 on live, then the Tasks PR merges.
-2. Build the next approved plan, Gym or Health, one at a time.
-3. Each plan's migration (0036 Gym, 0037 Settings, or the next free number) is run on live by the owner before its PR merges.
+1. The owner runs migration 0036 on live, then the Gym PR merges; the Health PR merges on green.
+2. Build the Settings plan (migration 0037) after the Gym PR merges, because of the migration numbering.
+3. Each plan's migration (0036 Gym, 0037 Settings) is run on live by the owner before its PR merges.
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
@@ -62,4 +64,4 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
-Data migrations the owner runs on live: 0035 (Tasks History: `todos.deleted_on`, `todo_day_stats`) pending. 0033 and 0034 ran on live on 2026-11-29.
+Data migrations the owner runs on live: 0036 (Gym) pending. 0033 and 0034 ran on live on 2026-11-29, 0035 (Tasks History: `todos.deleted_on`, `todo_day_stats`) by 2026-11-30.

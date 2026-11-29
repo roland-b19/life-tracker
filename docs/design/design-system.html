@@ -249,6 +249,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .pane .hbar-val{color:var(--secondary);font-weight:600;font-variant-numeric:tabular-nums}
 .pane .line-path{stroke:var(--tint);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .pane .line-grid{stroke:var(--separator);stroke-width:1}
+.pane .line-path-second{stroke:var(--text)}
 .pane .line-goal{stroke:var(--secondary);stroke-width:1.5;stroke-dasharray:6 4}
 .pane .axis{font-size:11px;fill:var(--secondary)}
 .pane .macro-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
@@ -495,14 +496,14 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
   <h2>Key numerals</h2>
   <ul class="rules">
     <li><span class="rid">N1</span><span>Key metrics are big: <code>:is(.metric-big, .item-total, .macro-numbers)</code> → <code>clamp(2rem, 9vw, 2.7rem)</code>, 800, -0.03em, tabular. Used on: weight, water, steps, every macro value (Calories, Protein, Carbs, Fat; D-029), the Wishlist total, the Tasks done count ("of N done" stays small beside it). Gym has none (D-024).</span></li>
-    <li><span class="rid">N2</span><span>A big numeral and the 7-day average are trimmed to their letters (<code>text-box: trim-both cap alphabetic</code>) so the 1rem margins around them are the visible gaps (D-030).</span></li>
+    <li><span class="rid">N2</span><span>A big numeral and the average or trend line under it are trimmed to their letters (<code>text-box: trim-both cap alphabetic</code>) so the 1rem margins around them are the visible gaps (D-030).</span></li>
     <li><span class="rid">N3</span><span>Numerals count up to a new value (ease-out cubic, 600ms; reduced motion jumps). That is one of the existing animations.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="surface">
       <div class="section-head" style="margin-bottom:1rem"><p class="section-title">Weight</p><button type="button" class="btn-sm">Add</button></div>
       <p class="metric-big">72.4 <span style="font-size:1rem;font-weight:600;color:var(--secondary)">kg</span></p>
-      <p class="metric-avg">7-day average 72.9 kg</p>
+      <p class="metric-avg">Trend · 72.9 kg</p>
     </div>
   </div></div>
 </section>
@@ -873,7 +874,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">Q1</span><span>Progress bar: track 0.45rem <code>--separator</code>, radius 1rem; fill <code>--tint</code>; over target <code>.over</code> → <code>--danger</code>, always with a word.</span></li>
     <li><span class="rid">Q2</span><span>Ring: track <code>--separator</code>, fill <code>--tint</code> with a round cap, value 1.75rem/800 in <code>--text</code>; on Tasks the ring is centred on the whole card, the title top left and the count under it; it shrinks below 132px on a narrow card (D-030). The ring counts up from 0 (900ms).</span></li>
     <li><span class="rid">Q3</span><span>Bars (<code>.hbars</code>): track 0.6rem <code>--separator</code>, fill <code>--tint</code>, value <code>--secondary</code> 600.</span></li>
-    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
+    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). a second line (Weight's trend) is drawn over the first in <code>--text</code> (<code>.line-path-second</code>); a goal is a dashed <code>--secondary</code> line, stroke 1.5 (<code>.line-goal</code>, D-083). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
     <li><span class="rid">Q5</span><span>The muscle map keeps its own group colors (not the palette) (D-022).</span></li>
   </ul>
   <div class="duo"><div class="pane">
@@ -888,7 +889,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
       </div>
       <div class="hbar"><span>Chest</span><div class="hbar-track"><div class="hbar-fill" style="width:80%"></div></div><span class="hbar-val">12</span></div>
       <div class="hbar"><span>Back</span><div class="hbar-track"><div class="hbar-fill" style="width:55%"></div></div><span class="hbar-val">8</span></div>
-      <svg viewBox="0 0 300 110" width="100%" height="110" role="img" aria-label="line chart"><line class="line-grid" x1="28" x2="296" y1="20" y2="20"/><line class="line-grid" x1="28" x2="296" y1="55" y2="55"/><line class="line-grid" x1="28" x2="296" y1="90" y2="90"/><text class="axis" x="0" y="24">74</text><text class="axis" x="0" y="94">71</text><line class="line-goal" x1="28" x2="296" y1="46" y2="46"/><path class="line-path" d="M30 40 L80 52 L130 47 L180 66 L230 72 L294 80"/></svg>
+      <svg viewBox="0 0 300 110" width="100%" height="110" role="img" aria-label="line chart"><line class="line-grid" x1="28" x2="296" y1="20" y2="20"/><line class="line-grid" x1="28" x2="296" y1="55" y2="55"/><line class="line-grid" x1="28" x2="296" y1="90" y2="90"/><text class="axis" x="0" y="24">74</text><text class="axis" x="0" y="94">71</text><line class="line-goal" x1="28" x2="296" y1="46" y2="46"/><path class="line-path" d="M30 40 L80 52 L130 47 L180 66 L230 72 L294 80"/><path class="line-path line-path-second" d="M30 44 L80 47 L130 48 L180 55 L230 62 L294 68"/></svg>
     </div>
   </div></div>
 </section>
@@ -953,7 +954,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
   <h3>Health</h3>
   <ul class="rules">
     <li><span class="rid">PH1</span><span>Nutrition: a 2 × 2 grid (gap 0.75rem) of flat tiles (<code>--surface-secondary</code>, radius 0.9rem, centred text): title 0.75rem uppercase <code>--secondary</code>, every value a big numeral, the target 0.78rem <code>--secondary</code> (D-029, D-031).</span></li>
-    <li><span class="rid">PH2</span><span>Weight, Steps and Water titles have no icons (D-030); their gaps around the 7-day average match (D-029, D-033). Meals show 10, then More opens a dialog.</span></li>
+    <li><span class="rid">PH2</span><span>Weight, Steps and Water titles have no icons (D-030); their gaps around the trend (Weight) or the 7-day average (Steps, Water) match (D-029, D-033). Meals show 10, then More opens a dialog.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="macro-grid">
