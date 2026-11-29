@@ -38,10 +38,10 @@ last_verified: 2026-11-29
 | Hardening: composite owner keys (migration 0034, D-068), Undo of a clear restores only the last clear (D-069), push endpoints limited to browser push hosts (D-070), the esbuild override (D-071) | done 2026-11-29 (PR #197; migration 0034 ran on live 2026-11-29) |
 
 ## In progress
-None.
+- Page-by-page feature review, Gym included (its check, rework and charts): what is worth adding to each page (Wishlist, Tasks, Gym, Health, Settings), to the app as a whole, and which new pages, researched on similar apps and validated with the owner one page at a time. Validated proposals go to plan pages in `docs/kb/plans/`; building starts only when the owner approves a plan (golden rule 6). Review state (2026-11-29): Wishlist reviewed, nothing to add; Tasks validated: a History card for the Daily list, with past days closed (D-074, D-075, [plan](plans/tasks-history.md), draft); Gym, Health, Settings, the app as a whole and new pages still to review. One plan page per page, so each is approved and built on its own.
 
 ## Next steps
-1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
+1. Finish the feature review page by page; then the owner approves the plans one by one and building starts.
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
@@ -49,13 +49,11 @@ Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
-- Gym: a check, a rework and its charts.
 - Animations.
-- New features.
 - Azure: one iteration that checks the app and the course requirements there, on the owner's word only. It needs their OK for the Azure resources (they cost money) and those requirements, which are not in the repo.
 
 ## Open questions
-None.
+- The owner's intent: when the app is finished, the past data in the live database is cleared up to that day, so history starts then (the Tasks History card already starts on its ship day, D-074). What stays is one test account, kept for testing and changes whenever they are needed. When and how is not settled; it is a manual step the owner runs, never a command an agent runs against live.
 
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
