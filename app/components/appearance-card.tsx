@@ -4,7 +4,7 @@ import { Card } from "./blocks";
 import { useDeviceState } from "./device-state";
 import { Segmented } from "./segmented";
 import { THEME_STORAGE } from "./theme";
-import { undoWith, useToast } from "./toast";
+import { useToast } from "./toast";
 
 type Theme = "auto" | "light" | "dark";
 
@@ -28,18 +28,12 @@ export function useTheme() {
 /** Auto (follow the system), Light or Dark for this device; the script in the root layout applies it on every load. */
 export function AppearanceCard() {
   const [value, setTheme] = useTheme();
-  const { showToast } = useToast();
+  const { changed } = useToast();
 
   const pick = (next: Theme) => {
     if (next === value) return;
-    const before = value;
     setTheme(next);
-    showToast({
-      message: `Appearance set to ${OPTIONS.find((o) => o.value === next)!.label}`,
-      type: "success",
-      touches: [THEME_STORAGE],
-      onUndo: undoWith(showToast, async () => (setTheme(before), true)),
-    });
+    changed([THEME_STORAGE]);
   };
 
   return (

@@ -68,7 +68,7 @@ export function ShoppingTab({
   initialCategories: string[];
   initialUnits: string[];
 }) {
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   const [isShopModalOpen, setIsShopModalOpen] = useState(false);
   const [editingShop, setEditingShop] = useState<ShoppingItemData | null>(null);
@@ -127,8 +127,9 @@ export function ShoppingTab({
   /**
    * Adds an item; the server adds the amount to the same item (name and unit) when it is already on the list, which then
    * takes the new category (D-053) and the add's id. The id is the form opening's, so a repeat of the same add after a
-   * lost answer adds nothing (D-040): the server answers the row the first one made, and the toast says it was already
-   * added, without an Undo (whether that add merged is no longer known). Answers the refusal, or "" once added.
+   * lost answer adds nothing (D-040): the server answers the row the first one made, and a note says it was already
+   * added (whether that add merged is no longer known). A new row shows the add, and its Delete undoes it (D-066); a merge
+   * changes a row already there, so its toast has an Undo. Answers the refusal, or "" once added.
    */
   async function addShopping(id: string, input: { name: string; amount: number; unit: string; category: string }) {
     const res = await addShoppingItemAction({ id, ...input }).catch(() => null);
@@ -137,50 +138,32 @@ export function ShoppingTab({
     const before = res.before as ShoppingItemData | null;
     if (before) dropShop(before.id);
     upsertShop(item);
-    showToast(
-      res.repeated
-        ? { message: `Already added "${item.name}"`, type: "success", touches: touches([item.id]) }
-        : !before
-        ? {
-            message: `Added "${item.name}"`,
-            type: "success",
-            touches: touches([item.id]),
-            onUndo: undoWith(
-              showToast,
-              async () => {
-                dropShop(item.id);
-                const gone = await deleteShoppingItemAction(item.id).catch(() => null);
-                // An item already off the list (deleted or merged on another device) stays off the screen.
-                if (!gone?.success && gone?.error !== SHOPPING_ITEM_GONE) upsertShop(item);
-                return gone;
-              },
-              (back) => (back && !back.success ? back.error : "Failed to undo"),
-            ),
-          }
-        : {
-            message: "Merged with existing item",
-            type: "success",
-            touches: touches([item.id, before.id]),
-            // The row the add replaced comes back under its own id; a refusal (the item deleted or changed since) says why.
-            onUndo: undoWith(
-              showToast,
-              async () => {
-                dropShop(item.id);
-                upsertShop(before);
-                const back = await unmergeShoppingItemAction({
-                  id: item.id,
-                  before: { ...toShopInput(before), id: before.id, isBought: before.isBought, checkedAt: before.checkedAt },
-                }).catch(() => null);
-                if (!back?.success) {
-                  dropShop(before.id);
-                  if (back?.error !== SHOPPING_ITEM_GONE) upsertShop(item);
-                }
-                return back;
-              },
-              (back) => (back && !back.success ? back.error : "Failed to undo the merge"),
-            ),
+    if (res.repeated) showToast({ message: `Already added "${item.name}"`, type: "success", touches: touches([item.id]) });
+    else if (!before) changed(touches([item.id]));
+    else
+      showToast({
+        message: "Merged with existing item",
+        type: "success",
+        touches: touches([item.id, before.id]),
+        // The row the add replaced comes back under its own id; a refusal (the item deleted or changed since) says why.
+        onUndo: undoWith(
+          showToast,
+          async () => {
+            dropShop(item.id);
+            upsertShop(before);
+            const back = await unmergeShoppingItemAction({
+              id: item.id,
+              before: { ...toShopInput(before), id: before.id, isBought: before.isBought, checkedAt: before.checkedAt },
+            }).catch(() => null);
+            if (!back?.success) {
+              dropShop(before.id);
+              if (back?.error !== SHOPPING_ITEM_GONE) upsertShop(item);
+            }
+            return back;
           },
-    );
+          (back) => (back && !back.success ? back.error : "Failed to undo the merge"),
+        ),
+      });
     return "";
   }
 
@@ -253,32 +236,14 @@ export function ShoppingTab({
     if (merged > 0) showToast({ message: "Merged with existing item", type: "success", touches: touches([...back]) });
   }
 
-  /** Undo of a tick sends the time the box had before, so the row goes back to its old place. */
+  /** A tick shows on its box, which undoes it (D-066). */
   function handleToggleShopping(item: ShoppingItemData) {
     const next = !item.isBought;
     const setBought = (isBought: boolean, checkedAt: Date | string | null) =>
       setShoppingList((prev) => prev.map((i) => (i.id === item.id ? { ...i, isBought, checkedAt } : i)));
     setBought(next, new Date());
+    changed(touches([item.id]));
     const saved = toggleShoppingItemAction({ id: item.id, isBought: next }).catch(() => null);
-    showToast({
-      message: next ? `Bought "${item.name}"` : `"${item.name}" is back on the list`,
-      type: "success",
-      touches: touches([item.id]),
-      saved,
-      onUndo: undoWith(
-        showToast,
-        async () => {
-          setBought(!next, item.checkedAt);
-          // The toast runs Undo only once the tick has saved; its answer holds the time the server gave the box.
-          const done = await saved;
-          if (!done?.success) return true;
-          const back = await toggleShoppingItemAction({ id: item.id, isBought: !next, checkedAt: item.checkedAt }).catch(() => null);
-          if (!back?.success) setBought(next, done.item.checkedAt);
-          return back;
-        },
-        (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
-      ),
-    });
     // An item no longer on the list (merged or deleted on another device) leaves the screen, with the server's reason.
     void saved.then((res) => {
       if (res?.success) return;
@@ -324,7 +289,9 @@ export function ShoppingTab({
   function handleClearBought() {
     const cleared = shoppingList.filter((i) => i.isBought);
     if (!cleared.length) return;
-    if (cleared.length > MAX_CLEARED) return warn(`Clear bought takes at most ${formatNumber(MAX_CLEARED)} items at once; untick some first.`);
+    // Nothing failed, so this is a note (D-066).
+    if (cleared.length > MAX_CLEARED)
+      return showToast({ message: `Clear bought takes at most ${formatNumber(MAX_CLEARED)} items at once; untick some first.` });
     const ids = cleared.map((c) => c.id);
     const purged = [...offList.current].filter((id) => !shoppingList.some((i) => i.id === id));
     offList.current = new Set(ids);

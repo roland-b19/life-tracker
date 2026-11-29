@@ -63,8 +63,6 @@ export const WORKOUT_GONE = "Workout not found.";
 export const WORKOUT_ENDED_ELSEWHERE = "This workout was finished or cancelled elsewhere.";
 /** What deleting a set that is no longer there answers: the client then has nothing to put back. */
 export const SET_GONE = "Set not found.";
-/** What the Undo of "Started" answers when the workout has a set, logged here or on another device: it deletes nothing. */
-export const SETS_LOGGED = "Sets are logged; use Cancel workout instead.";
 /** A set's weight: at least 0, at most `max` (answering `tooBig` above it), with at most two decimals. */
 const weight = (max: number, tooBig?: string) => z.number().min(0, NOT_NEGATIVE).max(max, tooBig).refine(twoDecimals, TWO_DECIMALS);
 
@@ -164,14 +162,8 @@ export const saveDeloadWeeksSchema = z
 /** Undo of saving the deload weeks: the weeks that save removed come back and the weeks it added go. */
 export const restoreDeloadWeeksSchema = z.object({ add: z.array(weekSunday).max(60), remove: z.array(weekSunday).max(60) });
 
-/** One workout by id: Pause, Resume and the Undo of Finish. */
+/** One workout by id: Pause, Resume, Cancel and the Undo of Finish. */
 export const sessionIdSchema = z.object({ id: uuid });
-
-/**
- * Cancel a workout. `onlyEmpty` (the Undo of "Started") cancels it only while it has no set, so that Undo never deletes a
- * set logged on another device; the Cancel workout button sends none.
- */
-export const cancelSessionSchema = z.object({ id: uuid, onlyEmpty: z.boolean().optional() });
 
 /**
  * Undo of cancelling a workout, or of a Finish that deleted an empty one: the session as it was, with all its sets (same

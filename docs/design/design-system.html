@@ -386,7 +386,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
     <li><span class="rid">P9</span><span><b>One font: SF Mono</b> (monospace), for the even rhythm and aligned numerals (D-023).</span></li>
     <li><span class="rid">P10</span><span><b>One style everywhere.</b> Set a style once on the shared structure (tokens, base element rules, shared classes) and let children inherit; no per-page copies. Wishlist is the reference page (CLAUDE.md, the plan's "Where styles go").</span></li>
     <li><span class="rid">P11</span><span><b>No literal colors outside the token block.</b> Everything else is a token or a <code>color-mix()</code> of tokens (enforced by <code>tests/palette-contrast.test.ts</code>).</span></li>
-    <li><span class="rid">P12</span><span><b>Every change has an Undo toast</b>, the theme switch included (CLAUDE.md).</span></li>
+    <li><span class="rid">P12</span><span><b>Every change can be undone</b>: on the screen (the same control, the row's Delete, its form) or with the one Undo toast (CLAUDE.md, D-066). A change the screen shows in place (an add, a tick, a toggle such as the theme switch, an in-place edit) shows no toast.</span></li>
   </ul>
 </section>
 
@@ -513,7 +513,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
     <li><span class="rid">L2</span><span>On a centred card screen that never scrolls (sign-in, not found, error) the glow is <code>position: absolute</code>: iOS 26 Safari draws nothing fixed under its bottom bar (D-032).</span></li>
     <li><span class="rid">L3</span><span><code>main</code> width: <code>min(100% - 1.5rem, 82rem)</code>; ≥640px <code>100% - 2.5rem</code>; ≥1024px <code>100% - 4rem</code>, max 84rem, and with the sidebar the left margin is <code>248px + 2rem</code>.</span></li>
     <li><span class="rid">L4</span><span>Page grids: <code>.dashboard-grid</code> 1 column, gap 1.25rem; ≥992px <code>1.6fr 1fr</code>, gap 1.5rem. <code>.page-head</code> margin-bottom 1.5rem; <code>.toolbar</code> 1.25rem. Gym cards keep 1.25rem between them (1.5rem ≥992px).</span></li>
-    <li><span class="rid">L5</span><span>Scrollbars are hidden. The tab bar is fixed 0.75rem from the sides and 0.5rem + safe area from the bottom; the toast sits bottom right at 1.5rem (on a phone centred above the tab bar at 5.75rem).</span></li>
+    <li><span class="rid">L5</span><span>Scrollbars are hidden. The tab bar is fixed 0.75rem from the sides and 0.5rem + safe area from the bottom; the toasts sit bottom right at 1.5rem (on a phone centred above the tab bar at 5.75rem), warnings above the Undo toast or note, nearest the thumb.</span></li>
   </ul>
   <div class="duo"><div class="pane" style="min-height:150px">
     <span class="lab">The page: background + glow from the top left and bottom right</span>
@@ -897,7 +897,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
   <ul class="rules">
     <li><span class="rid">M1</span><span>Modal: centred, never a bottom sheet. Scrim <code>--scrim</code> with blur(20px). Card <code>--surface-modal</code>, radius 1.25rem, max-width 36rem, raised. Title 1.25rem/600. Body padding 1.5rem (1.25rem on a phone).</span></li>
     <li><span class="rid">M2</span><span>Close: a 1.75rem circle, <code>--surface-secondary</code>, <code>--secondary</code> icon (hover <code>--text</code> and the 8% fill), a 44px hit area from <code>::before</code>.</span></li>
-    <li><span class="rid">M3</span><span>Every change shows a toast with Undo (P12). Toast: <code>--surface-modal</code>, radius 0.95rem, padding 0.75rem 1.15rem, raised; message 0.875rem/500; Undo <code>.toast-action-btn</code> <code>--surface-secondary</code> 0.8125rem/600 radius 0.7rem, min 36×44; close <code>.toast-close-btn</code> <code>--secondary</code> icon, radius 0.7rem.</span></li>
+    <li><span class="rid">M3</span><span>One toast with Undo at a time (P12, D-066): a newer one replaces it; it has no timer and goes at the next change, on leaving the page, on Undo or on ✕. A warning (a failure) has no timer either, sits above it and shows once however often it comes; a note with nothing to tap leaves after 5 s. While a toast shows, <code>main</code> keeps 4.5rem under its last row, so the toast never covers it. Toast: <code>--surface-modal</code>, radius 0.95rem, padding 0.75rem 1.15rem, raised; message 0.875rem/500; Undo <code>.toast-action-btn</code> <code>--surface-secondary</code> 0.8125rem/600 radius 0.7rem, min 36×44; close <code>.toast-close-btn</code> <code>--secondary</code> icon, radius 0.7rem.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="col">
@@ -905,6 +905,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
         <div class="modal-head"><p class="modal-title">Edit meal</p><button type="button" class="modal-close-btn" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div>
         <div class="modal-body"><div class="col"><label class="f">Name<input value="Chicken bowl"></label><div class="row" style="flex-wrap:nowrap"><button type="button" class="secondary" style="flex:1">Cancel</button><button type="button" style="flex:1">Save</button></div></div></div>
       </div></div>
+      <div class="toast-item"><span class="toast-message">You're offline. Nothing was saved.</span><button type="button" class="toast-close-btn" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div>
       <div class="toast-item"><span class="toast-message">Meal deleted</span><button type="button" class="toast-action-btn">Undo</button><button type="button" class="toast-close-btn" aria-label="Close"><svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div>
     </div>
   </div></div>
@@ -1022,7 +1023,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <tr><th>What</th><th>How</th><th>Reduced motion</th></tr>
     <tr><td>Dark ↔ light fade</td><td><code>fadeTheme()</code> (<code>app/components/theme.ts</code>) sets <code>data-theme-fade</code> on <code>&lt;html&gt;</code> for 600ms; <code>:root[data-theme-fade]</code> transitions the registered color tokens 0.5s ease; elements inherit, none has its own transition (D-025, D-026)</td><td>Skipped</td></tr>
     <tr><td>Numbers count up</td><td><code>useAnimatedNumber</code>: ease-out cubic, 600ms from the last value; the ring 900ms from 0</td><td>Jumps</td></tr>
-    <tr><td>Not animated</td><td>The segmented and tab bar thumb (jumps), fold arrows (rotate instantly), hovers, presses, modals, toasts</td><td>—</td></tr>
+    <tr><td>Not animated</td><td>The segmented and tab bar thumb (jumps), fold arrows (rotate instantly), hovers, presses, modals, toasts (they come and go at once)</td><td>—</td></tr>
   </table>
 <pre><code>:root[data-theme-fade] {
   transition-property: --background, --glow, --surface, /* …every registered color token… */;
@@ -1048,6 +1049,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <tr><td>D-031</td><td>Only actionable controls are raised; tags, counts and macro tiles flat; Gym round (Deload card, muscle tags one width, set form Reps / Value / Unit, neutral History wash); the timer keeps counting while closed.</td><td>Rejected: raising tags; dropping <code>extraKg</code>; auto-resume.</td></tr>
     <tr><td>D-032</td><td>Sign-in glow absolute on iOS 26; Deload check padding; muscle map exercise lines; <code>.entry-detail</code>.</td><td>Flat grey disabled Log set: reversed by D-033.</td></tr>
     <tr><td>D-033</td><td>Turquoise buttons in both states (mixed edge; disabled = grey secondary look with a 45% label); centred lone fold arrows; Steps bottom gap; Deload Edit centred; exercise folds by its arrow; day cards on the tile fill with Start on <code>--surface-solid</code>; <code>--highlight-open</code> for the chosen day and open History; full-width exercise select with Add under it.</td><td>Rejected: a turquoise edge on the grey disabled button, a turquoise label, simple 45% fade, <code>--tint-subtle</code> for the chosen day, changing <code>--highlight-fill</code>.</td></tr>
+    <tr><td>D-066</td><td>One toast with Undo at a time, no timer, gone at the next change; warnings with no timer above it, shown once; notes 5 s; no toast for what the screen shows in place; room under the last row while a toast shows.</td><td>A 5 s Undo was easy to miss one-handed. Rejected: a toast for every change, a 10 s timer, Undo inside the row, a confirm step before deletes, a trash, haptics.</td></tr>
   </table>
 </section>
 
@@ -1058,7 +1060,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">Z2</span><span>Pick the color by role (C1). Accent only for act / progress / active (P2); text only <code>--text</code> / <code>--secondary</code> (P3); a status gets a word (P4).</span></li>
     <li><span class="rid">Z3</span><span>Can the user act on it? Raised (E2). Not? Flat (E3). A container? The card look.</span></li>
     <li><span class="rid">Z4</span><span>Give it every state: rest, hover (in <code>@media (hover: hover)</code>), focus-visible, disabled (the opacity table), selected (the highlights table).</span></li>
-    <li><span class="rid">Z5</span><span>Check both modes, a phone width, 44px targets, and the change's Undo toast.</span></li>
+    <li><span class="rid">Z5</span><span>Check both modes, a phone width, 44px targets, and how the change is undone: on the screen, or with the Undo toast (P12).</span></li>
     <li><span class="rid">Z6</span><span>Run <code>npm run check</code> (the contrast test: pairs, no accent text, no literal colors, every differing token registered and faded) and the <code>@a11y</code> e2e scans (<code>npm run e2e</code>).</span></li>
     <li><span class="rid">Z7</span><span>Update this page and the KB decision in the same change (golden rule 5).</span></li>
   </ul>

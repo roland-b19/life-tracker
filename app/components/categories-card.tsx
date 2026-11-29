@@ -66,7 +66,7 @@ interface Change {
 
 /** The card that adds, renames and deletes the categories of one list (Wishlist, or a Tasks space). */
 export function CategoriesCard({ api, categories, onChange, onRefile, idsIn }: Props) {
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   const noun = api.noun ?? "category";
   const builtIn = api.builtIn ?? "other";
@@ -94,31 +94,16 @@ export function CategoriesCard({ api, categories, onChange, onRefile, idsIn }: P
     onChange(() => update);
   };
 
-  // The new order and its toast show at once (the pages list their items in it too); a failed save puts the old order
-  // back and takes the toast away, and Undo saves the old order again.
+  // The new order shows at once (the pages list their items in it too), with no toast: moving the row back undoes it
+  // (D-066). A failed save puts the old order back.
   function move(from: number, to: number) {
     const next = [...categories];
     next.splice(to, 0, ...next.splice(from, 1));
     const previous = categories;
     reorder(next);
+    // A move saves the whole list's order.
+    changed(touches(next));
     const saved = api.reorder(next).catch(() => null);
-    showToast({
-      message: `Moved "${next[to]}"`,
-      type: "success",
-      // A move saves the whole list's order.
-      touches: touches(next),
-      saved,
-      onUndo: undoWith(
-        showToast,
-        async () => {
-          reorder(previous);
-          const back = await api.reorder(previous).catch(() => null);
-          if (!back?.success) reorder(next);
-          return back;
-        },
-        undoFailed,
-      ),
-    });
     void saved.then((res) => {
       if (res?.success) return;
       reorder(previous);
@@ -174,28 +159,8 @@ export function CategoriesCard({ api, categories, onChange, onRefile, idsIn }: P
       const added = await api.add(to).catch(() => null);
       if (!added?.success) return refused(added?.error ?? `Failed to save ${noun}`);
       onChange((prev) => [...prev, to]);
-      showToast({
-        message: `Added "${to}"`,
-        type: "success",
-        touches: touches([to]),
-        onUndo: undoWith(
-          showToast,
-          async () => {
-            // Filled in by the update below; a failure puts it back only where it was, and only if it was on screen.
-            let was = -1;
-            onChange((prev) => {
-              was = prev.indexOf(to);
-              return prev.filter((c) => c !== to);
-            });
-            const gone = await api.remove(to).catch(() => null);
-            if (!gone?.success) onChange((prev) => insertAt(prev, to, was));
-            // Items filed under it since go to the fallback, like any delete.
-            else onRefile(to, builtIn);
-            return gone;
-          },
-          undoFailed,
-        ),
-      });
+      // The new row shows the add, and its Delete undoes it (D-066).
+      changed(touches([to]));
     } else {
       const res = await api.rename(from, to).catch(() => null);
       if (!res?.success) return refused(res?.error ?? `Failed to save ${noun}`);

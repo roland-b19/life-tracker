@@ -96,7 +96,7 @@ export function WishlistClient({ userName, initialItems, initialCategories }: Wi
   const filterRange = FILTERS.find((f) => f.value === storedRange)?.value ?? "all";
   const sort = SORTS.find((o) => o.value === storedSort)?.value ?? "newest";
 
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   // A Delete acts once per tap burst (D-043); Save gets the same from FormModal.
   const once = useOnce();
@@ -161,8 +161,8 @@ export function WishlistClient({ userName, initialItems, initialCategories }: Wi
     const refused = refusal(stillOpen, setErrorMsg, warn);
 
     if (before) {
-      const changed = changedFields(toInput(before), input);
-      const res = await updateWishlistItemAction({ id: before.id, ...changed }).catch(() => null);
+      const edits = changedFields(toInput(before), input);
+      const res = await updateWishlistItemAction({ id: before.id, ...edits }).catch(() => null);
       if (!res?.success) {
         if (res?.error !== WISHLIST_ITEM_GONE) return refused(res?.error ?? "Failed to save item. Please try again.");
         // Deleted on another device: the form closes and the row leaves.
@@ -171,7 +171,7 @@ export function WishlistClient({ userName, initialItems, initialCategories }: Wi
         return warn(res.error);
       }
       const updated = res.item as WishlistItemData;
-      const keys = Object.keys(changed) as (keyof typeof changed)[];
+      const keys = Object.keys(edits) as (keyof typeof edits)[];
       // The old values of the fields this edit changed, so its Undo leaves another tab's change to the rest alone.
       const undo = valuesOf(toInput(before), keys);
       // Those fields of a row as the screen holds them: the Undo puts back on screen only what it writes back.
@@ -206,27 +206,10 @@ export function WishlistClient({ userName, initialItems, initialCategories }: Wi
     setItems((prev) => [added, ...prev.filter((i) => i.id !== added.id)]);
     keepCategory(added.category);
     if (stillOpen()) closeForm();
-    // A repeat of an add whose answer was lost adds nothing (D-040): the toast says so, without an Undo.
-    showToast(
-      res.repeated
-        ? { message: `Already added "${added.name}"`, type: "success", touches: touches(added.id) }
-        : {
-            message: `Added "${added.name}" (${formatRon(Number(added.estimatedPrice))} RON)`,
-            type: "success",
-            touches: touches(added.id),
-            onUndo: undoWith(
-              showToast,
-              async () => {
-                dropRow(added.id);
-                const gone = await deleteWishlistItemAction(added.id).catch(() => null);
-                // An item already deleted on another device stays off the screen.
-                if (!gone?.success && gone?.error !== WISHLIST_ITEM_GONE) putBack(added);
-                return gone;
-              },
-              (back) => (back && !back.success ? back.error : "Failed to undo"),
-            ),
-          },
-    );
+    // The new row shows the add, and its Delete undoes it (D-066); a repeat of an add whose answer was lost adds nothing
+    // (D-040), and a note says so.
+    if (res.repeated) showToast({ message: `Already added "${added.name}"`, type: "success", touches: touches(added.id) });
+    else changed(touches(added.id));
   }
 
   // A category was renamed or deleted: its items follow. The stored category is the only thing that changes.

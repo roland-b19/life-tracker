@@ -514,27 +514,20 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await admin.query("SELECT cleared_at FROM shopping_items WHERE id = $1", [flourG.id])).rows).toEqual([]);
     });
 
-    it("an Undo of a tick puts the row back in its place [HSHOP-06]", async () => {
+    it("a tick and an untick each move the row by when the box changed, owner only [HSHOP-06]", async () => {
       const apple = succeeded(await addShoppingItemAction({ name: "Apple" })).item;
       succeeded(await addShoppingItemAction({ name: "Banana" }));
       const names = async () => (await getShoppingList(userA)).map((i) => i.name);
-      const ticked = succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: true }));
+      succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: true }));
       expect(await names()).toEqual(["Banana", "Apple"]);
       authState.id = userB;
-      expect(await toggleShoppingItemAction({ id: apple.id, isBought: false, checkedAt: apple.checkedAt })).toEqual(refused(SHOPPING_ITEM_GONE));
+      expect(await toggleShoppingItemAction({ id: apple.id, isBought: false })).toEqual(refused(SHOPPING_ITEM_GONE));
       authState.id = "";
-      expect(await toggleShoppingItemAction({ id: apple.id, isBought: false, checkedAt: apple.checkedAt })).toEqual(refused(SIGNED_OUT));
+      expect(await toggleShoppingItemAction({ id: apple.id, isBought: false })).toEqual(refused(SIGNED_OUT));
       authState.id = userA;
-      // Undo sends the time the box had before the tick (none), so Apple is back above Banana.
-      expect(succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: false, checkedAt: apple.checkedAt })).item.checkedAt).toBeNull();
-      expect(await names()).toEqual(["Apple", "Banana"]);
-      // A plain untick is a new change: the row goes last among the unbought.
-      succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: true }));
+      // An untick is a new change: the row goes last among the unbought.
       succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: false }));
       expect(await names()).toEqual(["Banana", "Apple"]);
-      // The Undo of the untick sends the tick's time back, as text the way a page sends it.
-      succeeded(await toggleShoppingItemAction({ id: apple.id, isBought: true, checkedAt: ticked.item.checkedAt!.toISOString() }));
-      expect((await getShoppingList(userA)).find((i) => i.id === apple.id)?.checkedAt).toEqual(ticked.item.checkedAt);
     });
 
     it("clears more than 500 bought items at once and Undo brings them all back; past 5.000 it refuses up front [HSHOP-07]", async () => {
@@ -711,7 +704,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
         updateTargetsAction({ calories: { from: 3350, to: 2000 } }),
         addShoppingItemAction({ id: itemId, name: "Eggs" }),
         toggleShoppingItemAction({ id: itemId, isBought: true }),
-        toggleShoppingItemAction({ id: itemId, isBought: false, checkedAt: new Date() }),
+        toggleShoppingItemAction({ id: itemId, isBought: false }),
         deleteShoppingItemAction(itemId),
         clearBoughtItemsAction({ itemIds: [itemId] }),
         updateShoppingItemAction({ id: itemId, name: "Eggs", amount: 1, unit: "pcs", category: "dairy" }),

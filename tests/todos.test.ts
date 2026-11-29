@@ -411,7 +411,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       await expect(restoreTodoAction({ ...base, id: randomUUID(), isRecurring: true, recurrencePattern: "daily", dueDate: "2099-01-01" })).resolves.toEqual(refused("Tasks can only be added or changed for today."));
     });
 
-    it("an Undo of a tick puts the task back where it was, owner only", async () => {
+    it("a tick orders the done tasks by when the box changed, owner only", async () => {
       const today = toISODate();
       const a = await add(userA, { space: "personal", title: "A", dueDate: today, isRecurring: false, recurrencePattern: "none" });
       const b = await add(userA, { space: "personal", title: "B", dueDate: today, isRecurring: false, recurrencePattern: "none" });
@@ -420,17 +420,16 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       await toggleTodoAction({ id: b.id, isCompleted: true });
       const titles = async () => (await getDailyTodos(userA, "personal", today)).todos.map((t) => t.title);
       expect(await titles()).toEqual(["B", "A"]); // done, the latest on top
-      const [, tickedA] = (await getDailyTodos(userA, "personal", today)).todos;
-      // Reopen A, then Undo with the time it had: it is back under B, not on top.
-      await toggleTodoAction({ id: a.id, isCompleted: false });
-      await toggleTodoAction({ id: a.id, isCompleted: true, completedAt: tickedA.completedAt });
-      expect(await titles()).toEqual(["B", "A"]);
-      // Another user's call changes nothing; the time cannot be in the future.
+      // Another user's call changes nothing.
       authState.id = userB;
-      await toggleTodoAction({ id: a.id, isCompleted: false, completedAt: null });
+      await toggleTodoAction({ id: a.id, isCompleted: false });
       authState.id = userA;
       expect(await titles()).toEqual(["B", "A"]);
-      expect(await toggleTodoAction({ id: a.id, isCompleted: true, completedAt: new Date("2099-01-01") })).toEqual(refused(FUTURE_DATE));
+      // Unticked and ticked again, A is the latest: on top.
+      await toggleTodoAction({ id: a.id, isCompleted: false });
+      await new Promise((r) => setTimeout(r, 10));
+      await toggleTodoAction({ id: a.id, isCompleted: true });
+      expect(await titles()).toEqual(["A", "B"]);
     });
 
     it("rejects task titles that are only spaces", async () => {
