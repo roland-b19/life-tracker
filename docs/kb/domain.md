@@ -14,7 +14,7 @@ last_verified: 2026-11-18
   - **Gym:** training split with days and exercises, sessions, sets, deload weeks, progress, custom exercises, a 3D muscle map.
   - **Food and health** (route `/health`; `/food` redirects there): Today (meals, water, steps), Weight, Shopping, and an Assistant tab that turns free text into logged meals.
   - **Settings:** always shown. Appearance picks Auto (follow the system), Light or Dark for this device; with the Claude flag on, the Claude card connects a Claude token. Push reminders are set on Tasks.
-- The UI has a dark and a light mode: it follows the system, or the Appearance switch in Settings (Auto, Light, Dark) kept per device. The Wishlist page is the visual reference; every page matches it. Every change has an Undo toast.
+- The UI has a dark and a light mode: it follows the system, or the Appearance switch in Settings (Auto, Light, Dark) kept per device. The Wishlist page is the visual reference; every page matches it. Every change can be undone: on the screen (the same control, the row's Delete, its form) or with the Undo toast (D-050). A change the screen shows in place (an add, a tick, a toggle, an in-place edit) gets no message; one toast with Undo shows at a time, with no timer; errors stay until dismissed.
 - Out of scope: other users' data, sending health data to an AI provider.
 
 ## Domain rules
