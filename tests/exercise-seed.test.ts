@@ -19,4 +19,12 @@ describe("default exercises", () => {
     expect(rows.every((r) => r.n === 1)).toBe(true);
     await expect(insertDefault(DEFAULT_EXERCISES[0].name)).rejects.toThrow(/exercises_default_name_uniq/);
   });
+
+  it("list both lifts of the two former merged entries, each its own row, and no name with a slash for two lifts", () => {
+    const names = DEFAULT_EXERCISES.map((e) => e.name) as string[];
+    expect(names).toEqual(expect.arrayContaining(["Barbell squat", "Leg press", "Seated hamstring curl", "Lying hamstring curl"]));
+    expect(names).not.toContain("Barbell squat / Leg press");
+    expect(names).not.toContain("Seated/lying hamstring curl");
+    expect(new Set(names).size).toBe(names.length);
+  });
 });

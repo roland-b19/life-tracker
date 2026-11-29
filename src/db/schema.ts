@@ -219,6 +219,34 @@ export const workoutSets = pgTable(
   ],
 );
 
+/**
+ * Swap and Later in an open workout (D-080): one row per routine exercise changed for this workout only. `exerciseId`
+ * is the routine slot's exercise; `swapExerciseId` is its substitute (null when only moved); `movedAt` sends it to the
+ * end of today's list (null = routine place). The routine itself is never changed.
+ */
+export const workoutSessionChanges = pgTable(
+  "workout_session_changes",
+  {
+    sessionId: uuid("session_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id")
+      .notNull()
+      .references(() => exercises.id, { onDelete: "cascade" }),
+    swapExerciseId: uuid("swap_exercise_id").references(() => exercises.id, { onDelete: "cascade" }),
+    movedAt: timestamp("moved_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sessionId, table.exerciseId] }),
+    foreignKey({
+      name: "workout_session_changes_session_owner_fk",
+      columns: [table.sessionId, table.userId],
+      foreignColumns: [workoutSessions.id, workoutSessions.userId],
+    }).onDelete("cascade"),
+  ],
+);
+
 // --- FOOD & NUTRITION MODULE TABLES ---
 
 export const nutritionTargets = pgTable(

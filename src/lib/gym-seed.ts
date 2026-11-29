@@ -14,8 +14,10 @@ export const DEFAULT_EXERCISES = [
   { name: "Lat pulldown", muscleGroup: "back", equipmentType: "cable" },
   { name: "Barbell deadlift", muscleGroup: "back", equipmentType: "barbell" },
   // Legs
-  { name: "Seated/lying hamstring curl", muscleGroup: "hamstrings", equipmentType: "machine" },
-  { name: "Barbell squat / Leg press", muscleGroup: "quads", equipmentType: "barbell" },
+  { name: "Seated hamstring curl", muscleGroup: "hamstrings", equipmentType: "machine" },
+  { name: "Lying hamstring curl", muscleGroup: "hamstrings", equipmentType: "machine" },
+  { name: "Barbell squat", muscleGroup: "quads", equipmentType: "barbell" },
+  { name: "Leg press", muscleGroup: "quads", equipmentType: "machine" },
   { name: "RDL (Romanian Deadlift)", muscleGroup: "hamstrings", equipmentType: "barbell" },
   { name: "Leg extension", muscleGroup: "quads", equipmentType: "machine" },
   { name: "Abductors (outside)", muscleGroup: "glutes", equipmentType: "machine" },

@@ -1317,7 +1317,7 @@ test("the day editor's search narrows the exercises to add, with spaces, case an
 
   // The routine's own Bayesian curl is not offered again.
   await search.fill("  CURL.");
-  await expect(options).toHaveText(["Dumbbell curl", "Incline curl", "Seated/lying hamstring curl"]);
+  await expect(options).toHaveText(["Dumbbell curl", "Incline curl", "Lying hamstring curl", "Seated hamstring curl"]);
   await search.fill("nothing like this");
   await expect(editor.getByText("No exercise matches.")).toBeVisible();
   await expect(editor.getByRole("button", { name: "Add exercise" })).toBeHidden();
@@ -2346,7 +2346,7 @@ test("Start shows the day of the server's answer, not the day that was tapped", 
   await pickDay(page, DAY);
   await startWorkout(page, DAY);
   await expect(page.getByRole("region", { name: other })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Show Seated/lying hamstring curl", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show Seated hamstring curl", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: `Show ${EXERCISE}`, exact: true })).toBeHidden();
 });
 
