@@ -13,7 +13,7 @@ describe("server actions reject anonymous callers", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("finds the action modules", () => {
-    expect(Object.keys(modules).length).toBe(-1);
+    expect(Object.keys(modules).length).toBeGreaterThan(0);
   });
 
   // Every action checks the session first thing inside `respond`, so a signed-out caller gets the signed-out refusal
