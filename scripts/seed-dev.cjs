@@ -132,8 +132,8 @@ async function seedShopping(db, userId) {
   for (const [i, [itemName, amount, unit, category, itemState]] of SHOPPING.entries()) {
     const cleared = itemState === "cleared";
     await db.query(
-      `INSERT INTO shopping_items (user_id, name, amount, unit, category, is_bought, created_at, cleared_at)
-       VALUES ($1, $2, $3, $4, $5, $6, now() - make_interval(days => $7), CASE WHEN $8 THEN now() - interval '2 days' END)`,
+      `INSERT INTO shopping_items (user_id, name, amount, unit, category, is_bought, created_at, cleared_at, is_history)
+       VALUES ($1, $2, $3, $4, $5, $6, now() - make_interval(days => $7), CASE WHEN $8 THEN now() - interval '2 days' END, $8)`,
       [userId, itemName, amount, unit, category, itemState !== "list", cleared ? 9 + i : i % 3, cleared],
     );
   }
@@ -161,6 +161,15 @@ const ONE_OFFS = {
   business: ["Send invoice", "Reply to client", "Prepare the slides", "Update the roadmap", "Review the contract"],
 };
 const HISTORY_DAYS = DAYS > 90 ? DAYS : 45;
+
+// Every ticked task has its tick row, the day in the app's time zone, as migration 0033 backfills them (D-052).
+const seedTicks = (db, userId) =>
+  db.query(
+    `INSERT INTO todo_completions (todo_id, user_id, day, completed_at)
+     SELECT id, user_id, (completed_at AT TIME ZONE 'Europe/Bucharest')::date, completed_at FROM todos
+      WHERE user_id = $1 AND is_completed AND completed_at IS NOT NULL ON CONFLICT DO NOTHING`,
+    [userId],
+  );
 
 async function seedTasks(db, userId) {
   if (!(await isEmpty(db, "todos", userId))) return "tasks: skipped, the user has tasks";
@@ -203,6 +212,7 @@ async function seedTasks(db, userId) {
       }
     }
   }
+  await seedTicks(db, userId);
   return `tasks: ${count}`;
 }
 
@@ -222,6 +232,7 @@ async function seedFixtureDay(db, userId) {
   await add("Tue 10.11 daily, mind", true, "2026-11-03", { category: "mind" });
   await add("Tue 10.11 one-off, done", false, FIXTURE_DAY, { done: true });
   await add("Tue 10.11 one-off, open", false, FIXTURE_DAY);
+  await seedTicks(db, userId);
   return `fixture day: 4 tasks on ${FIXTURE_DAY}`;
 }
 

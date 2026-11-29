@@ -221,7 +221,7 @@ export async function restoreTodo(userId: string, input: RestoreTodoInput): Prom
 
 /**
  * Ticks or unticks a task. The tick counts for `day`, the server's today (D-052): a tick adds that day to
- * `todo_completions`, an untick removes it, both in the same transaction as the task's own flag. A one-off task ticked
+ * `todo_completions`, an untick removes it (all ticks of a one-off task), both in the same transaction as the task's own flag. A one-off task ticked
  * within D-036's day of slack counts for today as well.
  */
 export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "day">, day = toISODate()): Promise<boolean> {
@@ -247,9 +247,11 @@ export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "d
       await tx
         .insert(todoCompletions)
         .values({ todoId: existing.id, userId, day, completedAt: now })
-        .onConflictDoUpdate({ target: [todoCompletions.todoId, todoCompletions.day], set: { completedAt: now } });
+        .onConflictDoNothing(); // a repeat tick keeps the first tick's time
     } else {
-      await tx.delete(todoCompletions).where(and(eq(todoCompletions.todoId, existing.id), eq(todoCompletions.userId, userId), eq(todoCompletions.day, day)));
+      // A repeating task loses that day's tick; a one-off has a single tick, which an untick across midnight (D-036 slack) must still remove.
+      const own = and(eq(todoCompletions.todoId, existing.id), eq(todoCompletions.userId, userId));
+      await tx.delete(todoCompletions).where(existing.isRecurring ? and(own, eq(todoCompletions.day, day)) : own);
     }
     return true;
   });
@@ -297,16 +299,17 @@ export async function savePushSubscription(
   userId: string,
   input: PushSubscriptionInput,
 ) {
-  // One row per endpoint: re-enabling reminders (or a double tap) must not send every reminder twice.
-  return db.transaction(async (tx) => {
-    // An endpoint is one browser, so it belongs to the last user who turned reminders on in it (D-055): every row of it goes, whoever's.
-    await tx.delete(pushSubscriptions).where(eq(pushSubscriptions.endpoint, input.endpoint));
-    const [created] = await tx
-      .insert(pushSubscriptions)
-      .values({ userId, endpoint: input.endpoint, p256dhKey: input.p256dhKey, authKey: input.authKey })
-      .returning();
-    return created;
-  });
+  // One row per endpoint: re-enabling reminders (or a double tap) must not send every reminder twice. One upsert, so two
+  // concurrent saves both succeed. An endpoint is one browser, so it belongs to the last user who turned reminders on in it (D-055).
+  const [saved] = await db
+    .insert(pushSubscriptions)
+    .values({ userId, endpoint: input.endpoint, p256dhKey: input.p256dhKey, authKey: input.authKey })
+    .onConflictDoUpdate({
+      target: pushSubscriptions.endpoint,
+      set: { userId, p256dhKey: input.p256dhKey, authKey: input.authKey, createdAt: new Date() },
+    })
+    .returning();
+  return saved;
 }
 
 

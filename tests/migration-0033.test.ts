@@ -134,6 +134,6 @@ describe("migration 0033", () => {
     const { rows } = await db.query(
       "SELECT privilege_type FROM information_schema.role_table_grants WHERE table_name = 'todo_completions' AND grantee = 'life_tracker_app' ORDER BY 1",
     );
-    expect(rows.map((r) => r.privilege_type)).toEqual(["DELETE", "INSERT", "SELECT", "UPDATE"]);
+    expect(rows.map((r) => r.privilege_type)).toEqual(["DELETE", "INSERT", "SELECT"]);
   });
 });

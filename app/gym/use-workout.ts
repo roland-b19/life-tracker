@@ -346,6 +346,7 @@ export function useWorkout({
               loadType: set.loadType,
               loadValue: Number(set.loadValue),
               extraKg: Number(set.extraKg),
+              plateKg: set.plateKg == null ? null : Number(set.plateKg), // the kg it was logged at (D-054)
               isFailure: set.isFailure,
               isPartial: set.isPartial,
               isGoodForm: set.isGoodForm,

@@ -643,7 +643,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       expect(setKg(read(at10), {})).toBe(30); // its own kg, even once the exercise has none
     });
 
-    it("Undo of a deleted workout keeps each set's plate kg; Undo of one deleted set re-adds it at the current value", async () => {
+    it("Undo of a deleted workout keeps each set's plate kg; Undo of one deleted set re-adds it at its own kg", async () => {
       const ex = (await trainingDay(userA)).exercises[0].exerciseId;
       const session = await begin(userA);
       succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 10 }));
@@ -664,10 +664,19 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       succeeded(await restoreSessionAction(undo));
       expect(await storedKg(a.id)).toBe("10.00");
       expect(await storedKg(b.id)).toBe("15.00");
-      // One deleted set goes back through addSetAction: it takes the value as it is now.
+      // One deleted set goes back through addSetAction with the plate kg it had, not the value as it is now.
       succeeded(await deleteSetAction(a.id));
-      const again = succeeded(await addSetAction(plateSet(session.id, ex, { id: a.id, setOrder: 1 }))).set;
-      expect(await storedKg(again.id)).toBe("20.00");
+      const again = succeeded(await addSetAction(plateSet(session.id, ex, { id: a.id, setOrder: 1, plateKg: 10 }))).set;
+      expect(await storedKg(again.id)).toBe("10.00");
+    });
+
+    it("a plate kg sent with a new set must fit the plate weight's bound, and a set that is not a plate set ignores it", async () => {
+      const ex = (await trainingDay(userA)).exercises[0].exerciseId;
+      const session = await begin(userA);
+      succeeded(await savePlateWeightAction({ exerciseId: ex, kg: 20 }));
+      for (const plateKg of [0, -1, 100.5, 2.555]) expect(await addSetAction(plateSet(session.id, ex, { plateKg }))).toMatchObject({ success: false });
+      const kgSet = succeeded(await addSetAction(setOf(session.id, ex, { setOrder: 1, plateKg: 7 }))).set;
+      expect(await storedKg(kgSet.id)).toBeNull();
     });
 
     it("a restore writes only the caller's own rows, and a plate kg beyond the schema's bound is refused", async () => {

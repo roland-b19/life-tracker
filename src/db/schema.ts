@@ -187,7 +187,7 @@ export const workoutSets = pgTable(
     reps: integer("reps").notNull(),
     loadType: varchar("load_type", { length: 20 }).notNull(), // 'kg', 'plates', 'bodyweight'
     loadValue: numeric("load_value", { precision: 6, scale: 2 }).notNull(),
-    // What one plate weighed when the set was logged (D-053); null for kg and bodyweight sets.
+    // What one plate weighed when the set was logged (D-054); null for kg and bodyweight sets.
     plateKg: numeric("plate_kg", { precision: 6, scale: 2 }),
     extraKg: numeric("extra_kg", { precision: 5, scale: 2 }).default("0").notNull(),
     isFailure: boolean("is_failure").default(true).notNull(),
@@ -314,7 +314,7 @@ export const shoppingItems = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     // Set when a bought item is cleared: hidden from the list, kept so Undo can restore it.
     clearedAt: timestamp("cleared_at", { withTimezone: true }),
-    // A bought item that was cleared and is kept as history, apart from the list (D-054).
+    // A bought item that was cleared and is kept as history, apart from the list (D-053).
     isHistory: boolean("is_history").default(false).notNull(),
   },
   (table) => [index("shopping_items_user_idx").on(table.userId)],

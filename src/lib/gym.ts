@@ -586,9 +586,9 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
     const flagAnomaly = input.flagAnomaly || below;
     const anomalyReason = input.anomalyReason ?? (below ? "too_heavy" : null);
     const extraKg = input.loadType === "bodyweight" ? 0 : input.extraKg;
-    // A plate set keeps the kg of one plate as it is now (D-054), so a later change of "1 plate = X kg" leaves it alone.
+    // A plate set keeps the kg of one plate as it is now (D-054), or as the Undo of its delete sends it, so a later change of "1 plate = X kg" leaves it alone.
     const [plate] =
-      input.loadType === "plates"
+      input.loadType === "plates" && input.plateKg === undefined
         ? await tx
             .select({ kg: exercisePlateWeights.kg })
             .from(exercisePlateWeights)
@@ -617,7 +617,7 @@ export async function addWorkoutSet(userId: string, input: AddSetInput) {
         setOrder,
         reps: input.reps,
         loadType: input.loadType,
-        plateKg: plate?.kg ?? null,
+        plateKg: input.loadType !== "plates" ? null : input.plateKg !== undefined ? (input.plateKg === null ? null : input.plateKg.toFixed(2)) : (plate?.kg ?? null),
         loadValue: input.loadValue.toFixed(2),
         extraKg: extraKg.toFixed(2),
         isFailure: input.isFailure,

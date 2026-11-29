@@ -12,7 +12,7 @@ ALTER TABLE "workout_sets" ADD COLUMN "plate_kg" numeric(6, 2);--> statement-bre
 ALTER TABLE "todo_completions" ADD CONSTRAINT "todo_completions_todo_id_todos_id_fk" FOREIGN KEY ("todo_id") REFERENCES "public"."todos"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "todo_completions" ADD CONSTRAINT "todo_completions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "todo_completions_user_idx" ON "todo_completions" USING btree ("user_id");--> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "todo_completions" TO life_tracker_app;--> statement-breakpoint
+GRANT SELECT, INSERT, DELETE ON TABLE "todo_completions" TO life_tracker_app;--> statement-breakpoint
 INSERT INTO "todo_completions" ("todo_id", "user_id", "day", "completed_at")
 SELECT "id", "user_id", ("completed_at" AT TIME ZONE 'Europe/Bucharest')::date, "completed_at"
 FROM "todos"

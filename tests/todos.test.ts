@@ -14,6 +14,7 @@ import {
   addTodo,
   deleteTodo,
   getDailyTodos,
+  savePushSubscription,
   toggleTodo,
   updateTodo,
 } from "@/lib/todos";
@@ -369,6 +370,17 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect(succeeded(await deletePushSubscriptionAction(endpoint)).deleted).toBe(true);
     });
 
+    it("two concurrent saves of one endpoint both succeed and leave one row", async () => {
+      const endpoint = "https://fcm.googleapis.com/fcm/send/race-endpoint";
+      const [a, b] = await Promise.all([
+        savePushSubscription(userA, { endpoint, p256dhKey: "a-p256dh", authKey: "a-auth" }),
+        savePushSubscription(userB, { endpoint, p256dhKey: "b-p256dh", authKey: "b-auth" }),
+      ]);
+      expect(a.endpoint).toBe(endpoint);
+      expect(b.endpoint).toBe(endpoint);
+      expect(await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint))).toHaveLength(1);
+    });
+
     it("refuses a push endpoint that is not https", async () => {
       const keys = { p256dhKey: "sample-p256dh-val", authKey: "sample-auth-val" };
       expect(await savePushSubscriptionAction({ endpoint: "http://fcm.googleapis.com/x", ...keys })).toEqual(refused("Must be a web link"));
@@ -623,6 +635,46 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
         expect(await daysOf(habit.id)).toEqual([yesterday, today]);
         await toggleTodo(userA, { id: habit.id, isCompleted: false }, today);
         expect(await daysOf(habit.id)).toEqual([yesterday]);
+      });
+
+      it("a repeat tick keeps the first tick's time", async () => {
+        const task = await oneOff("Call");
+        await toggleTodo(userA, { id: task.id, isCompleted: true });
+        const first = (await admin.query("SELECT completed_at FROM todo_completions WHERE todo_id = $1", [task.id])).rows[0].completed_at;
+        await new Promise((r) => setTimeout(r, 10));
+        await toggleTodo(userA, { id: task.id, isCompleted: true });
+        const again = (await admin.query("SELECT completed_at FROM todo_completions WHERE todo_id = $1", [task.id])).rows[0].completed_at;
+        expect(again).toEqual(first);
+      });
+
+      it("an untick of a one-off task removes its tick whatever day it was made, a daily task only that day", async () => {
+        const today = toISODate();
+        const yesterday = addDays(today, -1);
+        const task = await oneOff("Late tick");
+        await toggleTodo(userA, { id: task.id, isCompleted: true }, yesterday); // ticked at 23:59
+        await toggleTodo(userA, { id: task.id, isCompleted: false }, today); // unticked at 00:05
+        expect(await daysOf(task.id)).toEqual([]);
+        const habit = await add(userA, { space: "personal", title: "Stretch", dueDate: addDays(today, -3), isRecurring: true, recurrencePattern: "daily" });
+        await toggleTodo(userA, { id: habit.id, isCompleted: true }, yesterday);
+        await toggleTodo(userA, { id: habit.id, isCompleted: false }, today);
+        expect(await daysOf(habit.id)).toEqual([yesterday]);
+      });
+
+      describe("restore schema bounds", () => {
+        const base = { id: randomUUID(), title: "T", dueDate: "2026-11-10", isCompleted: false, isCarriedOver: false, createdAt: new Date().toISOString() };
+        const tick = (day: string, completedAt: string) => ({ ...base, completions: [{ day, completedAt }] });
+        it("refuses a tick day after tomorrow", () => {
+          expect(restoreTodoSchema.safeParse(tick(addDays(toISODate(), 2), new Date().toISOString())).success).toBe(false);
+          expect(restoreTodoSchema.safeParse(tick(addDays(toISODate(), 1), new Date().toISOString())).success).toBe(true);
+        });
+        it("refuses a tick time before 2000", () => {
+          expect(restoreTodoSchema.safeParse(tick("2026-11-10", "1999-12-31T23:59:59Z")).success).toBe(false);
+          expect(restoreTodoSchema.safeParse(tick("2026-11-10", "2000-01-01T00:00:00Z")).success).toBe(true);
+        });
+        it("refuses a first due date after the due date", () => {
+          expect(restoreTodoSchema.safeParse({ ...base, originalDueDate: "2026-11-11" }).success).toBe(false);
+          expect(restoreTodoSchema.safeParse({ ...base, originalDueDate: "2026-11-10" }).success).toBe(true);
+        });
       });
 
       it("ticks through the action for the server's today, owner only", async () => {

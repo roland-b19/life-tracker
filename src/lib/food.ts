@@ -452,8 +452,8 @@ export async function getShoppingCategories(userId: string, kind: ShoppingKind =
 /**
  * A new user's two lists start with the defaults. Only a user with no name in either list and no shopping item yet
  * counts as new, so a list the user emptied stays empty (D-053).
- * shortcut: a user who empties both lists and has no item row left (not even the last cleared batch) looks new and gets
- * the defaults again; store a "seeded" flag (a migration) if that annoys.
+ * Cleared items stay as history rows for good, so only a user who never had any shopping item (and has both lists empty)
+ * looks new.
  */
 async function seedShoppingNames(userId: string) {
   const { rows } = await db.execute<{ fresh: boolean }>(sql`select not exists (select 1 from ${shoppingCategories} where ${shoppingCategories.userId} = ${userId})
@@ -708,9 +708,9 @@ export async function restoreShoppingItems(userId: string, itemIds: string[]) {
     const items = new Map<string, typeof shoppingItems.$inferSelect>();
     const back: string[] = [];
     let merged = 0;
+    for (const category of new Set(rows.map((r) => r.category))) await ensureShoppingCategory(userId, category, "category", tx);
+    for (const unit of new Set(rows.map((r) => r.unit))) await ensureShoppingCategory(userId, unit, "unit", tx);
     for (const row of rows) {
-      await ensureShoppingCategory(userId, row.category, "category", tx);
-      await ensureShoppingCategory(userId, row.unit, "unit", tx);
       const same = byKey.get(itemKey(row));
       if (row.clearedAt === null || !same) {
         back.push(row.id);
