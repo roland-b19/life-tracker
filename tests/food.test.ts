@@ -1056,7 +1056,6 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       // changes nothing.
       const waterRes = succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 500 } }));
       expect(waterRes.metrics?.waterMl).toBe(500);
-      expect(waterRes.targets).toBeNull(); // the goal was not sent, so it was not written
       expect(await setWaterAction({ date: today, waterMl: { from: 0, to: 500 } })).toEqual(refused(CHANGED_ELSEWHERE));
       expect((await getDailyFoodSummary(userA, today)).metrics.waterMl).toBe(500);
       // A bare total (no value it showed) is not a valid change.
@@ -1066,9 +1065,10 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 500, to: MAX_WATER_ML } })).metrics?.waterMl).toBe(MAX_WATER_ML);
       expect(await setWaterAction({ date: today, waterMl: { from: MAX_WATER_ML, to: MAX_WATER_ML + 1 } })).toEqual(refused("Must be at most 20000"));
       expect(await setWaterAction({ date: today, waterMl: { from: MAX_WATER_ML, to: -1 } })).toEqual(refused("Must be at least 0"));
-      await expect(setWaterAction({ date: today })).resolves.toEqual(refused(NOTHING_TO_SAVE));
+      // A save with no total is not a save.
+      expect(await setWaterAction({ date: today })).toEqual(refused("Required"));
 
-      // The steps log and the steps goal share one limit.
+      // The steps log has its own limit.
       expect(succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 150000 } })).metrics?.steps).toBe(150000);
       expect(await updateStepsAction({ date: today, steps: { from: 150000, to: 200001 } })).toEqual(refused("Must be at most 200000"));
 
@@ -1215,22 +1215,6 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       });
     });
 
-    it("writes the steps and their goal together or not at all", async () => {
-      authState.id = userA;
-      const today = toISODate();
-      // A valid amount with a goal out of range: refused, and neither is written.
-      const steps = { from: 0, to: 5000 };
-      expect(await updateStepsAction({ date: today, steps, goal: { from: 10000, to: 10 } })).toEqual(refused("Must be at least 1000"));
-      expect(await getDailyMetricsHistory(userA, today)).toEqual([]);
-      expect((await getNutritionTargets(userA)).steps).toBe(10000);
-      // A failure of the goal's write in the database takes the amount back with it (one transaction).
-      await expect(updateDailySteps(userA, today, steps, { from: 10000, to: 2 ** 31 })).rejects.toThrow();
-      expect(await getDailyMetricsHistory(userA, today)).toEqual([]);
-      // Both valid: both are written.
-      const both = succeeded(await updateStepsAction({ date: today, steps, goal: { from: 10000, to: 12000 } }));
-      expect([both.metrics?.steps, both.targets?.steps]).toEqual([5000, 12000]);
-    });
-
     it("writes only the fields an edit sends, so two edits of one row both stay", async () => {
       authState.id = userA;
       const today = toISODate();
@@ -1240,9 +1224,9 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 190, carbsGrams: 300, waterMl: 3000, steps: 10000 });
       await expect(updateTargetsAction({})).resolves.toEqual(refused(NOTHING_TO_SAVE));
 
-      // The day's water and its goal, each edited alone, leave the other one as it was.
-      expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 750 } })).targets).toBeNull();
-      expect(succeeded(await setWaterAction({ date: today, goal: { from: 3000, to: 4000 } })).metrics).toBeNull();
+      // Today's water and the water goal are different rows: a goal edit leaves the day's total as it was.
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 750 } }));
+      succeeded(await updateTargetsAction({ waterMl: { from: 3000, to: 4000 } }));
       expect((await getDailyFoodSummary(userA, today)).metrics.waterMl).toBe(750);
       expect((await getNutritionTargets(userA)).waterMl).toBe(4000);
       // The steps of the same row are not touched by a water edit.
@@ -1251,7 +1235,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await getDailyFoodSummary(userA, today)).metrics).toMatchObject({ waterMl: 1000, steps: 3000 });
     });
 
-    it("refuses a water, steps or goal change from a screen that shows an old value, and writes nothing", async () => {
+    it("refuses a water total, steps total or goal change from a screen that shows an old value, and writes nothing", async () => {
       authState.id = userA;
       const today = toISODate();
       const changedElsewhere = refused(CHANGED_ELSEWHERE);
@@ -1269,14 +1253,11 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await day()).waterMl).toBe(1250);
       expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 1250, to: 750 } })).metrics?.waterMl).toBe(750);
 
-      // Steps: a stale amount refuses the whole save, its goal too (both or neither), and so does a stale goal.
+      // Steps: a stale total is refused and writes nothing.
       succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 4000 } }));
-      expect(await updateStepsAction({ date: today, steps: { from: 0, to: 6000 }, goal: { from: 10000, to: 12000 } })).toEqual(changedElsewhere);
-      expect(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 }, goal: { from: 9000, to: 12000 } })).toEqual(changedElsewhere);
+      expect(await updateStepsAction({ date: today, steps: { from: 0, to: 6000 } })).toEqual(changedElsewhere);
       expect((await day()).steps).toBe(4000);
-      expect((await getNutritionTargets(userA)).steps).toBe(10000);
-      const both = succeeded(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 }, goal: { from: 10000, to: 12000 } }));
-      expect([both.metrics?.steps, both.targets?.steps]).toEqual([6000, 12000]);
+      expect(succeeded(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 } })).metrics.steps).toBe(6000);
 
       // Goals: device A changes calories; device B, still showing the old calories, changes them too and is refused,
       // with its protein in the same save; B's edit of protein alone still saves (the edits touch different goals).
@@ -1286,9 +1267,9 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 170 });
       succeeded(await updateTargetsAction({ proteinGrams: { from: 170, to: 190 } }));
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 190 });
-      // The water goal from the water dialog is checked the same way.
-      expect(await setWaterAction({ date: today, goal: { from: 2500, to: 4000 } })).toEqual(changedElsewhere);
-      expect((await getNutritionTargets(userA)).waterMl).toBe(3000);
+      // The water and steps goals are checked the same way, in the same save.
+      expect(await updateTargetsAction({ waterMl: { from: 2500, to: 4000 }, steps: { from: 10000, to: 12000 } })).toEqual(changedElsewhere);
+      expect(await getNutritionTargets(userA)).toMatchObject({ waterMl: 3000, steps: 10000 });
     });
 
     it("rejects a name that is only spaces instead of storing an empty one", async () => {

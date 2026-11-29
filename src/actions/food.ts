@@ -144,25 +144,25 @@ export async function restoreWeightAction(rawInput: unknown) {
 }
 
 /**
- * Sets today's water total and/or the water goal, together or not at all, each only while it still holds the value the
- * screen showed (else refused with CHANGED_ELSEWHERE); a quick tap sends the total it showed and the new one.
+ * Sets today's water total, only while it still holds the value the screen showed (else refused with CHANGED_ELSEWHERE);
+ * a quick tap sends the total it showed and the new one.
  */
 export async function setWaterAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const input = setWaterSchema.parse(rawInput);
     assertToday(input.date);
-    return updateDailyWater(userId, input.date, input.waterMl, input.goal);
+    return updateDailyWater(userId, input.date, input.waterMl);
   });
 }
 
-/** Sets today's steps and/or the steps goal, together or not at all, each only while it still holds the value the screen showed. */
+/** Sets today's steps, only while they still hold the value the screen showed. */
 export async function updateStepsAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const input = updateStepsSchema.parse(rawInput);
     assertToday(input.date);
-    return updateDailySteps(userId, input.date, input.steps, input.goal);
+    return updateDailySteps(userId, input.date, input.steps);
   });
 }
 

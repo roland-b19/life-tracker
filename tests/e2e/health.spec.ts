@@ -130,12 +130,16 @@ test("a signed-in user logs a meal, which its Delete takes back, with Undo of th
   await expect(empty).toBeVisible();
 });
 
-test("a signed-in user edits the nutrition goals, with Undo, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user edits all six goals in Edit goals, with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
 
+  const water = page.getByRole("region", { name: "Water" });
+  const steps = page.getByRole("region", { name: "Steps" });
   const nutrition = page.getByRole("region", { name: "Nutrition" });
-  const goals = (calories: string, protein: number, carbs: number, fat: number) =>
+  const goals = (calories: string, protein: number, carbs: number, fat: number, waterGoal: string, stepsGoal: string) =>
     Promise.all([
+      expect(water).toContainText(`0 / ${waterGoal} ml`),
+      expect(steps).toContainText(`0 / ${stepsGoal}`),
       expect(nutrition.getByText(`/ ${calories} kcal`, { exact: true })).toBeVisible(),
       expect(nutrition.getByText(`/ ${protein}g`, { exact: true })).toBeVisible(),
       expect(nutrition.getByText(`/ ${carbs}g`, { exact: true })).toBeVisible(),
@@ -148,29 +152,31 @@ test("a signed-in user edits the nutrition goals, with Undo, also after a reload
     await form.getByLabel("Protein (g)").fill("150");
     await form.getByLabel("Carbs (g)").fill("250");
     await form.getByLabel("Fat (g)").fill("70");
+    await form.getByLabel("Water (ml)").fill("2500");
+    await form.getByLabel("Steps").fill("12000");
     await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
     await expect(form).toBeHidden();
     await expect(page.getByText("Saved nutrition goals")).toBeVisible();
-    await goals("2.800", 150, 250, 70);
+    await goals("2.800", 150, 250, 70, "2.500", "12.000");
   };
 
   // The defaults.
-  await goals("3.350", 170, 300, 80);
+  await goals("3.350", 170, 300, 80, "3.000", "10.000");
 
-  // Save new goals; Undo puts the defaults back, also after a reload.
+  // Save new goals; Undo puts all six defaults back, also after a reload.
   await saveGoals();
   await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
-  await goals("3.350", 170, 300, 80);
+  await goals("3.350", 170, 300, 80, "3.000", "10.000");
   await openHealth(page, "Today");
-  await goals("3.350", 170, 300, 80);
+  await goals("3.350", 170, 300, 80, "3.000", "10.000");
 
   // Save them again: they are still the new ones after a reload.
   await saveGoals();
   await openHealth(page, "Today");
-  await goals("2.800", 150, 250, 70);
+  await goals("2.800", 150, 250, 70, "2.500", "12.000");
 });
 
-test("a signed-in user adds water, sets water and steps with their goals, with Undo, also after a reload", async ({ signedInPage: page }) => {
+test("a signed-in user adds water, sets today's water and steps, with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
 
   const water = page.getByRole("region", { name: "Water" });
@@ -184,7 +190,7 @@ test("a signed-in user adds water, sets water and steps with their goals, with U
   await andSettle(page, () => water.getByRole("button", { name: "+250 ml" }).click());
   await expect(water).toContainText("250 / 3.000 ml");
   await expect(page.locator(".toast-item")).toHaveCount(0);
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  await water.getByRole("button", { name: "Edit water" }).click();
   await expect(waterForm.getByLabel("Water today (ml)")).toHaveValue("250");
   await waterForm.getByLabel("Water today (ml)").fill("0");
   await andSettle(page, () => waterForm.getByRole("button", { name: "Save" }).click());
@@ -199,50 +205,48 @@ test("a signed-in user adds water, sets water and steps with their goals, with U
   await openHealth(page, "Today");
   await expect(water).toContainText("250 / 3.000 ml");
 
-  // Set the total and the goal: one write sends both (XR-09).
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  // The water form has the total only, no goal field (D-085).
+  await water.getByRole("button", { name: "Edit water" }).click();
   await expect(waterForm.getByLabel("Water today (ml)")).toHaveValue("250");
+  await expect(waterForm.getByLabel(/goal/i)).toHaveCount(0);
   await waterForm.getByLabel("Water today (ml)").fill("1200");
-  await waterForm.getByLabel("Daily goal (ml)").fill("2500");
   await andSettle(page, () => waterForm.getByRole("button", { name: "Save" }).click());
   await expect(waterForm).toBeHidden();
-  await expect(page.getByText("Water set to 1.200 ml, goal 2.500 ml")).toBeVisible();
-  await expect(water).toContainText("1.200 / 2.500 ml");
+  await expect(page.getByText("Water set to 1.200 ml")).toBeVisible();
+  await expect(water).toContainText("1.200 / 3.000 ml");
   await openHealth(page, "Today");
-  await expect(water).toContainText("1.200 / 2.500 ml");
+  await expect(water).toContainText("1.200 / 3.000 ml");
 
-  // Undo of an edit needs its toast, so edit once more and Undo it: total and goal both go back.
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  // Undo of an edit needs its toast, so edit once more and Undo it.
+  await water.getByRole("button", { name: "Edit water" }).click();
   await waterForm.getByLabel("Water today (ml)").fill("1800");
-  await waterForm.getByLabel("Daily goal (ml)").fill("3500");
   await andSettle(page, () => waterForm.getByRole("button", { name: "Save" }).click());
-  await expect(page.getByText("Water set to 1.800 ml, goal 3.500 ml")).toBeVisible();
+  await expect(page.getByText("Water set to 1.800 ml")).toBeVisible();
   await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
-  await expect(water).toContainText("1.200 / 2.500 ml");
+  await expect(water).toContainText("1.200 / 3.000 ml");
   await openHealth(page, "Today");
-  await expect(water).toContainText("1.200 / 2.500 ml");
+  await expect(water).toContainText("1.200 / 3.000 ml");
 
-  // Steps: set the total and the goal, then Undo.
-  await steps.getByRole("button", { name: "Edit steps and goal" }).click();
+  // Steps: set the total, then Undo.
+  await steps.getByRole("button", { name: "Edit steps" }).click();
   const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
+  await expect(stepsForm.getByLabel(/goal/i)).toHaveCount(0);
   await stepsForm.getByLabel("Steps today").fill("8000");
-  await stepsForm.getByLabel("Daily goal (steps)").fill("12000");
   await andSettle(page, () => stepsForm.getByRole("button", { name: "Save" }).click());
   await expect(stepsForm).toBeHidden();
-  await expect(page.getByText("Steps set to 8.000, goal 12.000")).toBeVisible();
-  await expect(steps).toContainText("8.000 / 12.000");
+  await expect(page.getByText("Steps set to 8.000")).toBeVisible();
+  await expect(steps).toContainText("8.000 / 10.000");
   await openHealth(page, "Today");
-  await expect(steps).toContainText("8.000 / 12.000");
+  await expect(steps).toContainText("8.000 / 10.000");
 
-  await steps.getByRole("button", { name: "Edit steps and goal" }).click();
+  await steps.getByRole("button", { name: "Edit steps" }).click();
   await stepsForm.getByLabel("Steps today").fill("9500");
-  await stepsForm.getByLabel("Daily goal (steps)").fill("15000");
   await andSettle(page, () => stepsForm.getByRole("button", { name: "Save" }).click());
-  await expect(page.getByText("Steps set to 9.500, goal 15.000")).toBeVisible();
+  await expect(page.getByText("Steps set to 9.500")).toBeVisible();
   await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click());
-  await expect(steps).toContainText("8.000 / 12.000");
+  await expect(steps).toContainText("8.000 / 10.000");
   await openHealth(page, "Today");
-  await expect(steps).toContainText("8.000 / 12.000");
+  await expect(steps).toContainText("8.000 / 10.000");
 });
 
 test("a signed-in user adds, edits, ticks, clears and deletes a shopping item, each undone on screen, also after a reload", async ({ signedInPage: page }) => {
@@ -1075,7 +1079,7 @@ test("a double tap on the meal Save or on a water add writes once [D-043]", asyn
 test("a water or goals form opened again while its last save is unanswered holds Save until the answer [D-043]", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
   const forms = [
-    { region: "Water", edit: "Edit water and goal", dialog: "Edit water", field: "Water today (ml)", first: "1000", saved: "1.000", toast: "Water set to 1.000 ml", next: "1500", shown: "1.500 / 3.000 ml" },
+    { region: "Water", edit: "Edit water", dialog: "Edit water", field: "Water today (ml)", first: "1000", saved: "1.000", toast: "Water set to 1.000 ml", next: "1500", shown: "1.500 / 3.000 ml" },
     { region: "Nutrition", edit: "Edit goals", dialog: "Edit goals", field: "Calories (kcal)", first: "2800", saved: "2.800", toast: "Saved nutrition goals", next: "2900", shown: "/ 2.900 kcal" },
   ];
   for (const { region: regionName, edit, dialog, field, first, saved, toast: message, next, shown } of forms) {
@@ -1123,21 +1127,21 @@ test("the water form opened again while its save is out shows what it sent, afte
   const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
   const marker = `"to":1000`;
   const release = await holdWrites(page, marker);
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  await water.getByRole("button", { name: "Edit water" }).click();
   await waterForm.getByLabel("Water today (ml)").fill("1000");
   await waterForm.getByRole("button", { name: "Save" }).click();
   await expect(waterForm.getByRole("button", { name: "Saving..." })).toBeDisabled();
   await waterForm.getByRole("button", { name: "Cancel" }).click();
   await expect(waterForm).toBeHidden();
 
-  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps and goal" }).click();
+  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps" }).click();
   await expect(stepsForm.getByLabel("Steps today")).toHaveValue("0");
   await expect(stepsForm.getByLabel("Steps today")).toBeEnabled();
   await expect(stepsForm.getByRole("button", { name: "Save" })).toBeEnabled();
   await stepsForm.getByRole("button", { name: "Cancel" }).click();
   await expect(stepsForm).toBeHidden();
 
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  await water.getByRole("button", { name: "Edit water" }).click();
   await expect(waterForm.getByRole("button", { name: "Saving..." })).toBeDisabled();
   await expect(waterForm.getByLabel("Water today (ml)")).toHaveValue("1.000");
   await release(true);
@@ -1225,7 +1229,7 @@ test("the open tab is kept on this device after a reload, and not on another dev
 
 // An edit sends only the fields it changed (D-040): a form opened before another tab's save does not write that save
 // back with the old values it still shows, so both changes stay.
-test("two tabs editing different goals, or steps and its goal, both keep their change [HTODAY-07]", async ({ signedInPage: page }) => {
+test("two tabs editing different goals, or a goal and today's steps, both keep their change [HTODAY-07]", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
   const other = await page.context().newPage();
   try {
@@ -1246,16 +1250,16 @@ test("two tabs editing different goals, or steps and its goal, both keep their c
     await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
     await expect(page.getByText("Saved nutrition goals")).toBeVisible();
 
-    // The same with steps: this tab's form is open while the other tab sets the goal; this tab sets the amount.
+    // The same with steps: this tab's steps form is open while the other tab sets the steps goal; this tab sets the amount.
     const steps = (p: Page) => p.getByRole("region", { name: "Steps" });
-    await steps(page).getByRole("button", { name: "Edit steps and goal" }).click();
+    await steps(page).getByRole("button", { name: "Edit steps" }).click();
     const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
-    await expect(stepsForm.getByLabel("Daily goal (steps)")).toHaveValue("10.000");
-    await steps(other).getByRole("button", { name: "Edit steps and goal" }).click();
-    const otherSteps = other.getByRole("dialog", { name: "Edit steps" });
-    await otherSteps.getByLabel("Daily goal (steps)").fill("12000");
-    await andSettle(other, () => otherSteps.getByRole("button", { name: "Save" }).click());
-    await expect(other.getByText("Steps goal set to 12.000")).toBeVisible();
+    await expect(stepsForm.getByLabel("Steps today")).toHaveValue("0");
+    await other.getByRole("button", { name: "Edit goals" }).click();
+    const otherGoals = other.getByRole("dialog", { name: "Edit goals" });
+    await otherGoals.getByLabel("Steps").fill("12000");
+    await andSettle(other, () => otherGoals.getByRole("button", { name: "Save" }).click());
+    await expect(other.getByText("Saved nutrition goals")).toBeVisible();
     await expect(page.getByText("/ 12.000", { exact: true })).toBeAttached();
     await stepsForm.getByLabel("Steps today").fill("8000");
     await andSettle(page, () => stepsForm.getByRole("button", { name: "Save" }).click());
@@ -1295,10 +1299,10 @@ test("a stale device's water tap, steps or goal save is refused and then shows t
     await dismissToast(other, CHANGED);
 
     // Steps: the other device's form is open while this one saves 8.000; its own save from 0 is refused.
-    await steps(other).getByRole("button", { name: "Edit steps and goal" }).click();
+    await steps(other).getByRole("button", { name: "Edit steps" }).click();
     const otherSteps = other.getByRole("dialog", { name: "Edit steps" });
     await expect(otherSteps.getByLabel("Steps today")).toHaveValue("0");
-    await steps(page).getByRole("button", { name: "Edit steps and goal" }).click();
+    await steps(page).getByRole("button", { name: "Edit steps" }).click();
     const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
     await stepsForm.getByLabel("Steps today").fill("8000");
     await andSettle(page, () => stepsForm.getByRole("button", { name: "Save" }).click());
@@ -1341,23 +1345,26 @@ test("the water, steps and meal forms refuse a value out of range in words that 
   await openHealth(page, "Today");
   const writes = countWrites(page);
 
-  await page.getByRole("region", { name: "Water" }).getByRole("button", { name: "Edit water and goal" }).click();
+  await page.getByRole("region", { name: "Water" }).getByRole("button", { name: "Edit water" }).click();
   const waterForm = page.getByRole("dialog", { name: "Edit water" });
   await waterForm.getByLabel("Water today (ml)").fill("20001");
   await waterForm.getByRole("button", { name: "Save" }).click();
   await expect(waterForm.getByRole("alert")).toHaveText("The total must be between 0 and 20.000");
-  await waterForm.getByLabel("Water today (ml)").fill("500");
-  await waterForm.getByLabel("Daily goal (ml)").fill("100");
-  await waterForm.getByRole("button", { name: "Save" }).click();
-  await expect(waterForm.getByRole("alert")).toHaveText("The goal must be between 500 and 15.000");
   await waterForm.getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps and goal" }).click();
+  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps" }).click();
   const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
   await stepsForm.getByLabel("Steps today").fill("-2");
   await stepsForm.getByRole("button", { name: "Save" }).click();
   await expect(stepsForm.getByRole("alert")).toHaveText("The total must be between 0 and 200.000");
   await stepsForm.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Edit goals" }).click();
+  const goalsForm = page.getByRole("dialog", { name: "Edit goals" });
+  await goalsForm.getByLabel("Water (ml)").fill("100");
+  await goalsForm.getByRole("button", { name: "Save" }).click();
+  await expect(goalsForm.getByRole("alert")).toHaveText("Water must be between 500 and 15.000");
+  await goalsForm.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("button", { name: "Add meal" }).click();
   const mealForm = page.getByRole("dialog", { name: "New meal" });
@@ -1394,7 +1401,7 @@ test("the water taps wait while a water edit's save is unanswered, then add to t
   const water = page.getByRole("region", { name: "Water" });
   const form = page.getByRole("dialog", { name: "Edit water" });
   const release = await holdWrites(page, `"to":1000`);
-  await water.getByRole("button", { name: "Edit water and goal" }).click();
+  await water.getByRole("button", { name: "Edit water" }).click();
   await form.getByLabel("Water today (ml)").fill("1000");
   await form.getByRole("button", { name: "Save" }).click();
   await form.getByRole("button", { name: "Cancel" }).click();
@@ -1419,7 +1426,7 @@ test("a lost water save shows its error only in the water form, not in the steps
   const waterForm = page.getByRole("dialog", { name: "Edit water" });
   const startWaterSave = async (to: number) => {
     const release = await holdWrites(page, `"to":${to}`);
-    await water.getByRole("button", { name: "Edit water and goal" }).click();
+    await water.getByRole("button", { name: "Edit water" }).click();
     await waterForm.getByLabel("Water today (ml)").fill(String(to));
     await waterForm.getByRole("button", { name: "Save" }).click();
     return release;
@@ -1429,7 +1436,7 @@ test("a lost water save shows its error only in the water form, not in the steps
   // error of the water save's.
   let release = await startWaterSave(1000);
   await waterForm.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps and goal" }).click();
+  await page.getByRole("region", { name: "Steps" }).getByRole("button", { name: "Edit steps" }).click();
   const stepsForm = page.getByRole("dialog", { name: "Edit steps" });
   await expect(stepsForm.getByRole("button", { name: "Save" })).toBeEnabled();
   await release(true);
@@ -1470,7 +1477,7 @@ test("a lost goals save shows its error only in the goals form, not in the water
 
   let release = await startGoalsSave(2800);
   await goalsForm.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("region", { name: "Water" }).getByRole("button", { name: "Edit water and goal" }).click();
+  await page.getByRole("region", { name: "Water" }).getByRole("button", { name: "Edit water" }).click();
   const waterForm = page.getByRole("dialog", { name: "Edit water" });
   await expect(waterForm).toBeVisible();
   // Nothing outside the goals form shows that its save is out, so every alert a form shows from here on is recorded,

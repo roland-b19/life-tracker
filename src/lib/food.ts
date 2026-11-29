@@ -43,8 +43,8 @@ export async function getNutritionTargets(userId: string) {
  * keep their stored value. A missing row counts as the column defaults, which the screen showed. When any changed goal no
  * longer matches (another device changed it first), nothing is written and the edit is refused.
  */
-export function updateNutritionTargets(userId: string, input: UpdateNutritionTargetsInput, tx?: Pick<typeof db, "insert" | "update">) {
-  return tx ? writeTargets(tx, userId, input) : db.transaction((own) => writeTargets(own, userId, input));
+export function updateNutritionTargets(userId: string, input: UpdateNutritionTargetsInput) {
+  return db.transaction((tx) => writeTargets(tx, userId, input));
 }
 
 async function writeTargets(tx: Pick<typeof db, "insert" | "update">, userId: string, input: UpdateNutritionTargetsInput) {
@@ -235,33 +235,25 @@ export async function getDailyNutritionHistory(userId: string, today: string) {
 }
 
 /**
- * Sets a day's water or steps total and/or its daily goal in one transaction: both are written or neither. Each part is
- * written only when given, only its own column, and only while it still holds the value the screen showed (`from`; a
- * day with no row holds 0). Otherwise nothing is written and the save is refused. Answers the day's row and the goals
- * row (null for a part not written).
+ * Sets a day's water or steps total, only while it still holds the value the screen showed (`from`; a day with no row
+ * holds 0). Otherwise nothing is written and the save is refused. Answers the day's row.
  */
-async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "steps", amount?: ValueChange, goal?: ValueChange) {
+async function saveDayMetric(userId: string, date: string, metric: "waterMl" | "steps", amount: ValueChange) {
   return db.transaction(async (tx) => {
-    let metrics: typeof dailyMetrics.$inferSelect | null = null;
-    if (amount !== undefined) {
-      await tx.insert(dailyMetrics).values({ userId, date }).onConflictDoNothing();
-      [metrics] = await tx
-        .update(dailyMetrics)
-        .set({ [metric]: amount.to })
-        .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
-        .returning();
-      if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
-    }
-    const targets = goal === undefined ? null : await updateNutritionTargets(userId, { [metric]: goal }, tx);
-    return { metrics, targets };
+    await tx.insert(dailyMetrics).values({ userId, date }).onConflictDoNothing();
+    const [metrics] = await tx
+      .update(dailyMetrics)
+      .set({ [metric]: amount.to })
+      .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date), eq(dailyMetrics[metric], amount.from)))
+      .returning();
+    if (!metrics) throw new Refusal(CHANGED_ELSEWHERE);
+    return { metrics };
   });
 }
 
-export const updateDailyWater = (userId: string, date: string, waterMl?: ValueChange, goal?: ValueChange) =>
-  saveDayMetric(userId, date, "waterMl", waterMl, goal);
+export const updateDailyWater = (userId: string, date: string, waterMl: ValueChange) => saveDayMetric(userId, date, "waterMl", waterMl);
 
-export const updateDailySteps = (userId: string, date: string, steps?: ValueChange, goal?: ValueChange) =>
-  saveDayMetric(userId, date, "steps", steps, goal);
+export const updateDailySteps = (userId: string, date: string, steps: ValueChange) => saveDayMetric(userId, date, "steps", steps);
 
 /**
  * The days with water or steps logged in the last 90 days up to `today`, newest first (the History card's reach; the

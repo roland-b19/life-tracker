@@ -103,23 +103,18 @@ const NUTRITION_GOALS = [
   { key: "proteinGrams", label: "Protein (g)", ...GOAL_RANGES.proteinGrams },
   { key: "carbsGrams", label: "Carbs (g)", ...GOAL_RANGES.carbsGrams },
   { key: "fatGrams", label: "Fat (g)", ...GOAL_RANGES.fatGrams },
+  { key: "waterMl", label: "Water (ml)", ...GOAL_RANGES.waterMl },
+  { key: "steps", label: "Steps", ...GOAL_RANGES.steps },
 ] as const;
 type NutritionGoal = (typeof NUTRITION_GOALS)[number]["key"];
 // The most one day's total can hold: the same limits as setWaterAction and updateStepsAction.
 const METRIC_MAX = { water: MAX_WATER_ML, steps: MAX_STEPS };
-const METRIC_GOAL = { water: GOAL_RANGES.waterMl, steps: GOAL_RANGES.steps };
 const METRIC_KEY = { water: "waterMl", steps: "steps" } as const;
 type Metric = keyof typeof METRIC_KEY;
 const METRICS = ["water", "steps"] as const;
-/**
- * What the water or steps form changed, each as the value it showed and the new one: only these are sent, and its Undo
- * sends back only these, reversed.
- */
-type MetricChange = { amount?: ValueChange; goal?: ValueChange };
-/** A water or steps form: what its fields hold, and what they showed when it opened (`base`). */
-type MetricForm = { amount: string; goal: string; base: { amount: number; goal: number } };
-const NO_METRIC_FORM: MetricForm = { amount: "", goal: "", base: { amount: 0, goal: 0 } };
-const reversed = (change?: ValueChange) => change && { from: change.to, to: change.from };
+/** A water or steps form: what its field holds, and what it showed when it opened (`base`). */
+type MetricForm = { amount: string; base: number };
+const NO_METRIC_FORM: MetricForm = { amount: "", base: 0 };
 
 // The open tab is kept on this device (D-041); a stored tab the page does not have shows Today.
 const TAB_KEY = "lt-health-tab";
@@ -165,7 +160,7 @@ export function FoodClient({
   const setMetricForm = (metric: Metric, patch: Partial<MetricForm>) =>
     setMetricForms((forms) => ({ ...forms, [metric]: { ...forms[metric], ...patch } }));
   const [goalsOpen, setGoalsOpen] = useState(false);
-  const [goalInputs, setGoalInputs] = useState<Record<NutritionGoal, string>>({ calories: "", proteinGrams: "", carbsGrams: "", fatGrams: "" });
+  const [goalInputs, setGoalInputs] = useState<Record<NutritionGoal, string>>({ calories: "", proteinGrams: "", carbsGrams: "", fatGrams: "", waterMl: "", steps: "" });
   const [goalsBase, setGoalsBase] = useState<Goals>(targets);
   // While a water form's save is unanswered the water taps wait: they send the total on screen, which that save is
   // about to change. Only disables the taps; the guard is `once` (D-047).
@@ -341,32 +336,16 @@ export function FoodClient({
   const setMetric = (key: "waterMl" | "steps", value: number) =>
     setSummary((prev) => ({ ...prev, metrics: { ...prev.metrics, [key]: value } }));
   const putGoals = (patch: Partial<Goals>) => setGoals((prev) => ({ ...prev, ...patch }));
-  // The rows a water or steps change touches: the day's amount and the goal's column of the one targets row.
-  const metricKeys = (metric: Metric, change: MetricChange) => [
-    ...(change.amount === undefined ? [] : [`daily_metrics:${todayDate}:${METRIC_KEY[metric]}`]),
-    ...(change.goal === undefined ? [] : [`nutrition_targets:${METRIC_KEY[metric]}`]),
-  ];
-  // Sends only what changed; the server writes both or neither, and neither when another device changed one first.
-  const writeMetric = (metric: Metric, change: MetricChange) => {
-    const goal = change.goal === undefined ? {} : { goal: change.goal };
-    return (
-      metric === "water"
-        ? setWaterAction({ date: todayDate, ...(change.amount === undefined ? {} : { waterMl: change.amount }), ...goal })
-        : updateStepsAction({ date: todayDate, ...(change.amount === undefined ? {} : { steps: change.amount }), ...goal })
-    ).catch(() => null);
-  };
+  // The row a water or steps change touches: the day's amount.
+  const metricKeys = (metric: Metric) => [`daily_metrics:${todayDate}:${METRIC_KEY[metric]}`];
+  // Sends the total the screen showed and the new one; the server refuses it when another device changed the total first.
+  const writeMetric = (metric: Metric, amount: ValueChange) =>
+    (metric === "water" ? setWaterAction({ date: todayDate, waterMl: amount }) : updateStepsAction({ date: todayDate, steps: amount })).catch(() => null);
   // Puts on the screen what the server saved.
   const showSaved = (metric: Metric, res: Awaited<ReturnType<typeof writeMetric>>) => {
     if (!res?.success) return;
     const key = METRIC_KEY[metric];
-    if (res.metrics) setMetric(key, res.metrics[key]);
-    if (res.targets) putGoals({ [key]: res.targets[key] });
-  };
-  // What the screen shows for a change: the amount and goal it sets.
-  const showChange = (metric: Metric, change: MetricChange) => {
-    const key = METRIC_KEY[metric];
-    if (change.amount !== undefined) setMetric(key, change.amount.to);
-    if (change.goal !== undefined) putGoals({ [key]: change.goal.to });
+    setMetric(key, res.metrics[key]);
   };
 
   // A tap sets the day's new total at once, which shows it with no toast, and the water form undoes it (D-066); a refused
@@ -380,8 +359,8 @@ export function FoodClient({
       return;
     }
     setMetric("waterMl", total);
-    changed(metricKeys("water", { amount: { from: previous, to: total } }));
-    const saved = writeMetric("water", { amount: { from: previous, to: total } });
+    changed(metricKeys("water"));
+    const saved = writeMetric("water", { from: previous, to: total });
     void saved.then((res) => {
       if (res?.success) return;
       setSummary((prev) => (prev.metrics.waterMl === total ? { ...prev, metrics: { ...prev.metrics, waterMl: previous } } : prev));
@@ -395,27 +374,21 @@ export function FoodClient({
     setMetricOpen(metric);
   }
 
-  // A new opening of a water or steps form starts from the day's total and goal.
+  // A new opening of a water or steps form starts from the day's total.
   function startMetricForm(metric: Metric) {
-    const base = { amount: summary.metrics[METRIC_KEY[metric]], goal: goals[METRIC_KEY[metric]] };
-    setMetricForm(metric, { amount: String(base.amount), goal: String(base.goal), base });
+    const base = summary.metrics[METRIC_KEY[metric]];
+    setMetricForm(metric, { amount: String(base), base });
   }
 
   async function handleMetricSubmit(e: React.FormEvent, metric: Metric, { stillOpen }: FormOpening) {
     e.preventDefault();
     const form = metricForms[metric];
     const value = Number(form.amount);
-    const goal = Number(form.goal);
-    const range = METRIC_GOAL[metric];
     if (!Number.isInteger(value)) return setErrorMsg(NOT_WHOLE);
     if (value < 0 || value > METRIC_MAX[metric]) return setErrorMsg(`The total must be between 0 and ${formatNumber(METRIC_MAX[metric])}`);
-    if (!Number.isInteger(goal) || goal < range.min || goal > range.max)
-      return setErrorMsg(`The goal must be between ${formatNumber(range.min)} and ${formatNumber(range.max)}`);
     const before = form.base;
-    const patch = changedFields(before, { amount: value, goal });
-    const change: MetricChange = Object.fromEntries(Object.entries(patch).map(([key, to]) => [key, { from: before[key as keyof typeof before], to }]));
-    if (change.amount === undefined && change.goal === undefined) return setMetricOpen(null);
-    const undo: MetricChange = { amount: reversed(change.amount), goal: reversed(change.goal) };
+    if (changedFields({ amount: before }, { amount: value }).amount === undefined) return setMetricOpen(null);
+    const change: ValueChange = { from: before, to: value };
     const close = () => setMetricOpen((open) => (open === metric ? null : open));
     setErrorMsg("");
     if (metric === "water") setWaterSaving(true);
@@ -426,20 +399,17 @@ export function FoodClient({
     if (stillOpen()) close();
     const name = metric === "water" ? "Water" : "Steps";
     const unit = metric === "water" ? " ml" : "";
-    const amount = `${formatNumber(value)}${unit}`;
-    const target = `${formatNumber(goal)}${unit}`;
     showToast({
-      message:
-        change.goal === undefined ? `${name} set to ${amount}` : change.amount === undefined ? `${name} goal set to ${target}` : `${name} set to ${amount}, goal ${target}`,
+      message: `${name} set to ${formatNumber(value)}${unit}`,
       type: "success",
-      touches: metricKeys(metric, change),
+      touches: metricKeys(metric),
       onUndo: undoWith(
         showToast,
         async () => {
-          showChange(metric, undo);
-          const back = await writeMetric(metric, undo);
+          setMetric(METRIC_KEY[metric], before);
+          const back = await writeMetric(metric, { from: value, to: before });
           if (back?.success) showSaved(metric, back);
-          else showChange(metric, change);
+          else setMetric(METRIC_KEY[metric], value);
           return back;
         },
         (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
@@ -650,7 +620,7 @@ export function FoodClient({
             <Card
               id="water-title"
               title="Water"
-              end={<EditButton label="Edit water and goal" onClick={() => openMetricEdit("water")} />}
+              end={<EditButton label="Edit water" onClick={() => openMetricEdit("water")} />}
             >
               <BigNumber value={formatNumber(summary.metrics.waterMl)} of={`/ ${formatNumber(goals.waterMl)} ml`} />
               <ProgressBar percent={waterPct} />
@@ -668,7 +638,7 @@ export function FoodClient({
             <Card
               id="steps-title"
               title="Steps"
-              end={<EditButton label="Edit steps and goal" onClick={() => openMetricEdit("steps")} />}
+              end={<EditButton label="Edit steps" onClick={() => openMetricEdit("steps")} />}
             >
               <BigNumber value={formatNumber(summary.metrics.steps)} of={`/ ${formatNumber(goals.steps)}`} />
               <ProgressBar percent={stepsPct} />
@@ -840,7 +810,7 @@ export function FoodClient({
           error={errorMsg}
           keepsOpening
           onOpen={() => startMetricForm(metric)}
-          canSubmit={metricForms[metric].amount !== "" && metricForms[metric].goal !== ""}
+          canSubmit={metricForms[metric].amount !== ""}
         >
           <Field
             label={metric === "water" ? "Water today (ml)" : "Steps today"}
@@ -849,15 +819,6 @@ export function FoodClient({
             required
             value={metricForms[metric].amount}
             onChange={(e) => setMetricForm(metric, { amount: e.target.value })}
-            className="number-tabular"
-          />
-          <Field
-            label={metric === "water" ? "Daily goal (ml)" : "Daily goal (steps)"}
-            type="number"
-            inputMode="numeric"
-            required
-            value={metricForms[metric].goal}
-            onChange={(e) => setMetricForm(metric, { goal: e.target.value })}
             className="number-tabular"
           />
         </FormModal>
