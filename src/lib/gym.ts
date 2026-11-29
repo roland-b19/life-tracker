@@ -13,6 +13,7 @@ import {
 import {
   AddCustomExerciseInput,
   CustomExerciseWithIdInput,
+  RestoreCustomExerciseInput,
   AddSessionInput,
   FinishSessionInput,
   GYM_LIMITS,
@@ -129,24 +130,25 @@ export async function updateCustomExercise(userId: string, input: CustomExercise
   });
 }
 
-/** Undo of deleting a custom exercise: the same row comes back under its old id (a repeated Undo is a no-op). */
-export async function restoreCustomExercise(userId: string, input: CustomExerciseWithIdInput) {
+/** Undo of deleting a custom exercise: the same row comes back under its old id, with its plate weight (a repeated Undo is a no-op). */
+export async function restoreCustomExercise(userId: string, { plateKg, ...input }: RestoreCustomExerciseInput) {
   return db.transaction(async (tx) => {
     await lockUser(tx, "exercise", userId);
     await refuseTakenName(tx, userId, input.name, input.id);
-    await tx.insert(exercises).values({ ...input, userId, isCustom: true }).onConflictDoNothing();
+    const inserted = await tx.insert(exercises).values({ ...input, userId, isCustom: true }).onConflictDoNothing().returning({ id: exercises.id });
     const [row] = await tx.select().from(exercises).where(and(eq(exercises.id, input.id), eq(exercises.userId, userId), eq(exercises.isCustom, true)));
+    if (inserted.length > 0 && plateKg != null) await tx.insert(exercisePlateWeights).values({ userId, exerciseId: input.id, kg: String(plateKg) }).onConflictDoNothing();
     return row ?? null;
   });
 }
 
 /**
- * Delete of a custom exercise (also the Undo of creating one). "in-use" when a routine or a logged set already uses it
+ * Delete of a custom exercise (also the Undo of creating one); answers its plate weight, which Undo puts back. "in-use" when a routine or a logged set already uses it
  * (deleting it would cascade into them), "missing" when it is not (or no longer) the user's own custom exercise. It
  * holds the same per-user lock as `saveSplitDay`, so a day saved at the same moment either keeps the exercise (and the
  * delete is refused) or is refused itself, never left half-saved.
  */
-export async function deleteCustomExercise(userId: string, exerciseId: string): Promise<"deleted" | "in-use" | "missing"> {
+export async function deleteCustomExercise(userId: string, exerciseId: string): Promise<{ plateKg: number | null } | "in-use" | "missing"> {
   return db.transaction(async (tx) => {
     await lockUser(tx, "exercise", userId);
     const own = and(eq(exercises.id, exerciseId), eq(exercises.userId, userId), eq(exercises.isCustom, true));
@@ -155,8 +157,10 @@ export async function deleteCustomExercise(userId: string, exerciseId: string): 
     const [inRoutine] = await tx.select({ id: workoutSplitDayExercises.id }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.exerciseId, exerciseId)).limit(1);
     const [inSet] = await tx.select({ id: workoutSets.id }).from(workoutSets).where(eq(workoutSets.exerciseId, exerciseId)).limit(1);
     if (inRoutine || inSet) return "in-use";
+    // The plate weight goes with the exercise (cascade); the answer carries it for Undo.
+    const [plate] = await tx.select({ kg: exercisePlateWeights.kg }).from(exercisePlateWeights).where(and(eq(exercisePlateWeights.userId, userId), eq(exercisePlateWeights.exerciseId, exerciseId)));
     await tx.delete(exercises).where(own);
-    return "deleted";
+    return { plateKg: plate ? Number(plate.kg) : null };
   });
 }
 

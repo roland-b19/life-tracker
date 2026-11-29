@@ -283,10 +283,10 @@ export async function addShoppingItem(userId: string, input: AddShoppingItemInpu
       if (amount > MAX_SHOPPING_AMOUNT) throw tooMuch(same.name, amount, same.unit);
       const merged = { amount: amount.toFixed(2), category: input.category, isBought: false, checkedAt: new Date() };
       if (!input.id) {
-        const [item] = await tx.update(shoppingItems).set(merged).where(eq(shoppingItems.id, same.id)).returning();
+        const [item] = await tx.update(shoppingItems).set(merged).where(and(eq(shoppingItems.id, same.id), eq(shoppingItems.userId, userId))).returning();
         return { item, before: same, repeated: false };
       }
-      await tx.delete(shoppingItems).where(eq(shoppingItems.id, same.id));
+      await tx.delete(shoppingItems).where(and(eq(shoppingItems.id, same.id), eq(shoppingItems.userId, userId)));
       const [item] = await tx
         .insert(shoppingItems)
         .values({ ...merged, id: input.id, userId, name: same.name, unit: same.unit, createdAt: same.createdAt })
@@ -327,7 +327,7 @@ export async function unmergeShoppingItem(userId: string, input: UnmergeShopping
     const merged = stillListed((await tx.select().from(shoppingItems).where(and(eq(shoppingItems.id, input.id), onList(userId))))[0]);
     if (merged.name.toLowerCase() !== before.name.toLowerCase() || merged.unit !== before.unit)
       throw new Refusal(changedSince(merged.name));
-    await tx.delete(shoppingItems).where(eq(shoppingItems.id, merged.id));
+    await tx.delete(shoppingItems).where(and(eq(shoppingItems.id, merged.id), eq(shoppingItems.userId, userId)));
     const [item] = await tx
       .insert(shoppingItems)
       .values({ ...before, amount: before.amount.toFixed(2), userId, createdAt: merged.createdAt })
@@ -547,10 +547,10 @@ async function moveUnit(tx: Tx, userId: string, from: string, to: string, only?:
       const [merged] = await tx
         .update(shoppingItems)
         .set({ amount: sum.toFixed(2), category: row.category, isBought: into.isBought && row.isBought })
-        .where(eq(shoppingItems.id, into.id))
+        .where(and(eq(shoppingItems.id, into.id), eq(shoppingItems.userId, userId)))
         .returning();
       byKey.set(itemKey(merged), merged);
-      await tx.update(shoppingItems).set({ clearedAt: now }).where(eq(shoppingItems.id, row.id));
+      await tx.update(shoppingItems).set({ clearedAt: now }).where(and(eq(shoppingItems.id, row.id), eq(shoppingItems.userId, userId)));
       continue;
     }
     itemIds.push(row.id);
@@ -562,9 +562,9 @@ async function moveUnit(tx: Tx, userId: string, from: string, to: string, only?:
     amounts.push({ id: row.id, amount });
     // A cleared row is history: it keeps the nearest amount the column allows.
     const next = Math.min(MAX_SHOPPING_AMOUNT, Math.max(0.01, roundTo(raw, 2)));
-    await tx.update(shoppingItems).set({ unit: to, amount: next.toFixed(2) }).where(eq(shoppingItems.id, row.id));
+    await tx.update(shoppingItems).set({ unit: to, amount: next.toFixed(2) }).where(and(eq(shoppingItems.id, row.id), eq(shoppingItems.userId, userId)));
   }
-  if (!factor && itemIds.length > 0) await tx.update(shoppingItems).set({ unit: to }).where(inArray(shoppingItems.id, itemIds));
+  if (!factor && itemIds.length > 0) await tx.update(shoppingItems).set({ unit: to }).where(and(inArray(shoppingItems.id, itemIds), eq(shoppingItems.userId, userId)));
   // The merged rows count as touched too, so a later edit of either takes the change's Undo away (D-040).
   return { itemIds: [...itemIds, ...merges.flatMap((m) => [m.id, m.into])], merges, amounts };
 }
@@ -721,14 +721,14 @@ export async function restoreShoppingItems(userId: string, itemIds: string[]) {
       const [into] = await tx
         .update(shoppingItems)
         .set({ amount: amount.toFixed(2), category: row.category, isBought: same.isBought && row.isBought })
-        .where(eq(shoppingItems.id, same.id))
+        .where(and(eq(shoppingItems.id, same.id), eq(shoppingItems.userId, userId)))
         .returning();
       byKey.set(itemKey(into), into);
       items.set(into.id, into);
       merged++;
     }
     if (back.length > 0)
-      for (const row of await tx.update(shoppingItems).set({ clearedAt: null }).where(inArray(shoppingItems.id, back)).returning()) items.set(row.id, row);
+      for (const row of await tx.update(shoppingItems).set({ clearedAt: null }).where(and(inArray(shoppingItems.id, back), eq(shoppingItems.userId, userId))).returning()) items.set(row.id, row);
     return { items: [...items.values()], merged };
   });
 }

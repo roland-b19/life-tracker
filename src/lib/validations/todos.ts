@@ -41,6 +41,7 @@ export const restoreTodoSchema = todoFields.extend({
 export const toggleTodoSchema = z.object({
   id: uuid,
   isCompleted: z.boolean(),
+  day: isoDate, // the day the page shows: a daily task is ticked for today only (D-052)
 });
 
 /** An edit sends only the fields it changed (D-040); the others keep what is stored. */

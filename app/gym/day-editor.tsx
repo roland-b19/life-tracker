@@ -172,7 +172,10 @@ export function DayEditor({
   async function cancel() {
     if (!created.length) return;
     const answers = await Promise.all(created.map((x) => deleteCustomExerciseAction(x.id).catch(() => null)));
-    const gone = created.filter((_, i) => answers[i]?.success);
+    const gone = created.flatMap((x, i) => {
+      const answer = answers[i];
+      return answer?.success ? [{ ...x, plateKg: answer.plateKg }] : [];
+    });
     if (!gone.length) return;
     showToast({
       message: gone.length === 1 ? `Removed "${gone[0].name}"` : `Removed ${gone.length} new exercises`,

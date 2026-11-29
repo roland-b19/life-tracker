@@ -5,6 +5,7 @@ import { addDays, toISODate } from "@/lib/format-date";
 import { uuid } from "@/lib/validations/common";
 import {
   addCustomExerciseSchema,
+  restoreCustomExerciseSchema,
   customExerciseWithIdSchema,
   addSessionSchema,
   finishSessionSchema,
@@ -184,7 +185,7 @@ export async function updateCustomExerciseAction(rawInput: unknown) {
 export async function restoreCustomExerciseAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
-    const exercise = await restoreCustomExercise(userId, customExerciseWithIdSchema.parse(rawInput));
+    const exercise = await restoreCustomExercise(userId, restoreCustomExerciseSchema.parse(rawInput));
     if (!exercise) throw new Refusal("Exercise could not be restored.");
     return { exercise };
   });
@@ -197,7 +198,7 @@ export async function deleteCustomExerciseAction(id: string) {
     const outcome = await deleteCustomExercise(userId, uuid.parse(id));
     if (outcome === "missing") throw new Refusal(EXERCISE_GONE);
     if (outcome === "in-use") throw new Refusal("This exercise is used by a routine or a workout, so it stays.");
-    return {};
+    return { plateKg: outcome.plateKg };
   });
 }
 

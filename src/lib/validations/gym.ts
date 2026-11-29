@@ -191,6 +191,9 @@ export const addCustomExerciseSchema = z.object({
 /** Edit and Undo of a delete both name the exercise by id; Undo of a delete puts the same id back. */
 export const customExerciseWithIdSchema = addCustomExerciseSchema.extend({ id: uuid });
 
+/** Undo of a delete: the exercise as it was, with the "1 plate = X kg" the delete answered (null or left out: none). */
+export const restoreCustomExerciseSchema = customExerciseWithIdSchema.extend({ plateKg: savePlateWeightSchema.shape.kg.optional() });
+
 export const saveSplitDaySchema = z.object({
   id: uuid,
   name: z.string().trim().min(1, NAME_REQUIRED).max(GYM_LIMITS.dayName).refine(visible, NAME_REQUIRED),
@@ -217,6 +220,7 @@ export type FinishSessionInput = z.infer<typeof finishSessionSchema>;
 export type SaveSessionNotesInput = z.infer<typeof saveSessionNotesSchema>;
 export type AddCustomExerciseInput = z.infer<typeof addCustomExerciseSchema>;
 export type CustomExerciseWithIdInput = z.infer<typeof customExerciseWithIdSchema>;
+export type RestoreCustomExerciseInput = z.infer<typeof restoreCustomExerciseSchema>;
 export type SaveSplitDayInput = z.infer<typeof saveSplitDaySchema>;
 export type RestoreDeloadWeeksInput = z.infer<typeof restoreDeloadWeeksSchema>;
 export type SavePlateWeightInput = z.infer<typeof savePlateWeightSchema>;

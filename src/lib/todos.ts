@@ -201,7 +201,7 @@ export async function restoreTodo(userId: string, input: RestoreTodoInput): Prom
   return { ...restored, space };
 }
 
-export async function toggleTodo(userId: string, input: ToggleTodoInput): Promise<boolean> {
+export async function toggleTodo(userId: string, input: Omit<ToggleTodoInput, "day">): Promise<boolean> {
   const [existing] = await db
     .select()
     .from(todos)
@@ -218,7 +218,7 @@ export async function toggleTodo(userId: string, input: ToggleTodoInput): Promis
       isCompleted: input.isCompleted,
       completedAt: new Date(), // when the box last changed: orders the list
     })
-    .where(eq(todos.id, existing.id));
+    .where(and(eq(todos.id, existing.id), eq(todos.userId, userId)));
 
   return true;
 }
@@ -235,7 +235,7 @@ export async function updateTodo(userId: string, input: UpdateTodoInput): Promis
     ...(input.reminderTime !== undefined && { reminderTime: input.reminderTime }),
     ...(input.category !== undefined && task.isRecurring && { category: input.category }),
   };
-  const [row] = Object.keys(changes).length > 0 ? await db.update(todos).set(changes).where(eq(todos.id, task.id)).returning() : [task];
+  const [row] = Object.keys(changes).length > 0 ? await db.update(todos).set(changes).where(and(eq(todos.id, task.id), eq(todos.userId, userId))).returning() : [task];
   if (!row) return null; // deleted meanwhile
   const space = row.space as TodoSpace;
   if (changes.category) await ensureCategory(userId, space, changes.category);

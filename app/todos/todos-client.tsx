@@ -224,7 +224,7 @@ export function TodosClient({
   const toggle = async (todo: TodoItem, next: boolean) => {
     const was = setCompleted(todo, next);
     changed(touches(todo.id));
-    const res = await toggleTodoAction({ id: todo.id, isCompleted: next }).catch(() => null);
+    const res = await toggleTodoAction({ id: todo.id, isCompleted: next, day: todayDate }).catch(() => null);
     if (res?.success) return;
     setCompleted(todo, was.isCompleted, was.completedAt);
     warn(res?.error ?? "Failed to update task");

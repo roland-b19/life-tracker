@@ -283,6 +283,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
         toggleTodoAction({
           id: randomUUID(),
           isCompleted: true,
+          day: toISODate(),
         }),
       ).resolves.toEqual(refused(SIGNED_OUT));
 
@@ -308,6 +309,7 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       succeeded(await toggleTodoAction({
         id: addRes.todo.id,
         isCompleted: true,
+        day: today,
       }));
 
       const listRes = await getDailyTodos(userA, "personal", today);
@@ -415,20 +417,20 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       const today = toISODate();
       const a = await add(userA, { space: "personal", title: "A", dueDate: today, isRecurring: false, recurrencePattern: "none" });
       const b = await add(userA, { space: "personal", title: "B", dueDate: today, isRecurring: false, recurrencePattern: "none" });
-      await toggleTodoAction({ id: a.id, isCompleted: true });
+      await toggleTodoAction({ id: a.id, isCompleted: true, day: toISODate() });
       await new Promise((r) => setTimeout(r, 10));
-      await toggleTodoAction({ id: b.id, isCompleted: true });
+      await toggleTodoAction({ id: b.id, isCompleted: true, day: toISODate() });
       const titles = async () => (await getDailyTodos(userA, "personal", today)).todos.map((t) => t.title);
       expect(await titles()).toEqual(["B", "A"]); // done, the latest on top
       // Another user's call changes nothing.
       authState.id = userB;
-      await toggleTodoAction({ id: a.id, isCompleted: false });
+      await toggleTodoAction({ id: a.id, isCompleted: false, day: toISODate() });
       authState.id = userA;
       expect(await titles()).toEqual(["B", "A"]);
       // Unticked and ticked again, A is the latest: on top.
-      await toggleTodoAction({ id: a.id, isCompleted: false });
+      await toggleTodoAction({ id: a.id, isCompleted: false, day: toISODate() });
       await new Promise((r) => setTimeout(r, 10));
-      await toggleTodoAction({ id: a.id, isCompleted: true });
+      await toggleTodoAction({ id: a.id, isCompleted: true, day: toISODate() });
       expect(await titles()).toEqual(["A", "B"]);
     });
 
@@ -449,10 +451,10 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       const habit = succeeded(await addTodoAction({
         space: "personal", title: "Walk", dueDate: today, isRecurring: true, recurrencePattern: "daily",
       }));
-      succeeded(await toggleTodoAction({ id: habit.todo.id, isCompleted: true }));
+      succeeded(await toggleTodoAction({ id: habit.todo.id, isCompleted: true, day: toISODate() }));
       expect((await getDailyTodos(userA, "personal", today)).todos.find((t) => t.id === habit.todo.id)?.isCompleted).toBe(true);
       const later = await add(userA, { space: "personal", title: "Later", dueDate: addDays(today, 3), isRecurring: true, recurrencePattern: "daily" });
-      await expect(toggleTodoAction({ id: later.id, isCompleted: true})).resolves.toEqual(refused("This task is not due today.")); // before it starts
+      await expect(toggleTodoAction({ id: later.id, isCompleted: true, day: toISODate() })).resolves.toEqual(refused("This task is not due today.")); // before it starts
 
       // A one-off from before yesterday is frozen: not edited, deleted or ticked.
       const old = await add(userA, {
@@ -460,7 +462,22 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       });
       await expect(updateTodoAction({ id: old.id, title: "New" })).resolves.toEqual(refused("Tasks can only be added or changed for today."));
       await expect(deleteTodoAction(old.id)).resolves.toEqual(refused("Tasks can only be added or changed for today."));
-      await expect(toggleTodoAction({ id: old.id, isCompleted: true})).resolves.toEqual(refused("Tasks can only be added or changed for today."));
+      await expect(toggleTodoAction({ id: old.id, isCompleted: true, day: toISODate() })).resolves.toEqual(refused("Tasks can only be added or changed for today."));
+    });
+
+    it("refuses to tick a daily task from another day and changes nothing", async () => {
+      authState.id = userA;
+      const today = toISODate();
+      const habit = await add(userA, { space: "personal", title: "Stale page", dueDate: today, isRecurring: true, recurrencePattern: "daily" });
+      const stale = refused("The day has changed. Reload the page.");
+      await expect(toggleTodoAction({ id: habit.id, isCompleted: true, day: addDays(today, -1) })).resolves.toEqual(stale);
+      await expect(toggleTodoAction({ id: habit.id, isCompleted: true, day: addDays(today, 1) })).resolves.toEqual(stale);
+      const row = (await getDailyTodos(userA, "personal", today)).todos.find((t) => t.id === habit.id);
+      expect(row?.isCompleted).toBe(false);
+      expect(row?.completedAt).toBeNull();
+      // A one-off keeps the day of slack: the page's day does not matter to it.
+      const once = await add(userA, { space: "personal", title: "One-off", dueDate: today, isRecurring: false, recurrencePattern: "none" });
+      succeeded(await toggleTodoAction({ id: once.id, isCompleted: true, day: addDays(today, -1) }));
     });
 
     it("keeps two tasks with one title, on any list [TASK-11]", async () => {
@@ -800,13 +817,13 @@ describe("To-Do & Habits module: Data Access, Rollover & Authorization", () => {
       expect((await getDailyTodos(userA, "personal", today, today)).todos[0].isCompleted).toBe(true);
     });
 
-    it("ticks today whatever day the screen sent, and the tick orders today's list only", async () => {
+    it("ticks today, and the tick orders today's list only", async () => {
       const a = await daily("A");
       await daily("B");
-      succeeded(await toggleTodoAction({ id: a.id, isCompleted: true}));
+      succeeded(await toggleTodoAction({ id: a.id, isCompleted: true, day: toISODate() }));
       expect((await getDailyTodos(userA, "personal", today, today)).todos.find((t) => t.id === a.id)?.isCompleted).toBe(true);
       expect(await titlesOn(today)).toEqual(["B", "A"]);
-      await expect(toggleTodoAction({ id: (await daily("C", addDays(today, 3))).id, isCompleted: true})).resolves.toEqual(refused("This task is not due today."));
+      await expect(toggleTodoAction({ id: (await daily("C", addDays(today, 3))).id, isCompleted: true, day: toISODate() })).resolves.toEqual(refused("This task is not due today."));
     });
 
     it("edit and delete actions: owner allowed, other user and anonymous denied", async () => {

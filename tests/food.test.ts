@@ -563,6 +563,28 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await getShoppingList(userB)).map((i) => i.id)).toEqual([kept]);
     });
 
+    it("a reorder with another user's category names changes nothing of theirs", async () => {
+      const kinds = ["category", "unit"] as const;
+      for (const kind of kinds) {
+        authState.id = userA;
+        succeeded(await addShoppingCategoryAction({ kind, name: "only-a" }));
+        succeeded(await addShoppingCategoryAction({ kind, name: "shared-1" }));
+        succeeded(await addShoppingCategoryAction({ kind, name: "shared-2" }));
+        authState.id = userB;
+        succeeded(await addShoppingCategoryAction({ kind, name: "shared-1" }));
+        succeeded(await addShoppingCategoryAction({ kind, name: "shared-2" }));
+        const order = async (user: string) => (await getShoppingCategories(user, kind)).filter((n) => n.startsWith("shared") || n === "only-a");
+        const [beforeA, beforeB] = [await order(userA), await order(userB)];
+        // A name only A has changes nothing for B; a name both have moves B's row only.
+        succeeded(await reorderShoppingCategoriesAction({ kind, names: ["only-a", "shared-2", "shared-1"] }));
+        expect(await order(userA)).toEqual(beforeA);
+        expect(await order(userB)).toEqual(["shared-2", "shared-1"]);
+        expect(beforeB).toEqual(["shared-1", "shared-2"]);
+      }
+      authState.id = "";
+      expect(await reorderShoppingCategoriesAction({ names: ["shared-1"] })).toEqual(refused(SIGNED_OUT));
+    });
+
     it("refuses a reorder past 200 names, a 201st name and an Undo past 5.000 items, in words [HSHOP-08]", async () => {
       const names = Array.from({ length: 201 }, (_, i) => `c${i}`);
       expect(await reorderShoppingCategoriesAction({ names })).toEqual(refused("Too many (max 200)"));

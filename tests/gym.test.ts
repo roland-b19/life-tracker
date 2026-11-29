@@ -825,6 +825,49 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
     expect({ ...after, createdAt: 0 }).toEqual({ ...before, createdAt: 0 });
   });
 
+  it("Undo of deleting a custom exercise brings its plate weight back, for its owner only", async () => {
+    await getExercises(userA);
+    const input = { muscleGroup: "chest", equipmentType: "machine" } as const;
+    const made = succeeded(await addCustomExerciseAction({ ...input, name: "Plate Press" })).exercise;
+    const bare = succeeded(await addCustomExerciseAction({ ...input, name: "Bare Press" })).exercise;
+    succeeded(await savePlateWeightAction({ exerciseId: made.id, kg: 12.5 }));
+
+    // The delete answers the plate weight (null when none), and the weight goes with the exercise.
+    expect(succeeded(await deleteCustomExerciseAction(made.id)).plateKg).toBe(12.5);
+    expect(succeeded(await deleteCustomExerciseAction(bare.id)).plateKg).toBeNull();
+    expect(await getPlateWeights(userA)).toEqual({});
+
+    // Another user restoring A's exercise with A's weight gets nothing while A's id is taken, and no weight of their own.
+    const back = { id: made.id, name: "Plate Press", ...input, plateKg: 12.5 };
+    succeeded(await restoreCustomExerciseAction(back));
+    authState.id = userB;
+    expect(await restoreCustomExerciseAction({ ...back, plateKg: 99 })).toEqual(refused("Exercise could not be restored."));
+    expect(await getPlateWeights(userB)).toEqual({});
+    authState.id = userA;
+    expect(await getPlateWeights(userA)).toEqual({ [made.id]: 12.5 });
+
+    // A repeated Undo changes nothing; one without a weight (an old page) restores the exercise alone.
+    succeeded(await restoreCustomExerciseAction(back));
+    expect(await getPlateWeights(userA)).toEqual({ [made.id]: 12.5 });
+    succeeded(await restoreCustomExerciseAction({ id: bare.id, name: "Bare Press", ...input }));
+    expect(await getPlateWeights(userA)).toEqual({ [made.id]: 12.5 });
+  });
+
+  it("a repeated Undo of deleting a custom exercise does not bring back a plate weight cleared since", async () => {
+    await getExercises(userA);
+    const input = { muscleGroup: "chest", equipmentType: "machine" } as const;
+    const made = succeeded(await addCustomExerciseAction({ ...input, name: "Cleared Press" })).exercise;
+    succeeded(await savePlateWeightAction({ exerciseId: made.id, kg: 12.5 }));
+    expect(succeeded(await deleteCustomExerciseAction(made.id)).plateKg).toBe(12.5);
+    const back = { id: made.id, name: "Cleared Press", ...input, plateKg: 12.5 };
+    succeeded(await restoreCustomExerciseAction(back));
+    expect(await getPlateWeights(userA)).toEqual({ [made.id]: 12.5 });
+    succeeded(await savePlateWeightAction({ exerciseId: made.id, kg: null }));
+    expect(await getPlateWeights(userA)).toEqual({});
+    succeeded(await restoreCustomExerciseAction(back));
+    expect(await getPlateWeights(userA)).toEqual({});
+  });
+
   it("Undo of a rename is refused with the reason when another exercise took the old name since", async () => {
     const input = { muscleGroup: "chest", equipmentType: "barbell" } as const;
     const made = succeeded(await addCustomExerciseAction({ ...input, name: "Old Name" })).exercise;

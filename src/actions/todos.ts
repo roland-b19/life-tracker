@@ -78,6 +78,8 @@ export async function toggleTodoAction(rawInput: unknown) {
     const parsed = toggleTodoSchema.parse(rawInput);
     const task = await findTodo(userId, parsed.id);
     if (!task) throw gone();
+    // A page left open past midnight must not tick today for yesterday (D-052).
+    if (task.isRecurring && parsed.day !== toISODate()) throw new Refusal("The day has changed. Reload the page.");
     assertChangeable(task);
     // A daily task is ticked for today only, and only once it has started.
     if (task.isRecurring && toISODate() < task.dueDate) throw new Refusal("This task is not due today.");

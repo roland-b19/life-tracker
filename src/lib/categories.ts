@@ -32,7 +32,7 @@ async function moveItems(tx: Pick<typeof db, "update" | "select">, userId: strin
   }
   const rows = await tx.select().from(todos).where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, from)));
   const { before, place } = liftedPlacement(rows.filter((t) => t.isRecurring));
-  for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(eq(todos.id, t.id));
+  for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(and(eq(todos.id, t.id), eq(todos.userId, userId)));
   return { itemIds: rows.map((r) => r.id), before };
 }
 
