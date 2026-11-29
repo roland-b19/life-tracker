@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, request as requests, test as base, type APIRequestContext, type Browser, type BrowserContextOptions, type Locator, type Page, type Request } from "@playwright/test";
+import { expect, request as requests, test as base, type APIRequestContext, type Browser, type BrowserContextOptions, type Locator, type Page, type Request, type Response } from "@playwright/test";
 import { Pool } from "pg";
 
 // After a server action answers HTTP 2xx the app refreshes the router 600 ms after the last answer, and it also
@@ -172,7 +172,26 @@ export async function andSettle(page: Page, act: () => Promise<void>, body?: str
   await expect.poll(() => page.evaluate(() => "__NEXT_HYDRATED" in window), { message: "the page to hydrate" }).toBe(true);
   const answered = page.waitForResponse((r) => isWrite(r.request(), body));
   await act();
-  await answered;
+  const response = await answered;
+  await answerTaken(page, response);
+}
+
+// The `response` event fires when the answer's headers arrive, but the page's guard for a write (`useOnce`, D-043) lets
+// the same target write again only once the page has read the whole answer and settled the write. A click on that
+// target in between is swallowed (no write goes out, so the next andSettle times out), and an optimistic screen
+// (a box ticked, a toggle) shows the next state already, so a spec's expectation cannot tell. Under load that gap is
+// long enough to hit. So the answer is waited for to its end (`finished`), and then one turn of the page's event loop,
+// which holds the rest of its handling of the answer, is waited for.
+async function answerTaken(page: Page, response: Response) {
+  await response.finished();
+  // A message channel, not a timer: a spec's paused page clock (`pauseClock`) stops the timers.
+  await page.evaluate(() => {
+    const { port1, port2 } = new MessageChannel();
+    return new Promise<void>((resolve) => {
+      port1.onmessage = () => resolve();
+      port2.postMessage(null);
+    });
+  });
 }
 
 /**
