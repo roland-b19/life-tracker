@@ -88,7 +88,8 @@ export function CustomExercises({ exercises, fold }: { exercises: CustomExercise
       onUndo: undoWith(
         showToast,
         async () => {
-          const back = await restoreCustomExerciseAction(e).catch(() => null);
+          const deleted = await saved;
+          const back = await restoreCustomExerciseAction({ ...e, plateKg: deleted?.success ? deleted.plateKg : null }).catch(() => null);
           if (back?.success) setGone((g) => g.filter((id) => id !== e.id));
           return back;
         },
