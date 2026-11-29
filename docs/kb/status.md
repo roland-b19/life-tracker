@@ -29,7 +29,7 @@ last_verified: 2026-11-28
 | Workflow update: one check command and `/code-review medium` before each PR, no hooks, session log or KB archive (D-049) | done 2026-11-28 |
 
 ## In progress
-- Toasts: quieter feedback, one Undo toast with no timer, errors that stay (D-050). Plan written 2026-11-29, waiting for the owner's approval: [plan](plans/toast-feedback.md). It may touch the same files as the performance plan of a parallel session (`toast.tsx` and its callers), so the two are built one after the other.
+- Toasts: quieter feedback, one Undo toast with no timer, errors that stay (D-050). Plan approved 2026-11-29, being built: [plan](plans/toast-feedback.md). It may touch the same files as the performance plan of a parallel session (`toast.tsx` and its callers), so the two are built one after the other.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).

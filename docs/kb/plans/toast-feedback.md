@@ -47,4 +47,4 @@ The owner uses the app one-handed on an iPhone. Today every change shows a toast
 - When done: delete this page (maintain-kb rule 4), drop its link from D-050's status line, and say on the status page that toasts are done.
 
 ## Approval
-Status: draft
+Status: approved 2026-11-29
