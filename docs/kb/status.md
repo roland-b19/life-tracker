@@ -32,14 +32,14 @@ last_verified: 2026-11-29
 
 ## In progress
 - Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 waits for the data-storage plan to merge (toast-feedback is in) ([plan](plans/performance-pass.md)).
-- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in (PR #186); PR 3 (the empty routine, the server's workout day) is open (PR #189) and merges after PR 1; PR 2 can start now that toast-feedback is in; PR 4 carries migration 0033 and comes last.
+- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in (PR #186); PR 3 (the empty routine, the server's workout day) is in (PR #189); PR 2 can start now that toast-feedback is in; PR 4 carries migration 0033 and comes last.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
 
 Known, not a bug: under heavy e2e load the Gym page's main thread can stall while headless Chromium's software GL (SwiftShader) reads back the muscle map's WebGL draws. It now draws 2 times on load, not 5 (longest task about 2850 → 1140 ms with 4 workers); real devices composite on the GPU and do no readback.
 
-Known, tracked: two specs each timed out once in local four-worker runs while other sessions loaded the Mac (load 17–19, 2026-11-29): `gym.spec.ts:131` (start a workout, log a set, finish; `andSettle`'s wait for an answer) and the `/health` weight spec "a weight delete refused when signed out keeps the weigh-in on screen" (the signed-out toast). The owner chose to track them, not fix them with the CI change (D-060); never add retries or time waits for them.
+Known, tracked: `gym.spec.ts:131` (start a workout, log a set, finish; `andSettle`'s wait for an answer) timed out once in a local four-worker run while other sessions loaded the Mac (load 17–19, 2026-11-29). The owner chose to track it, not fix it with the CI change (D-060); never add retries or time waits for it.
 
 Known, waiting on upstream: `npm audit` and Dependabot report a moderate `esbuild` advisory (GHSA-67mh-4wv8-2f99) in a dev-only package that comes through `drizzle-kit` and is never in the published app. The only fix npm offers is a breaking downgrade of `drizzle-kit`, so the owner chose to wait (2026-11-28).
 
