@@ -6,7 +6,6 @@ import {
   burst,
   center,
   countWrites,
-  dismissToast,
   expectNoSeriousViolations,
   expectToastWithoutUndo,
   holdWrites,
@@ -101,7 +100,8 @@ test("Tab in a dialog steps through its fields and buttons, selects a field's te
   await step("Tab", save);
 });
 
-test("a signed-in user adds, completes, edits and deletes a task, with Undo for each, also after a reload", async ({ signedInPage: page }) => {
+// D-050: the add and the tick show on screen with no toast; the box undoes a tick, the row's Delete an add.
+test("a signed-in user adds and completes a task without a toast, unticks it with its box, and edits and deletes it with Undo, also after a reload", async ({ signedInPage: page }) => {
   await openTasks(page, "Today");
 
   const title = taskTitle();
@@ -109,24 +109,25 @@ test("a signed-in user adds, completes, edits and deletes a task, with Undo for 
   const row = (name: string) => page.getByText(name, { exact: true });
   const progress = page.getByRole("region", { name: "Progress" });
 
-  // Add: the row, the toast and the Progress card.
+  // Add: the row and the Progress card, no toast.
   await expect(page.getByText("Nothing planned for today.")).toBeVisible();
   await addTask(page, title, "New task");
-  await expect(page.getByText(`Added "${title}"`)).toBeVisible();
   await expect(progress.getByText("0 of 1 done")).toBeVisible();
-  await dismissToast(page, `Added "${title}"`);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
 
-  // Complete, then Undo the completion; each wait names its write by the box's new state.
+  // Complete, then untick with the same box; each wait names its write by the box's new state.
   const ticked = `"isCompleted":true`;
   const unticked = `"isCompleted":false`;
   await andSettle(page, () => page.getByRole("button", { name: `Mark ${title} as complete` }).click(), ticked);
-  await expect(page.getByText(`Completed "${title}"`)).toBeVisible();
   await expect(progress.getByText("1 of 1 done")).toBeVisible();
-  await andSettle(page, () => page.getByRole("button", { name: "Undo" }).click(), unticked);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => page.getByRole("button", { name: `Mark ${title} as incomplete` }).click(), unticked);
   await expect(page.getByRole("button", { name: `Mark ${title} as complete` })).toBeVisible();
   await expect(progress.getByText("0 of 1 done")).toBeVisible();
 
   // Complete again: it is still done after a reload, so the database has it.
+  await page.keyboard.press("Shift");
   await andSettle(page, () => page.getByRole("button", { name: `Mark ${title} as complete` }).click(), ticked);
   await expect(progress.getByText("1 of 1 done")).toBeVisible();
   await openTasks(page, "Today");
@@ -309,7 +310,7 @@ test("a form opened again gets its own id, and the first opening's late answer l
   await page.getByRole("button", { name: "Add task" }).click();
   await form.getByLabel("Title").fill(second);
   await andSettle(page, async () => release(), `"title":"${first}"`);
-  await expect(page.getByText(`Added "${first}"`, { exact: true })).toBeVisible();
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
   await expect(form).toBeVisible();
   await expect(form.getByLabel("Title")).toHaveValue(second);
   await expect(form.getByRole("button", { name: "Save" })).toBeEnabled();
@@ -317,7 +318,7 @@ test("a form opened again gets its own id, and the first opening's late answer l
 
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"title":"${second}"`);
   await expect(form).toBeHidden();
-  await expect(page.getByText(`Added "${second}"`, { exact: true })).toBeVisible();
+  await expect(page.getByText(second, { exact: true })).toBeVisible();
   await expect(page.getByText(/^Already added/)).toHaveCount(0);
   const ids = writes.map((r) => /"id":"([0-9a-f-]{36})"/.exec(r.postData() ?? "")?.[1]);
   expect(ids).toHaveLength(2);
@@ -327,28 +328,27 @@ test("a form opened again gets its own id, and the first opening's late answer l
   await expect(page.getByText(second, { exact: true })).toBeVisible();
 });
 
-test("an Undo of a tick that fails says so and keeps a Retry, which puts the box back [D-040]", async ({ signedInPage: page }) => {
+// D-050: a failed tick puts the box back and says so in a warning, which has no timer.
+test("a tick that fails puts the box back and leaves a warning that stays [D-050]", async ({ signedInPage: page }) => {
+  await page.clock.install();
   await openTasks(page, "Today");
   const title = taskTitle();
   await addTask(page, title, "New task");
-  await dismissToast(page);
-  await andSettle(page, () => page.getByRole("button", { name: `Mark ${title} as complete` }).click(), `"isCompleted":true`);
-  // Only the Undo's write gets a server error; the box stays ticked until its Retry succeeds.
   await page.route("**/todos", (route) =>
-    route.request().method() === "POST" && (route.request().postData() ?? "").includes(`"isCompleted":false`)
+    route.request().method() === "POST" && (route.request().postData() ?? "").includes(`"isCompleted":true`)
       ? route.fulfill({ status: 500, contentType: "text/plain", body: "boom" })
       : route.fallback(),
   );
-  await page.getByRole("button", { name: "Undo" }).click();
-  const warning = toast(page, "Failed to undo");
-  await expect(warning.getByRole("button", { name: "Retry" })).toBeVisible();
-  await expect(page.getByRole("button", { name: `Mark ${title} as incomplete` })).toBeVisible();
-  await page.unroute("**/todos");
-  await andSettle(page, () => warning.getByRole("button", { name: "Retry" }).click(), `"isCompleted":false`);
+  await page.getByRole("button", { name: `Mark ${title} as complete` }).click();
+  const warning = toast(page, "Failed to update task");
+  await expect(warning).toBeVisible();
   await expect(page.getByRole("button", { name: `Mark ${title} as complete` })).toBeVisible();
+  await page.clock.runFor(60_000);
+  await expect(warning).toBeVisible();
+  await page.unroute("**/todos");
 });
 
-// The page's clock stands still from Save again on, so its toast does not run out.
+// "Already added" is a note, which leaves after 5 s: the page's clock stands still from Save again on.
 test("an add whose answer was lost, saved again, adds once and says it was already added [D-040]", async ({ signedInPage: page }) => {
   await page.clock.install();
   await openTasks(page, "Today");
@@ -369,26 +369,18 @@ test("an add whose answer was lost, saved again, adds once and says it was alrea
   await expect(page.getByText(title, { exact: true })).toHaveCount(1);
 });
 
-// The page's clock stands still from the first add on, so no toast runs out.
-test("a newer change takes the Undo off the older toasts about the same task, and only those [D-040]", async ({ signedInPage: page }) => {
-  await page.clock.install();
+// D-050: a tick is a write, so it takes away the Undo toast on screen, though it shows no toast of its own.
+test("a tick of another task's box takes the delete's Undo toast away [D-050]", async ({ signedInPage: page }) => {
   await openTasks(page, "Today");
-  await pauseClock(page);
   const [a, b] = [taskTitle(), taskTitle()];
   await addTask(page, a, "New task");
   await addTask(page, b, "New task");
-  // b's add toast stays; a is edited, then deleted.
-  await page.getByRole("button", { name: `Edit ${a}` }).click();
-  const form = page.getByRole("dialog", { name: "Edit task" });
-  await form.getByLabel("Title").fill(`${a} v2`);
-  await andSettle(page, () => form.getByRole("button", { name: "Save" }).click(), `"title":"${a} v2"`);
-  await expect(undoIn(page, `Saved "${a} v2"`)).toBeVisible();
+  await andSettle(page, () => page.getByRole("button", { name: `Delete ${a}` }).click());
+  await expect(undoIn(page, `Removed "${a}"`)).toBeVisible();
   await page.keyboard.press("Shift");
-  await andSettle(page, () => page.getByRole("button", { name: `Delete ${a} v2` }).click());
-  await expect(undoIn(page, `Removed "${a} v2"`)).toBeVisible();
-  await expectToastWithoutUndo(page, `Saved "${a} v2"`);
-  await expectToastWithoutUndo(page, `Added "${a}"`);
-  await expect(undoIn(page, `Added "${b}"`)).toBeVisible();
+  await andSettle(page, () => page.getByRole("button", { name: `Mark ${b} as complete` }).click(), `"isCompleted":true`);
+  await expect(page.locator(".toast-item")).toHaveCount(0);
+  await expect(page.getByText(a, { exact: true })).toBeHidden();
 });
 
 test("a task deleted in one tab leaves another tab after its refresh, and closes its open edit form [SERVER-STATE, TASK-03]", async ({

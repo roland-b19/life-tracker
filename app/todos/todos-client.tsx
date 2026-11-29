@@ -59,7 +59,7 @@ export function TodosClient({
   const updateList = (s: TodoSpace, change: (list: TodoItem[]) => TodoItem[]) => (s === "personal" ? setPersonalTodos : setBusinessTodos)(change);
   const [categories, setCategories] = useServerState(initialCategories);
 
-  const { showToast } = useToast();
+  const { showToast, changed } = useToast();
   const warn = (message: string) => showToast({ message, type: "warning" });
   // A tick or a Delete acts once per tap burst (D-043); Save gets the same from FormModal.
   const once = useOnce();
@@ -147,8 +147,8 @@ export function TodosClient({
     setErrorMsg("");
     if (before) {
       // Only a daily task has a category to pick; a one-off keeps the one it has.
-      const changed = changedFields(before, { title, reminderTime, category: before.isRecurring ? categoryInput : before.category });
-      const res = await updateTodoAction({ id: before.id, ...changed }).catch(() => null);
+      const edits = changedFields(before, { title, reminderTime, category: before.isRecurring ? categoryInput : before.category });
+      const res = await updateTodoAction({ id: before.id, ...edits }).catch(() => null);
       if (!res?.success) {
         if (res?.error !== TODO_GONE) return refused(res?.error ?? "Failed to save task");
         // Deleted on another device: the form closes and the row leaves.
@@ -157,9 +157,9 @@ export function TodosClient({
         return warn(res.error);
       }
       // The old values of the fields this edit changed, so its Undo leaves another tab's change to the rest alone.
-      const undo = valuesOf(before, Object.keys(changed) as (keyof typeof changed)[]);
-      const after = { ...before, ...changed };
-      putFields(before, changed);
+      const undo = valuesOf(before, Object.keys(edits) as (keyof typeof edits)[]);
+      const after = { ...before, ...edits };
+      putFields(before, edits);
       keepCategory(after);
       if (stillOpen()) closeForm();
       showToast({
@@ -173,7 +173,7 @@ export function TodosClient({
             putFields(before, undo);
             const back = await updateTodoAction({ id: before.id, ...undo }).catch(() => null);
             if (back?.success) keepCategory({ ...after, ...undo });
-            else putFields(before, changed);
+            else putFields(before, edits);
             return back;
           },
           (back) => (back && !back.success ? back.error : "Failed to undo the edit"),
@@ -195,32 +195,16 @@ export function TodosClient({
       if (shows(created)) putBack(created);
       keepCategory(created);
       if (stillOpen()) closeForm();
-      // A repeat of an add whose answer was lost adds nothing (D-040): the toast says so, without an Undo.
-      showToast(
-        res.repeated
-          ? { message: `Already added "${created.title}"`, type: "success", touches: touches(created.id) }
-          : {
-              message: `Added "${created.title}"`,
-              type: "success",
-              touches: touches(created.id),
-              onUndo: undoWith(
-                showToast,
-                async () => {
-                  drop(created);
-                  const back = await deleteTodoAction(created.id).catch(() => null);
-                  if (!back?.success && shows(created)) putBack(created);
-                  return back;
-                },
-                (back) => (back && !back.success ? back.error : "Failed to undo"),
-              ),
-            },
-      );
+      // The new row shows the add, and its Delete undoes it (D-050); a repeat of an add whose answer was lost adds nothing
+      // (D-040), and a note says so.
+      if (res.repeated) showToast({ message: `Already added "${created.title}"`, type: "success", touches: touches(created.id) });
+      else changed(touches(created.id));
     }
   };
 
-  // `completedAt` is when the box last changed: ticked goes to the top of the done tasks, unticked to the bottom of the open ones.
-  // Undo passes the time from before the change, so the task goes back to where it was; left out, it is now.
-  // Answers the box as the screen held it before, filled in by the update, which React has run by the time the server answers.
+  // `completedAt` is when the box last changed: ticked goes to the top of the done tasks, unticked to the bottom of the open
+  // ones. Answers the box as the screen held it before, filled in by the update, which React has run by the time the server
+  // answers.
   const setCompleted = (task: TodoItem, isCompleted: boolean, completedAt: Date | null = new Date()) => {
     const was = { isCompleted: task.isCompleted, completedAt: task.completedAt };
     updateList(task.space, (list) =>
@@ -235,35 +219,18 @@ export function TodosClient({
     return was;
   };
 
-  // A tick, or (withUndo false) its Undo, whose failure undoWith tells. Answers the server's answer.
-  const toggle = async (
-    todo: TodoItem,
-    next: boolean,
-    withUndo: boolean,
-    completedAt?: Date | null,
-  ): Promise<Awaited<ReturnType<typeof toggleTodoAction>> | null> => {
-    const was = setCompleted(todo, next, completedAt);
-    const saved = toggleTodoAction({ id: todo.id, isCompleted: next, completedAt }).catch(() => null);
-    if (withUndo) {
-      showToast({
-        message: next ? `Completed "${todo.title}"` : `Marked "${todo.title}" not done`,
-        touches: touches(todo.id),
-        saved,
-        onUndo: undoWith(
-          showToast,
-          () => toggle(todo, !next, false, todo.completedAt),
-          (back) => (back && !back.success ? back.error : "Failed to undo"),
-        ),
-      });
-    }
-    const res = await saved;
-    // A failed write puts the box back as it was; the refresh after an answer brings the rest (D-034).
-    if (!res?.success) setCompleted(todo, was.isCompleted, was.completedAt);
-    if (withUndo && !res?.success) warn(res?.error ?? "Failed to update task");
-    return res;
+  // A tick shows on its box, which undoes it (D-050). A failed write puts the box back as it was and says why; the refresh
+  // after an answer brings the rest (D-034).
+  const toggle = async (todo: TodoItem, next: boolean) => {
+    const was = setCompleted(todo, next);
+    changed(touches(todo.id));
+    const res = await toggleTodoAction({ id: todo.id, isCompleted: next }).catch(() => null);
+    if (res?.success) return;
+    setCompleted(todo, was.isCompleted, was.completedAt);
+    warn(res?.error ?? "Failed to update task");
   };
 
-  const handleToggleTodo = (todo: TodoItem) => once(`todos:${todo.id}`, () => toggle(todo, !todo.isCompleted, true), tappedButton.current);
+  const handleToggleTodo = (todo: TodoItem) => once(`todos:${todo.id}`, () => toggle(todo, !todo.isCompleted), tappedButton.current);
 
   // Back in the list where the server would sort it.
   const putBack = (task: TodoItem) =>
