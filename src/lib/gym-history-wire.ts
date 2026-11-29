@@ -5,7 +5,7 @@ import type { HistoryEntry } from "./gym-progress";
 // client imports this file.
 
 /** The load types a set can have, in wire order: a set's type goes over the wire as its index here. */
-const LOAD_TYPES = ["kg", "plates", "bodyweight"] as const;
+export const LOAD_TYPES = ["kg", "plates", "bodyweight"] as const;
 
 /** `[reps, load, type]`, plus `plateKg` (D-054) as a 4th element only when the set has one. */
 type WireSet = [number, number, number] | [number, number, number, number];

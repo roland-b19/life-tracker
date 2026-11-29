@@ -1,5 +1,5 @@
 import { addDays } from "./format-date";
-import { formatNumber, roundTo } from "./number-format";
+import { formatNumber, NOT_A_NUMBER, roundTo } from "./number-format";
 
 // Plain rules the browser needs as well as the server. They live here, away from the zod schemas, so client code
 // that imports them does not pull the whole validation library into the page's JavaScript.
@@ -13,9 +13,6 @@ export type Priority = "low" | "medium" | "high";
 export function priorityForPrice(price: number): Priority {
   return price < 250 ? "low" : price < 750 ? "medium" : "high";
 }
-
-/** What a value that is not a number answers (zod's invalid number, here and in the forms). */
-export const MUST_BE_A_NUMBER = "Must be a number";
 
 /** What a text longer than its limit answers. */
 export const tooLong = (max: number) => `Too long (max ${max})`;
@@ -142,12 +139,12 @@ export const MEAL_MACROS_NEGATIVE = "Protein, carbs and fat can't be negative";
 /** One amount of a meal as the form and the server check it: its refusal, or undefined when it is fine (calories must also be whole). */
 export function mealAmountProblem(field: "calories" | "protein" | "carbs" | "fat", value: number): string | undefined {
   if (field === "calories") {
-    if (!Number.isInteger(value)) return MUST_BE_A_NUMBER;
+    if (!Number.isInteger(value)) return NOT_A_NUMBER;
     if (value < 0) return MEAL_CALORIES_NEGATIVE;
     if (value > MEAL_LIMITS.calories) return MEAL_CALORIES_TOO_HIGH;
     return undefined;
   }
-  if (!Number.isFinite(value)) return MUST_BE_A_NUMBER;
+  if (!Number.isFinite(value)) return NOT_A_NUMBER;
   if (value < 0) return MEAL_MACROS_NEGATIVE;
   if (value > MEAL_LIMITS.macroGrams) return MEAL_MACROS_TOO_HIGH;
   return undefined;

@@ -13,7 +13,6 @@ export const uuid = z.guid("Invalid id");
  */
 export const newId = uuid.optional();
 
-
 /** What a date or time after now answers (a weigh-in, a logged set, a task's or wish's time). */
 export const FUTURE_DATE = "Date cannot be in the future";
 

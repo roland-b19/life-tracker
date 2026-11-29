@@ -1,5 +1,6 @@
 import { z, ZodError } from "zod";
-import { MUST_BE_A_NUMBER, tooLong } from "@/lib/rules";
+import { NOT_A_NUMBER } from "@/lib/number-format";
+import { tooLong } from "@/lib/rules";
 
 /** An expected failure (bad input, a rule of the page, a row that is not there): the user may read its message. */
 export class Refusal extends Error {}
@@ -28,7 +29,7 @@ z.config({
     switch (issue.code) {
       case "invalid_type":
         if (issue.input === undefined || issue.input === null) return "Required";
-        if (issue.expected === "number" || issue.expected === "int") return MUST_BE_A_NUMBER;
+        if (issue.expected === "number" || issue.expected === "int") return NOT_A_NUMBER;
         if (issue.expected === "date") return "Invalid date";
         return "Invalid value";
       case "too_big":

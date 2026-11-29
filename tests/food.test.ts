@@ -18,10 +18,10 @@ import {
   MEAL_LIMITS,
   MEAL_MACROS_NEGATIVE,
   MEAL_MACROS_TOO_HIGH,
-  MUST_BE_A_NUMBER,
   SHOPPING_ITEM_GONE, TWO_DECIMALS,
   WEIGHT_ENTRY_GONE,
 } from "@/lib/rules";
+import { NOT_A_NUMBER } from "@/lib/number-format";
 import { addMealSchema } from "@/lib/validations/food";
 import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
@@ -1332,12 +1332,12 @@ describe("mealAmountsProblem", () => {
   it("refuses each amount with its own words", () => {
     expect(mealAmountsProblem({ ...ok, calories: -1 })).toBe(MEAL_CALORIES_NEGATIVE);
     expect(mealAmountsProblem({ ...ok, calories: MEAL_LIMITS.calories + 1 })).toBe(MEAL_CALORIES_TOO_HIGH);
-    expect(mealAmountsProblem({ ...ok, calories: 1.5 })).toBe(MUST_BE_A_NUMBER);
-    expect(mealAmountsProblem({ ...ok, calories: NaN })).toBe(MUST_BE_A_NUMBER);
+    expect(mealAmountsProblem({ ...ok, calories: 1.5 })).toBe(NOT_A_NUMBER);
+    expect(mealAmountsProblem({ ...ok, calories: NaN })).toBe(NOT_A_NUMBER);
     for (const macro of ["protein", "carbs", "fat"]) {
       expect(mealAmountsProblem({ ...ok, [macro]: -0.1 })).toBe(MEAL_MACROS_NEGATIVE);
       expect(mealAmountsProblem({ ...ok, [macro]: MEAL_LIMITS.macroGrams + 0.1 })).toBe(MEAL_MACROS_TOO_HIGH);
-      expect(mealAmountsProblem({ ...ok, [macro]: Infinity })).toBe(MUST_BE_A_NUMBER);
+      expect(mealAmountsProblem({ ...ok, [macro]: Infinity })).toBe(NOT_A_NUMBER);
     }
   });
 

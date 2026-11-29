@@ -105,6 +105,7 @@ describe("a refusal or check several actions give is written once [U6]", () => {
     ["Maximum two decimal places", "../src/lib/rules.ts"],
     ["Nothing to save", "../src/lib/validations/common.ts"],
     ["< 1e-6", "../src/lib/rules.ts"],
+    ["Must be a number", "../src/lib/number-format.ts"],
   ])("%s", (words, home) => {
     expect(writtenIn(words)).toEqual([home]);
   });

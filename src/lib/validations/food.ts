@@ -1,7 +1,17 @@
 import { z } from "zod";
 import { categorySchema } from "./categories";
 import { toISODate } from "@/lib/format-date";
-import { GOAL_RANGES, MAX_CLEARED, MAX_STEPS, MAX_WATER_ML, mealAmountProblem, mealHasValue, twoDecimals, TWO_DECIMALS, visible } from "@/lib/rules";
+import {
+  GOAL_RANGES,
+  MAX_CLEARED,
+  MAX_STEPS,
+  MAX_WATER_ML,
+  mealAmountProblem,
+  mealHasValue,
+  twoDecimals,
+  TWO_DECIMALS,
+  visible,
+} from "@/lib/rules";
 import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, uuid } from "./common";
 
 /** One amount of a meal, checked with `mealAmountProblem` (src/lib/rules.ts), the rule the Health form checks too. */

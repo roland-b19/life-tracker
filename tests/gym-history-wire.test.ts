@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { decodeHistory, encodeHistory } from "@/lib/gym-history-wire";
+import { decodeHistory, encodeHistory, LOAD_TYPES } from "@/lib/gym-history-wire";
+import { addSetSchema } from "@/lib/validations/gym";
 import type { HistoryEntry } from "@/lib/gym-progress";
 
 type Set = HistoryEntry["exercises"][number]["sets"][number];
@@ -65,5 +66,9 @@ describe("the compact Gym history (D-063)", () => {
 
   it("refuses a load type it has no index for, instead of losing it", () => {
     expect(() => encodeHistory([session({ exercises: [{ id: "e", name: "E", sets: [set({ loadType: "stone" })] }] })])).toThrow("stone");
+  });
+
+  it("has the load types the set schema accepts, in the same order", () => {
+    expect([...LOAD_TYPES]).toEqual(addSetSchema.shape.loadType.options);
   });
 });

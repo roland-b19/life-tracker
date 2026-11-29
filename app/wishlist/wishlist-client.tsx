@@ -20,7 +20,7 @@ import {
   restoreWishlistItemAction,
   updateWishlistItemAction,
 } from "@/actions/wishlist";
-import { WishlistItemData } from "@/lib/wishlist";
+import type { WishlistItemData } from "@/lib/wishlist";
 import { type Priority, priorityForPrice } from "@/lib/rules";
 
 interface WishlistClientProps {

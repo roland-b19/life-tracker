@@ -12,16 +12,40 @@ const sources = import.meta.glob("../app/**/*.tsx", { query: "?raw", import: "de
 const foodClient = sources["../app/health/food-client.tsx"];
 const code = import.meta.glob("../app/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
+const lib = import.meta.glob("../src/lib/**/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
 // D-065: a `"use client"` file imports no value from a zod validation module, or the whole validation library lands in the
-// page's JavaScript; plain rules come from src/lib/rules.ts, and `import type` is erased at build time.
+// page's JavaScript; plain rules come from src/lib/rules.ts, and `import type` is erased at build time. The same holds for
+// a module under src/lib that itself imports zod or a validation module, and for a re-export from a validation module.
 describe('a "use client" file imports from @/lib/validations/ only with import type [D-065]', () => {
   const clients = Object.entries(code).filter(([, text]) => /^\s*["']use client["']/.test(text));
-  it("finds the client files", () => {
+  // Every import statement as [text, specifier] that brings in a value: not `import type`, and not only `type X` specifiers.
+  const valueImports = (text: string) =>
+    [...text.matchAll(/^import\s+(type\s+)?([^;]*?)\s*from\s+["']([^"']+)["']/gms)]
+      .filter(([, type, clause]) => !type && !(/^\{[^}]*\}$/.test(clause) && clause.slice(1, -1).split(",").map((s) => s.trim()).filter(Boolean).every((s) => /^type\s/.test(s))))
+      .map(([line, , , from]) => [line, from] as const);
+  const libFile = (from: string) => {
+    const name = from.replace(/^@\/lib\//, "");
+    return Object.keys(lib).find((file) => file === `../src/lib/${name}.ts` || file === `../src/lib/${name}/index.ts`);
+  };
+  // The modules that pull zod into whoever imports them, computed from the sources.
+  const pullsZod = new Set(
+    Object.entries(lib)
+      .filter(([, text]) => valueImports(text).some(([, from]) => from === "zod" || /^(@\/lib\/|\.\/)validations\//.test(from)))
+      .map(([file]) => file),
+  );
+  it("finds the client files and the modules that pull zod", () => {
     expect(clients.length).toBeGreaterThan(30);
+    expect(pullsZod).toContain("../src/lib/validations/food.ts");
+    expect(pullsZod).not.toContain("../src/lib/rules.ts");
   });
   it.each(clients)("%s", (_file, text) => {
     const imports = [...text.matchAll(/^import\s+(type\s+)?[^;]*?from\s+["']([^"']*validations\/[^"']*)["']/gms)];
     expect(imports.filter(([, type]) => !type).map(([line]) => line)).toEqual([]);
+    const reExports = [...text.matchAll(/^export\s+(?!type\b)[^;]*?from\s+["']@\/lib\/validations\/[^"']*["']/gms)];
+    expect(reExports.map(([line]) => line)).toEqual([]);
+    const viaLib = valueImports(text).filter(([, from]) => pullsZod.has(libFile(from) ?? ""));
+    expect(viaLib.map(([line]) => line)).toEqual([]);
   });
 });
 

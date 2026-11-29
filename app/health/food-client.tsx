@@ -3,7 +3,15 @@
 import { useRef, useState } from "react";
 import { appTime } from "@/lib/format-date";
 import { formatAmount, formatNumber, NOT_WHOLE, roundTo } from "@/lib/number-format";
-import { CHANGED_ELSEWHERE, GOAL_RANGES, MAX_STEPS, MAX_WATER_ML, mealAmountsProblem, mealHasValue, visible } from "@/lib/rules";
+import {
+  CHANGED_ELSEWHERE,
+  GOAL_RANGES,
+  MAX_STEPS,
+  MAX_WATER_ML,
+  mealAmountsProblem,
+  mealHasValue,
+  visible,
+} from "@/lib/rules";
 import type { ValueChange } from "@/lib/validations/food";
 import { AddButton, BigNumber, Card, Dashboard, DashboardAside, DashboardMain, EmptyNote, Field, FieldPair, FormModal, type FormOpening, Page, ProgressBar, SmallButton, Toolbar } from "../components/blocks";
 import { changedFields, refusal, valuesOf } from "../components/forms";

@@ -1,7 +1,14 @@
 "use client";
 
 import type { RestoreSessionInput } from "@/lib/validations/gym";
-import { NOTES_CHANGED, SET_GONE, WORKOUT_ENDED_ELSEWHERE, WORKOUT_FINISHED, WORKOUT_GONE, sessionNoteValue } from "@/lib/rules";
+import {
+  NOTES_CHANGED,
+  SET_GONE,
+  WORKOUT_ENDED_ELSEWHERE,
+  WORKOUT_FINISHED,
+  WORKOUT_GONE,
+  sessionNoteValue,
+} from "@/lib/rules";
 import type { Answer } from "@/lib/validations/result";
 import { useEffect, useRef, useState } from "react";
 import { useOnce } from "../components/once";
