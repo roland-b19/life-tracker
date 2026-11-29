@@ -63,22 +63,28 @@ export function HBars({ rows }: { rows: HBarRow[] }) {
 /**
  * A line and nothing else (no dots). A `null` value is a day with no entry: the line skips it, so a window of days
  * with few entries still draws; a single entry is a flat line across and none leaves the empty grid. `bounds` fixes the
- * value axis (a percent: 0 and 100) instead of fitting it to the values.
+ * value axis (a percent: 0 and 100) instead of fitting it to the values. A point's `second` is a value of a second line
+ * (the weight trend) over the first, with the same gaps and the same axis. `goal` draws a dashed line across at that value
+ * (the value axis then reaches it when there is data; with no data there is no goal line, and with `bounds` the line stays on the plot).
  */
 export function LineChart({
   points,
   summary,
   bounds,
+  goal,
 }: {
-  points: { label: string; value: number | null; at?: number }[];
+  points: { label: string; value: number | null; second?: number | null; at?: number }[];
   summary: string;
   bounds?: [number, number];
+  goal?: number;
 }) {
   if (points.length < 2) return null;
   const w = 600;
   const height = 140;
   const pad = 8;
-  const values = points.flatMap((p) => (p.value === null ? [] : [p.value]));
+  const data = points.flatMap((p) => [p.value, p.second ?? null].flatMap((v) => (v === null ? [] : [v])));
+  // The goal reaches the value axis only when there is data; with none, the chart is the empty grid with or without a goal
+  const values = goal === undefined || !data.length ? data : [...data, goal];
   const lo = bounds ? bounds[0] : values.length ? Math.min(...values) : 0;
   const hi = bounds ? bounds[1] : values.length ? Math.max(...values) : 0;
   const span = hi - lo || 1;
@@ -88,10 +94,19 @@ export function LineChart({
   const run = (points[points.length - 1].at ?? 0) - first || 1;
   const x = (i: number) => pad + ((placed ? ((points[i].at ?? 0) - first) / run : i / (points.length - 1)) * (w - 2 * pad));
   const y = (v: number) => (hi === lo ? height / 2 : pad + (1 - (v - lo) / span) * (height - 2 * pad));
-  const known = points.flatMap((p, i) => (p.value === null ? [] : [{ x: x(i), y: y(p.value) }]));
-  // One entry has nothing to connect to, so it is drawn across the whole plot.
-  const line = known.length === 1 ? [{ x: pad, y: known[0].y }, { x: w - pad, y: known[0].y }] : known;
-  const path = line.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+  // A goal outside `bounds` stays on the plot's edge
+  const goalY = goal === undefined || !data.length ? null : Math.max(pad, Math.min(height - pad, y(goal)));
+  const pathOf = (value: (p: (typeof points)[number]) => number | null | undefined) => {
+    const known = points.flatMap((p, i) => {
+      const v = value(p);
+      return v === null || v === undefined ? [] : [{ x: x(i), y: y(v) }];
+    });
+    // One entry has nothing to connect to, so it is drawn across the whole plot.
+    const line = known.length === 1 ? [{ x: pad, y: known[0].y }, { x: w - pad, y: known[0].y }] : known;
+    return line.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
+  };
+  const path = pathOf((p) => p.value);
+  const secondPath = pathOf((p) => p.second);
   const ticks = !values.length && !bounds ? [] : hi === lo ? [lo] : [hi, (hi + lo) / 2, lo];
   const grid = ticks.length ? ticks.map(y) : [pad, height / 2, height - pad];
   const fmt = (n: number) => formatAmount(n, 2); // the app's number format (D-037): "7,5", "101,55", "12.500"
@@ -112,6 +127,8 @@ export function LineChart({
             <line key={g} x1="0" x2={w} y1={g} y2={g} className="line-grid" vectorEffect="non-scaling-stroke" />
           ))}
           {path && <path d={path} className="line-path" vectorEffect="non-scaling-stroke" />}
+          {goalY !== null && <line x1="0" x2={w} y1={goalY} y2={goalY} className="line-goal" vectorEffect="non-scaling-stroke" />}
+          {secondPath && <path d={secondPath} className="line-path line-path-second" vectorEffect="non-scaling-stroke" />}
         </svg>
       </div>
       <div className="line-axis" aria-hidden="true">

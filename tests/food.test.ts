@@ -22,7 +22,7 @@ import {
   WEIGHT_ENTRY_GONE,
 } from "@/lib/rules";
 import { NOT_A_NUMBER } from "@/lib/number-format";
-import { addMealSchema } from "@/lib/validations/food";
+import { addMealSchema, setWaterSchema, updateStepsSchema } from "@/lib/validations/food";
 import { FUTURE_DATE, NOTHING_TO_SAVE } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
 import { buildFoodChatPrompt } from "@/lib/food-ai-chat";
@@ -32,13 +32,17 @@ import { and, eq } from "drizzle-orm";
 import { dailyMetrics, weightEntries } from "@/db/schema";
 import {
   addShoppingItem,
+  copyMeals,
   deleteMeal,
+  deleteShoppingItem,
   getDailyFoodSummary,
   getNutritionTargets,
   clearBoughtShoppingItems,
   getShoppingCategories,
+  getShoppingHistoryNames,
   getShoppingList,
   getDailyMetricsHistory,
+  getDailyNutritionHistory,
   getPastFoods,
   listWeightEntries,
   addMeal,
@@ -57,6 +61,7 @@ import {
   clearBoughtItemsAction,
   addShoppingCategoryAction,
   addShoppingItemAction,
+  copyYesterdayMealsAction,
   deleteMealAction,
   deleteShoppingItemAction,
   deleteShoppingCategoryAction,
@@ -180,12 +185,12 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     })).meal!;
 
     // User B tries to delete User A's meal -> fails / returns undefined
-    const deletedByB = await deleteMeal(userB, meal.id);
-    expect(deletedByB).toBeUndefined();
+    const deletedByB = await deleteMeal(userB, [meal.id]);
+    expect(deletedByB).toEqual([]);
 
     // User A can delete their own meal
-    const deletedByA = await deleteMeal(userA, meal.id);
-    expect(deletedByA?.id).toBe(meal.id);
+    const deletedByA = await deleteMeal(userA, [meal.id]);
+    expect(deletedByA.map((m) => m.id)).toEqual([meal.id]);
   });
 
   it("deletes a meal and Undo brings the same row back: id, time, macros, estimate flag", async () => {
@@ -195,11 +200,11 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect(before.id).toBe(meal.id);
     const undo = { id: meal.id, date: today, name: meal.name, calories: meal.calories, protein: 40.5, carbs: 10, fat: 25.2, isEstimated: true, createdAt: meal.createdAt.toISOString() };
     authState.id = userB;
-    expect(succeeded(await deleteMealAction(meal.id)).deleted).toBeUndefined(); // another user's delete changes nothing
+    expect(succeeded(await deleteMealAction({ mealIds: [meal.id] })).deleted).toEqual([]); // another user's delete changes nothing
     expect(await restoreMealAction(undo)).toEqual(refused("This meal could not be restored.")); // the id is taken, so B cannot claim or overwrite it
     expect((await getDailyFoodSummary(userA, today)).meals).toEqual([before]);
     authState.id = userA;
-    expect(succeeded(await deleteMealAction(meal.id)).deleted?.id).toBe(meal.id);
+    expect(succeeded(await deleteMealAction({ mealIds: [meal.id] })).deleted.map((m) => m.id)).toEqual([meal.id]);
     expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(0);
     succeeded(await restoreMealAction(undo));
     expect((await getDailyFoodSummary(userA, today)).meals).toEqual([before]);
@@ -208,7 +213,98 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     await expect(restoreMealAction({ ...undo, date: addDays(today, -2) })).resolves.toEqual(refused("Only today and yesterday can be changed."));
     authState.id = "";
     expect(await restoreMealAction(undo)).toEqual(refused(SIGNED_OUT));
-    expect(await deleteMealAction(meal.id)).toEqual(refused(SIGNED_OUT));
+    expect(await deleteMealAction({ mealIds: [meal.id] })).toEqual(refused(SIGNED_OUT));
+    expect(await copyYesterdayMealsAction({ copies: [{ from: randomUUID(), id: randomUUID() }] })).toEqual(refused(SIGNED_OUT));
+  });
+
+  it("copies yesterday's meals into today as new rows, and one delete of the copies is its Undo", async () => {
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    succeeded(await addMealAction({ date: yesterday, name: "Oats", calories: 300, protein: 10.5, carbs: 50, fat: 5.2 }));
+    succeeded(await addMealAction({ date: yesterday, name: "Salmon", calories: 500, protein: 40, carbs: 10, fat: 25, isEstimated: true }));
+    await addMeal(userB, { date: yesterday, name: "Theirs", calories: 900, protein: 1, carbs: 1, fat: 1 });
+    expect((await getDailyNutritionHistory(userA, today)).map((d) => d.date)).toEqual([yesterday]);
+
+    const sources = (await getDailyFoodSummary(userA, yesterday)).meals.map((m) => ({ from: m.id, id: randomUUID() }));
+    const copied = succeeded(await copyYesterdayMealsAction({ copies: sources })).meals;
+    expect(copied.map((m) => m.id)).toEqual(sources.map((c) => c.id)); // the ids the device made
+    expect(copied.map((m) => [m.name, m.calories, m.protein, m.carbs, m.fat, m.isEstimated, m.date])).toEqual([
+      ["Oats", 300, "10.5", "50.0", "5.2", false, today],
+      ["Salmon", 500, "40.0", "10.0", "25.0", true, today],
+    ]);
+    const original = (await getDailyFoodSummary(userA, yesterday)).meals;
+    expect(original).toHaveLength(2); // yesterday is unchanged
+    expect(copied.some((c) => original.some((o) => o.id === c.id))).toBe(false); // new ids
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(copied.map((m) => m.id));
+    expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]); // another user's meals are never copied in
+
+    // The Undo removes exactly the copies, and a second copy then Undo of the first leaves the second.
+    const second = succeeded(await copyYesterdayMealsAction({ copies: sources.map((c) => ({ ...c, id: randomUUID() })) })).meals;
+    expect(succeeded(await deleteMealAction({ mealIds: copied.map((m) => m.id) })).deleted).toHaveLength(2);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(second.map((m) => m.id));
+    expect((await getDailyFoodSummary(userA, yesterday)).meals).toEqual(original);
+  });
+
+  it("sums calories and protein per day over the last 90 days, newest first, a day with no meal absent, each user's own only", async () => {
+    const today = toISODate();
+    const meal = (userId: string, date: string, calories: number, protein: number) => addMeal(userId, { date, name: "Food", calories, protein, carbs: 1, fat: 1 });
+    await meal(userA, today, 300, 10.5);
+    await meal(userA, today, 200, 4.3);
+    await meal(userA, addDays(today, -2), 700, 30);
+    await meal(userA, addDays(today, -89), 100, 1); // the oldest day of the window
+    await meal(userA, addDays(today, -90), 999, 99); // one day too old: stays in the table, not in the read
+    await meal(userB, today, 5000, 500);
+    expect(await getDailyNutritionHistory(userA, today)).toEqual([
+      { date: today, calories: 500, protein: 14.8 },
+      { date: addDays(today, -2), calories: 700, protein: 30 },
+      { date: addDays(today, -89), calories: 100, protein: 1 },
+    ]);
+    expect(await getDailyNutritionHistory(userB, today)).toEqual([{ date: today, calories: 5000, protein: 500 }]);
+    expect(await getDailyNutritionHistory(randomUUID(), today)).toEqual([]);
+  });
+
+  it("a repeat of a copy with the same ids adds nothing and answers the meals; other days' and other users' meals are not copied; over 100 is refused", async () => {
+    const today = toISODate();
+    const yesterday = addDays(today, -1);
+    const one = (userId: string, date: string, name: string) => addMeal(userId, { date, name, calories: 100, protein: 1, carbs: 1, fat: 1 }).then((r) => r.meal!.id);
+    const oats = await one(userA, yesterday, "Oats");
+    const older = await one(userA, addDays(today, -2), "Older");
+    const theirs = await one(userB, yesterday, "Theirs");
+    const copies = [oats, older, theirs].map((from) => ({ from, id: randomUUID() }));
+
+    const first = succeeded(await copyYesterdayMealsAction({ copies })).meals;
+    expect(first.map((m) => [m.id, m.name])).toEqual([[copies[0].id, "Oats"]]); // only yesterday's own meal
+    const again = succeeded(await copyYesterdayMealsAction({ copies })).meals; // a retry after a lost answer
+    expect(again).toEqual(first);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual([copies[0].id]);
+    expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]);
+
+    // An id another user's meal holds writes nothing and shows nothing.
+    const taken = await one(userB, today, "Taken");
+    const other = await one(userA, yesterday, "Salmon");
+    expect(await copyYesterdayMealsAction({ copies: [{ from: other, id: taken }] })).toEqual(refused("Yesterday has no meals to copy."));
+    expect((await getDailyFoodSummary(userB, today)).meals.map((m) => m.id)).toEqual([taken]);
+    expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual([copies[0].id]);
+
+    const many = Array.from({ length: 101 }, () => ({ from: randomUUID(), id: randomUUID() }));
+    expect((await copyYesterdayMealsAction({ copies: many })).success).toBe(false);
+    expect((await copyYesterdayMealsAction({ copies: many.slice(0, 100) })).success).toBe(false); // 100 pass the schema; none exists
+    expect((await copyYesterdayMealsAction({ copies: [] })).success).toBe(false);
+    expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(1);
+  });
+
+  it("refuses to copy when yesterday has no meals, and a list delete is one refusal for a closed day", async () => {
+    const today = toISODate();
+    const none = { copies: [{ from: randomUUID(), id: randomUUID() }] };
+    expect(await copyYesterdayMealsAction(none)).toEqual(refused("Yesterday has no meals to copy."));
+    expect((await getDailyFoodSummary(userA, today)).meals).toEqual([]);
+    expect(await copyMeals(userA, addDays(today, -1), today, none.copies)).toEqual([]);
+
+    const { meal: old } = await addMeal(userA, { date: addDays(today, -2), name: "Old", calories: 100, protein: 1, carbs: 1, fat: 1 });
+    const fresh = succeeded(await addMealAction({ date: today, name: "New", calories: 100, protein: 1, carbs: 1, fat: 1 })).meal!;
+    expect(await deleteMealAction({ mealIds: [fresh.id, old!.id] })).toEqual(refused("Only today and yesterday can be changed."));
+    expect((await getDailyFoodSummary(userA, today)).meals).toHaveLength(1); // nothing was deleted
+    expect(await deleteMealAction({ mealIds: [] })).toMatchObject({ success: false });
   });
 
   it("refuses a rename onto itself, and an Undo never deletes the name it puts back", async () => {
@@ -231,6 +327,53 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     await addMeal(userA, { date: "2026-10-31", name: "Shown", calories: 100, protein: 1, carbs: 1, fat: 1 });
     await admin.query("UPDATE meals SET forgotten = true WHERE user_id = $1 AND name = 'Hidden'", [userA]);
     expect((await getPastFoods(userA)).map((f) => f.name)).toEqual(["Shown"]);
+  });
+
+  it("names a meal \"Meal\" when no name is sent, and keeps the name that is", async () => {
+    const today = toISODate();
+    const plain = succeeded(await addMealAction({ date: today, calories: 100, protein: 0, carbs: 0, fat: 0 })).meal!;
+    const named = succeeded(await addMealAction({ date: today, name: "  Oatmeal ", calories: 200, protein: 0, carbs: 0, fat: 0 })).meal!;
+    expect([plain.name, named.name]).toEqual(["Meal", "Oatmeal"]);
+  });
+
+  it("leaves meals named Meal out of past foods when asked, in any case, and each user reads only their own", async () => {
+    for (const name of ["Meal", "MEAL", "Rice"]) await addMeal(userA, { date: "2026-10-31", name, calories: 100, protein: 1, carbs: 1, fat: 1 });
+    await addMeal(userB, { date: "2026-10-31", name: "Other's", calories: 100, protein: 1, carbs: 1, fat: 1 });
+    expect((await getPastFoods(userA, 40, { named: true })).map((f) => f.name)).toEqual(["Rice"]);
+    expect((await getPastFoods(userA)).map((f) => f.name.toLowerCase()).sort()).toEqual(["meal", "rice"]); // the assistant's call is unchanged
+    expect((await getPastFoods(userB, 40, { named: true })).map((f) => f.name)).toEqual(["Other's"]);
+  });
+
+  it("lists the items bought before, one per name and unit with the latest category, newest first, up to 200, each user only their own [D-084]", async () => {
+    const buy = async (userId: string, name: string, unit: string, category: string, at: string) => {
+      const item = await addItem(userId, { name, amount: 1, unit, category });
+      await toggleShoppingItem(userId, item.id, true);
+      await admin.query("UPDATE shopping_items SET checked_at = $2 WHERE id = $1", [item.id, at]);
+      return item;
+    };
+    const milk = await buy(userA, "Milk", "l", "dairy", "2026-10-01T10:00:00Z");
+    await clearBoughtShoppingItems(userA, [milk.id]); // history
+    await buy(userA, "MILK", "l", "other", "2026-10-03T10:00:00Z"); // bought, still on the list: the latest Milk
+    await buy(userA, "Bread", "pcs", "bakery", "2026-10-02T10:00:00Z");
+    await buy(userA, "Milk", "pcs", "dairy", "2026-10-04T10:00:00Z"); // another unit is another entry
+    await addItem(userA, { name: "Eggs", amount: 1, unit: "pcs", category: "dairy" }); // not bought
+    const gone = await addItem(userA, { name: "Gone", amount: 1, unit: "pcs", category: "other" });
+    await deleteShoppingItem(userA, gone.id); // deleted, never bought
+    await buy(userB, "Other's", "pcs", "other", "2026-10-05T10:00:00Z");
+    expect(await getShoppingHistoryNames(userA)).toEqual([
+      { name: "Milk", unit: "pcs", category: "dairy" },
+      { name: "MILK", unit: "l", category: "other" },
+      { name: "Bread", unit: "pcs", category: "bakery" },
+    ]);
+    expect(await getShoppingHistoryNames(userB)).toEqual([{ name: "Other's", unit: "pcs", category: "other" }]);
+
+    await admin.query(
+      "INSERT INTO shopping_items (user_id, name, unit, category, is_bought, is_history, cleared_at, checked_at) SELECT $1, 'Bulk ' || g, 'pcs', 'other', true, true, now(), '2026-09-01'::timestamptz + make_interval(mins => g) FROM generate_series(1, 250) g",
+      [userA],
+    );
+    const names = await getShoppingHistoryNames(userA);
+    expect(names).toHaveLength(200);
+    expect(names[0].name).toBe("Milk"); // newest first; the oldest are cut
   });
 
   it("deletes a shopping item softly, and Undo brings it back exactly, bought state included", async () => {
@@ -773,7 +916,8 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       const today = toISODate();
       const answers = await Promise.all([
         addMealAction({ date: today, name: "Test", calories: 100, protein: 10, carbs: 10, fat: 2 }),
-        deleteMealAction(itemId),
+        deleteMealAction({ mealIds: [itemId] }),
+        copyYesterdayMealsAction({ copies: [{ from: itemId, id: randomUUID() }] }),
         restoreMealAction({ id: itemId, date: today, name: "Test", calories: 100, protein: 0, carbs: 0, fat: 0 }),
         saveWeightAction({ date: today, kilograms: 80 }),
         deleteWeightAction(itemId),
@@ -945,7 +1089,6 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       // changes nothing.
       const waterRes = succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 500 } }));
       expect(waterRes.metrics?.waterMl).toBe(500);
-      expect(waterRes.targets).toBeNull(); // the goal was not sent, so it was not written
       expect(await setWaterAction({ date: today, waterMl: { from: 0, to: 500 } })).toEqual(refused(CHANGED_ELSEWHERE));
       expect((await getDailyFoodSummary(userA, today)).metrics.waterMl).toBe(500);
       // A bare total (no value it showed) is not a valid change.
@@ -955,9 +1098,10 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 500, to: MAX_WATER_ML } })).metrics?.waterMl).toBe(MAX_WATER_ML);
       expect(await setWaterAction({ date: today, waterMl: { from: MAX_WATER_ML, to: MAX_WATER_ML + 1 } })).toEqual(refused("Must be at most 20000"));
       expect(await setWaterAction({ date: today, waterMl: { from: MAX_WATER_ML, to: -1 } })).toEqual(refused("Must be at least 0"));
-      await expect(setWaterAction({ date: today })).resolves.toEqual(refused(NOTHING_TO_SAVE));
+      // A save with no total is not a save.
+      expect(await setWaterAction({ date: today })).toEqual(refused("Required"));
 
-      // The steps log and the steps goal share one limit.
+      // The steps log has its own limit.
       expect(succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 150000 } })).metrics?.steps).toBe(150000);
       expect(await updateStepsAction({ date: today, steps: { from: 150000, to: 200001 } })).toEqual(refused("Must be at most 200000"));
 
@@ -1010,7 +1154,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       authState.id = userA;
 
       // 7. Delete meal
-      succeeded(await deleteMealAction(mealRes.meal!.id));
+      succeeded(await deleteMealAction({ mealIds: [mealRes.meal!.id] }));
     });
 
     it("saves goals for the signed-in owner only and validates their ranges", async () => {
@@ -1104,22 +1248,6 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       });
     });
 
-    it("writes the steps and their goal together or not at all", async () => {
-      authState.id = userA;
-      const today = toISODate();
-      // A valid amount with a goal out of range: refused, and neither is written.
-      const steps = { from: 0, to: 5000 };
-      expect(await updateStepsAction({ date: today, steps, goal: { from: 10000, to: 10 } })).toEqual(refused("Must be at least 1000"));
-      expect(await getDailyMetricsHistory(userA, today)).toEqual([]);
-      expect((await getNutritionTargets(userA)).steps).toBe(10000);
-      // A failure of the goal's write in the database takes the amount back with it (one transaction).
-      await expect(updateDailySteps(userA, today, steps, { from: 10000, to: 2 ** 31 })).rejects.toThrow();
-      expect(await getDailyMetricsHistory(userA, today)).toEqual([]);
-      // Both valid: both are written.
-      const both = succeeded(await updateStepsAction({ date: today, steps, goal: { from: 10000, to: 12000 } }));
-      expect([both.metrics?.steps, both.targets?.steps]).toEqual([5000, 12000]);
-    });
-
     it("writes only the fields an edit sends, so two edits of one row both stay", async () => {
       authState.id = userA;
       const today = toISODate();
@@ -1129,9 +1257,9 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 190, carbsGrams: 300, waterMl: 3000, steps: 10000 });
       await expect(updateTargetsAction({})).resolves.toEqual(refused(NOTHING_TO_SAVE));
 
-      // The day's water and its goal, each edited alone, leave the other one as it was.
-      expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 750 } })).targets).toBeNull();
-      expect(succeeded(await setWaterAction({ date: today, goal: { from: 3000, to: 4000 } })).metrics).toBeNull();
+      // Today's water and the water goal are different rows: a goal edit leaves the day's total as it was.
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 750 } }));
+      succeeded(await updateTargetsAction({ waterMl: { from: 3000, to: 4000 } }));
       expect((await getDailyFoodSummary(userA, today)).metrics.waterMl).toBe(750);
       expect((await getNutritionTargets(userA)).waterMl).toBe(4000);
       // The steps of the same row are not touched by a water edit.
@@ -1140,7 +1268,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await getDailyFoodSummary(userA, today)).metrics).toMatchObject({ waterMl: 1000, steps: 3000 });
     });
 
-    it("refuses a water, steps or goal change from a screen that shows an old value, and writes nothing", async () => {
+    it("refuses a water total, steps total or goal change from a screen that shows an old value, and writes nothing", async () => {
       authState.id = userA;
       const today = toISODate();
       const changedElsewhere = refused(CHANGED_ELSEWHERE);
@@ -1158,14 +1286,11 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await day()).waterMl).toBe(1250);
       expect(succeeded(await setWaterAction({ date: today, waterMl: { from: 1250, to: 750 } })).metrics?.waterMl).toBe(750);
 
-      // Steps: a stale amount refuses the whole save, its goal too (both or neither), and so does a stale goal.
+      // Steps: a stale total is refused and writes nothing.
       succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 4000 } }));
-      expect(await updateStepsAction({ date: today, steps: { from: 0, to: 6000 }, goal: { from: 10000, to: 12000 } })).toEqual(changedElsewhere);
-      expect(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 }, goal: { from: 9000, to: 12000 } })).toEqual(changedElsewhere);
+      expect(await updateStepsAction({ date: today, steps: { from: 0, to: 6000 } })).toEqual(changedElsewhere);
       expect((await day()).steps).toBe(4000);
-      expect((await getNutritionTargets(userA)).steps).toBe(10000);
-      const both = succeeded(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 }, goal: { from: 10000, to: 12000 } }));
-      expect([both.metrics?.steps, both.targets?.steps]).toEqual([6000, 12000]);
+      expect(succeeded(await updateStepsAction({ date: today, steps: { from: 4000, to: 6000 } })).metrics.steps).toBe(6000);
 
       // Goals: device A changes calories; device B, still showing the old calories, changes them too and is refused,
       // with its protein in the same save; B's edit of protein alone still saves (the edits touch different goals).
@@ -1175,9 +1300,9 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 170 });
       succeeded(await updateTargetsAction({ proteinGrams: { from: 170, to: 190 } }));
       expect(await getNutritionTargets(userA)).toMatchObject({ calories: 2800, proteinGrams: 190 });
-      // The water goal from the water dialog is checked the same way.
-      expect(await setWaterAction({ date: today, goal: { from: 2500, to: 4000 } })).toEqual(changedElsewhere);
-      expect((await getNutritionTargets(userA)).waterMl).toBe(3000);
+      // The water and steps goals are checked the same way, in the same save.
+      expect(await updateTargetsAction({ waterMl: { from: 2500, to: 4000 }, steps: { from: 10000, to: 12000 } })).toEqual(changedElsewhere);
+      expect(await getNutritionTargets(userA)).toMatchObject({ waterMl: 3000, steps: 10000 });
     });
 
     it("rejects a name that is only spaces instead of storing an empty one", async () => {
@@ -1191,7 +1316,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
 
     it("keeps every day of water and steps, and the 7-day history reads only its window (D-050)", async () => {
       const today = toISODate();
-      const old = addDays(today, -30);
+      const old = addDays(today, -100);
       // Only today can be written through the page, so the old day is already in the table.
       await db.insert(dailyMetrics).values([
         { userId: userA, date: old, waterMl: 500, steps: 4000 },
@@ -1209,6 +1334,18 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(kept).toMatchObject({ waterMl: 500, steps: 4000 });
       expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userB))).toHaveLength(2);
       expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([today]);
+    });
+
+    it("reads water and steps over the last 90 days, each user's own only", async () => {
+      const today = toISODate();
+      await db.insert(dailyMetrics).values([
+        { userId: userA, date: addDays(today, -89), waterMl: 1, steps: 1 },
+        { userId: userA, date: addDays(today, -90), waterMl: 2, steps: 2 },
+        { userId: userA, date: addDays(today, -7), waterMl: 3, steps: 3 },
+        { userId: userB, date: addDays(today, -7), waterMl: 4, steps: 4 },
+      ]);
+      expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([addDays(today, -7), addDays(today, -89)]);
+      expect((await getDailyMetricsHistory(userB, today)).map((r) => r.waterMl)).toEqual([4]);
     });
 
     it("keeps every weigh-in forever, and a page read can be bounded", async () => {
@@ -1371,5 +1508,15 @@ describe("mealAmountsProblem", () => {
       expect(issue?.message).toBe(mealAmountsProblem(amounts));
     }
     expect(addMealSchema.safeParse({ date: toISODate(), ...ok, protein: -1 }).error?.issues[0]?.path).toEqual(["protein"]);
+  });
+});
+
+describe("water and steps schemas refuse a stale goal", () => {
+  const change = { from: 0, to: 100 };
+  it("accepts the total alone and refuses a goal key (a tab loaded before D-085)", () => {
+    expect(setWaterSchema.safeParse({ date: "2026-11-09", waterMl: change }).success).toBe(true);
+    expect(setWaterSchema.safeParse({ date: "2026-11-09", waterMl: change, goal: 2000 }).success).toBe(false);
+    expect(updateStepsSchema.safeParse({ date: "2026-11-09", steps: change }).success).toBe(true);
+    expect(updateStepsSchema.safeParse({ date: "2026-11-09", steps: change, goal: 8000 }).success).toBe(false);
   });
 });

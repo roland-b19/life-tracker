@@ -178,6 +178,9 @@ export const GOAL_RANGES = {
 /** The answer when a stored number is no longer the one the screen showed: another device changed it first. */
 export const CHANGED_ELSEWHERE = "This changed on another device. Check the new value and try again.";
 
+/** The most meals one delete removes or one copy adds at once (the Undo of a copy deletes them all). */
+export const MAX_MEAL_IDS = 100;
+
 /** The most items one Clear bought takes off the list, and its Undo puts back, at once. */
 export const MAX_CLEARED = 5000;
 /** The answer to an edit of an item that has left the list (deleted on another device): the form closes. */

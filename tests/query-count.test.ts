@@ -80,8 +80,8 @@ describe("a page view with two years of data stays cheap", () => {
   const pages: [string, () => Promise<{ default: () => Promise<unknown> }>, number, number][] = [
     // /gym sends its history in the compact form of D-063: 259,364 bytes as nested objects, 77,361 compact; the budget is the compact size plus 10%.
     ["/gym", () => import("../app/gym/page"), 14, 86_000],
-    // Weight sends at most 365 weigh-ins for its chart (the database keeps all), so the page is bounded by that, not by the history.
-    ["/health", () => import("../app/health/page"), 13, 40_000],
+    // Weight sends at most 365 weigh-ins for its chart and the History card 90 days of meals, water and steps (the database keeps all), so the page is bounded by those, not by the history.
+    ["/health", () => import("../app/health/page"), 16, 48_000],
     ["/todos", () => import("../app/todos/page"), 13, 20_000],
     ["/wishlist", () => import("../app/wishlist/page"), 4, 1_000],
   ];

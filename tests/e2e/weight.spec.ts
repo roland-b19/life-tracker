@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { addDays, appDay, formatDM, toISODate } from "../../src/lib/format-date";
-import { andSettle, countRefreshes, countWrites, expectNoSeriousViolations, holdWrites, hydrationWarnings, settled, test, toast } from "./helpers";
+import { andSettle, asOwner, countRefreshes, countWrites, expectNoSeriousViolations, holdWrites, hydrationWarnings, settled, signedInUserId, test, toast } from "./helpers";
 
 async function openFood(page: Page) {
   await page.goto("/health");
@@ -55,7 +55,7 @@ test("a signed-in user adds, edits and deletes today's weight, with Undo for the
   // A new weigh-in shows on the card only (D-066); its Delete undoes it.
   await expect(today("72,4")).toBeVisible();
   await expect(page.locator(".toast-item")).toHaveCount(0);
-  await expect(card.getByText("7-day average · 72,4 kg")).toBeVisible();
+  await expect(card.getByText("Trend · 72,4 kg")).toBeVisible();
   // The chart's value axis writes its numbers in the app's format too, with a decimal comma (D-037).
   await expect(card.locator(".line-y span")).toHaveText(["72,4"]);
 
@@ -178,4 +178,23 @@ test("a weight save answered after Cancel leaves the form opened again as it is,
   await expect(field).toHaveValue("82,3");
   await expect(form.getByRole("button", { name: "Save" })).toBeEnabled();
   await expect(form.getByRole("alert")).toHaveCount(0);
+});
+
+// D-082: the oldest weigh-in starts the trend, each later one moves it a tenth of the gap, and the card says how far it moved over the period.
+test("the weight card shows the trend, its line and its change over the selected period [D-082]", async ({ signedInPage: page }) => {
+  const user = await signedInUserId(page);
+  const day = toISODate();
+  for (const [date, kilograms] of [[addDays(day, -2), 80], [day, 78]] as const) {
+    await asOwner((db) => db.query("INSERT INTO weight_entries (user_id, date, kilograms) VALUES ($1, $2, $3)", [user, date, kilograms]));
+  }
+  await openFood(page);
+  const card = page.getByRole("region", { name: "Weight", exact: true });
+  await expect(card.getByText("78 kg today", { exact: true })).toBeVisible();
+  // 80 on the first day, carried over the day with no weigh-in, then 80 + 0.1 × (78 − 80).
+  await expect(card.getByText("Trend · 79,8 kg", { exact: true })).toBeVisible();
+  await expect(card.getByText("−0,2 kg in 7 days", { exact: true })).toBeVisible();
+  await expect(card.locator(".line-path-second")).toHaveCount(1);
+  await card.getByRole("tablist", { name: "Chart period" }).getByRole("tab", { name: "30D" }).click();
+  await expect(card.getByText("−0,2 kg in 30 days", { exact: true })).toBeVisible();
+  await expect(card.locator(".line-path-second")).toHaveCount(1);
 });

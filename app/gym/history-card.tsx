@@ -1,7 +1,8 @@
 "use client";
 
 import { formatDMY } from "@/lib/format-date";
-import { kgDelta, type HistoryEntry } from "@/lib/gym-progress";
+import { type HistoryEntry } from "@/lib/gym-progress";
+import { kgDelta } from "@/lib/number-format";
 import { useState } from "react";
 import { Badge, Card, EmptyNote } from "../components/blocks";
 import { useFolded } from "../components/categories-card";

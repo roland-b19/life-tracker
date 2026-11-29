@@ -1,7 +1,7 @@
 "use server";
 
 import { requireUser } from "@/server/auth";
-import { toISODate } from "@/lib/format-date";
+import { addDays, toISODate } from "@/lib/format-date";
 import { metricDayEditable } from "@/lib/rules";
 import { uuid } from "@/lib/validations/common";
 import { CATEGORY_GONE } from "@/lib/validations/categories";
@@ -12,6 +12,8 @@ import {
   addMealSchema,
   saveWeightSchema,
   ONLY_TODAY_AND_YESTERDAY,
+  copyMealsSchema,
+  deleteMealsSchema,
   restoreMealSchema,
   restoreWeightSchema,
   renameShoppingCategorySchema,
@@ -35,6 +37,7 @@ import {
   deleteShoppingItem,
   deleteWeightEntry,
   addMeal,
+  copyMeals,
   renameShoppingCategory,
   reorderShoppingCategories,
   restoreMeal,
@@ -75,10 +78,26 @@ export async function addMealAction(rawInput: unknown) {
   });
 }
 
-export async function deleteMealAction(id: string) {
+/** Deletes the caller's meals among `mealIds` (one for a row's Delete, several for the Undo of a log or a copy); answers the deleted rows. */
+export async function deleteMealAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
-    return { deleted: await deleteMeal(userId, uuid.parse(id), assertWritableDay) };
+    return { deleted: await deleteMeal(userId, deleteMealsSchema.parse(rawInput).mealIds, assertWritableDay) };
+  });
+}
+
+/**
+ * Copies the given meals of yesterday into today (both days from the server's clock, never the page) under the ids the
+ * device made; a repeat of the same copy adds nothing and answers the meals already there. Answers the meals.
+ */
+export async function copyYesterdayMealsAction(rawInput: unknown) {
+  return respond(async () => {
+    const userId = await requireUser();
+    const { copies } = copyMealsSchema.parse(rawInput);
+    const today = toISODate();
+    const meals = await copyMeals(userId, addDays(today, -1), today, copies);
+    if (meals.length === 0) throw new Refusal("Yesterday has no meals to copy.");
+    return { meals };
   });
 }
 
@@ -130,25 +149,25 @@ export async function restoreWeightAction(rawInput: unknown) {
 }
 
 /**
- * Sets today's water total and/or the water goal, together or not at all, each only while it still holds the value the
- * screen showed (else refused with CHANGED_ELSEWHERE); a quick tap sends the total it showed and the new one.
+ * Sets today's water total, only while it still holds the value the screen showed (else refused with CHANGED_ELSEWHERE);
+ * a quick tap sends the total it showed and the new one.
  */
 export async function setWaterAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const input = setWaterSchema.parse(rawInput);
     assertToday(input.date);
-    return updateDailyWater(userId, input.date, input.waterMl, input.goal);
+    return updateDailyWater(userId, input.date, input.waterMl);
   });
 }
 
-/** Sets today's steps and/or the steps goal, together or not at all, each only while it still holds the value the screen showed. */
+/** Sets today's steps, only while they still hold the value the screen showed. */
 export async function updateStepsAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const input = updateStepsSchema.parse(rawInput);
     assertToday(input.date);
-    return updateDailySteps(userId, input.date, input.steps, input.goal);
+    return updateDailySteps(userId, input.date, input.steps);
   });
 }
 

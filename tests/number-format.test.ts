@@ -6,17 +6,17 @@ import {
   editedNumberText,
   formatAmount,
   formatNumber,
+  kgDelta,
   parseNumberInput,
   roundTo,
   showNumberInput,
 } from "@/lib/number-format";
-import { kgDelta, setKg } from "@/lib/gym-progress";
+import { setKg } from "@/lib/gym-progress";
 import { addWishlistItemSchema } from "@/lib/validations/wishlist";
 import { addMealSchema, setWaterSchema, updateNutritionTargetsSchema, updateStepsSchema } from "@/lib/validations/food";
 import { MEAL_CALORIES_NEGATIVE, REPS_RANGE, ROUTINE_RANGE } from "@/lib/rules";
 import { addSetSchema, saveSplitDaySchema } from "@/lib/validations/gym";
 import "@/lib/validations/result";
-import { sevenDayAverage } from "@/lib/weight-stats";
 
 describe("formatNumber", () => {
   it("puts a dot between thousands and a comma before the decimals [NUM]", () => {
@@ -107,12 +107,10 @@ describe("roundTo", () => {
 
 // U4: the places that round a value; each keeps the output it had before they shared one helper.
 describe("rounding stays as it was [U4]", () => {
-  it("rounds a weight change, a plate set's kg and the 7-day average to two decimals", () => {
+  it("rounds a weight change and a plate set's kg to two decimals", () => {
     expect([kgDelta(2.675), kgDelta(1234.565), kgDelta(-0.004), kgDelta(0.285)]).toEqual(["+2,68 kg", "+1.234,57 kg", "0 kg", "+0,28 kg"]);
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 2.27 })).toBe(6.81);
     expect(setKg({ exerciseId: "e", loadType: "plates", load: 3 }, { e: 1.1 })).toBe(3.3);
-    const day = (date: string, kilograms: number) => ({ date, kilograms });
-    expect(sevenDayAverage([day("2026-11-08", 78.4), day("2026-11-09", 78.45), day("2026-11-10", 78.47)], "2026-11-10")).toBe(78.44);
   });
 
   it("keeps a wish's price in cents, as stored", () => {
@@ -136,9 +134,9 @@ describe("a negative whole number: the field passes it on and the server refuses
     ["a meal's calories", addMealSchema, { date: "2026-11-01", calories: -2, protein: 1, carbs: 0, fat: 0 }, MEAL_CALORIES_NEGATIVE],
     ["the water total", setWaterSchema, { date: "2026-11-01", waterMl: { from: 0, to: -2 } }, "Must be at least 0"],
     ["the water total it showed", setWaterSchema, { date: "2026-11-01", waterMl: { from: -2, to: 0 } }, "Must be at least 0"],
-    ["the water goal", setWaterSchema, { date: "2026-11-01", goal: { from: 3000, to: -2 } }, "Must be at least 500"],
+    ["the water goal", updateNutritionTargetsSchema, { waterMl: { from: 3000, to: -2 } }, "Must be at least 500"],
     ["the steps total", updateStepsSchema, { date: "2026-11-01", steps: { from: 0, to: -2 } }, "Must be at least 0"],
-    ["the steps goal", updateStepsSchema, { date: "2026-11-01", goal: { from: 10000, to: -2 } }, "Must be at least 1000"],
+    ["the steps goal", updateNutritionTargetsSchema, { steps: { from: 10000, to: -2 } }, "Must be at least 1000"],
     ["a nutrition goal", updateNutritionTargetsSchema, { calories: { from: 2000, to: -2 } }, "Must be at least 500"],
     ["a set's reps", addSetSchema, { sessionId: id, exerciseId: id, reps: -2, loadType: "kg", loadValue: 50 }, REPS_RANGE],
     ["a routine's sets", saveSplitDaySchema, { id, name: "Push", isRest: false, exercises: [{ exerciseId: id, targetSets: -2, minReps: 8, maxReps: 12 }] }, ROUTINE_RANGE],

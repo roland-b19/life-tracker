@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
 import { authState, seedUser } from "./auth";
 
-import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, kgDelta, progressSets, setKg, setLoad, weeksBetween, withProgress, type PlateWeights } from "@/lib/gym-progress";
+import { dayProgress, deloadWeeksIn, exerciseMeasure, exerciseSeries, exerciseUnit, progressSets, setKg, setLoad, weeksBetween, withProgress, type PlateWeights } from "@/lib/gym-progress";
+import { kgDelta } from "@/lib/number-format";
 import { addDays, toISODate, weekStart } from "@/lib/format-date";
 import type { HistorySession, HistorySet } from "@/lib/gym";
 import {
