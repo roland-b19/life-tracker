@@ -30,7 +30,7 @@ import {
 } from "./validations/gym";
 import { alreadyExists, Refusal } from "./validations/result";
 import { setLoad } from "./gym-progress";
-import { DEFAULT_EXERCISES, ensureDefaultExercises, ensureUserDefaultSplit, lockUser } from "./gym-seed";
+import { DEFAULT_EXERCISES, ensureDefaultExercises, ensureUserSplit, lockUser } from "./gym-seed";
 import { addDays, toISODate, weekStart } from "./format-date";
 import { weeksBetween } from "./gym-progress";
 
@@ -174,7 +174,7 @@ export async function getUserSplitWithDays(userId: string) {
   // An active split means the user already has one, so the seeding check (a round trip) only runs without it.
   let splits = await activeSplit();
   if (splits.length === 0) {
-    await ensureUserDefaultSplit(userId);
+    await ensureUserSplit(userId);
     splits = await activeSplit();
   }
 
@@ -251,7 +251,7 @@ export async function saveSplitDay(userId: string, input: SaveSplitDayInput): Pr
     await tx
       .update(workoutSplitDays)
       .set({ name: input.name, isRest: input.isRest })
-      .where(eq(workoutSplitDays.id, day.id));
+      .where(and(eq(workoutSplitDays.id, day.id), eq(workoutSplitDays.userId, userId)));
     await tx.delete(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, day.id));
     if (list.length) {
       await tx.insert(workoutSplitDayExercises).values(
@@ -297,7 +297,7 @@ type StartedFrom = "new" | "running" | "paused" | "finished";
  * day, and so is another workout still open (an earlier day's). With the id the device made (D-040) a Start sent twice
  * is one row; an id that is another user's creates nothing and answers null. Answers the workout with its day's name.
  */
-export async function addWorkoutSession(userId: string, input: AddSessionInput) {
+export async function addWorkoutSession(userId: string, input: AddSessionInput & { date: string }) {
   if (!input.splitDayId) throw new Refusal("Pick a training day to start a workout.");
   const dayId = input.splitDayId;
   const started = await db.transaction(async (tx) => {
@@ -325,7 +325,7 @@ export async function addWorkoutSession(userId: string, input: AddSessionInput) 
       throw new Refusal(other ? `Today already has a workout: "${other.name}". Pick that day to keep going.` : "Today already has a workout.");
     }
     const reopen = async (set: Partial<typeof workoutSessions.$inferInsert>) =>
-      (await tx.update(workoutSessions).set(set).where(eq(workoutSessions.id, same.id)).returning())[0];
+      (await tx.update(workoutSessions).set(set).where(and(eq(workoutSessions.id, same.id), eq(workoutSessions.userId, userId))).returning())[0];
     if (same && same.durationMinutes === null) {
       if (same.timerRunningSince) return answer(same, "running");
       return answer(await reopen({ timerRunningSince: now }), "paused");
@@ -351,7 +351,8 @@ export async function addWorkoutSession(userId: string, input: AddSessionInput) 
 export async function setWorkoutTimer(userId: string, sessionId: string, run: boolean) {
   return db.transaction(async (tx) => {
     await lockUser(tx, "session", userId);
-    const [row] = await tx.select().from(workoutSessions).where(and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId)));
+    const mine = and(eq(workoutSessions.id, sessionId), eq(workoutSessions.userId, userId));
+    const [row] = await tx.select().from(workoutSessions).where(mine);
     if (!row) return null;
     if (row.durationMinutes !== null) throw new Refusal(WORKOUT_FINISHED);
     const now = new Date();
@@ -359,7 +360,7 @@ export async function setWorkoutTimer(userId: string, sessionId: string, run: bo
     const [next] = await tx
       .update(workoutSessions)
       .set(run ? { timerRunningSince: now } : { timerSeconds: workoutTimer(row, now).seconds, timerRunningSince: null })
-      .where(eq(workoutSessions.id, row.id))
+      .where(mine)
       .returning();
     return workoutTimer(next, now);
   });
@@ -423,7 +424,7 @@ export async function reopenWorkoutSession(userId: string, sessionId: string) {
     const [open] = await tx
       .update(workoutSessions)
       .set({ durationMinutes: null, timerRunningSince: new Date() })
-      .where(eq(workoutSessions.id, row.id))
+      .where(and(eq(workoutSessions.id, row.id), eq(workoutSessions.userId, userId)))
       .returning();
     return { timer: workoutTimer(open) };
   });

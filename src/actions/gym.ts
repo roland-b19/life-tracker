@@ -41,10 +41,10 @@ import {
   EXERCISE_GONE,
 } from "@/lib/gym";
 
-/** A workout is made today; a day either side covers the user's timezone and a page left open past midnight. */
-function nearToday(date: string, daysBack = 1) {
+/** A workout is cancelled the day it was made, so Undo never brings one back from long ago; a day ahead covers the user's timezone. */
+function withinRestoreWindow(date: string) {
   const today = toISODate();
-  return date >= addDays(today, -daysBack) && date <= addDays(today, 1);
+  return date >= addDays(today, -7) && date <= addDays(today, 1);
 }
 
 /**
@@ -55,8 +55,7 @@ export async function addSessionAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const parsed = addSessionSchema.parse(rawInput);
-    if (!nearToday(parsed.date)) throw new Refusal("A workout can only be started for today.");
-    const started = await addWorkoutSession(userId, parsed);
+    const started = await addWorkoutSession(userId, { ...parsed, date: toISODate() });
     if (!started) throw new Refusal("This workout could not be started.");
     return started;
   });
@@ -130,8 +129,7 @@ export async function restoreSessionAction(rawInput: unknown) {
   return respond(async () => {
     const userId = await requireUser();
     const parsed = restoreSessionSchema.parse(rawInput);
-    // A workout is cancelled the day it was made, so Undo never brings one back from long ago.
-    const details = nearToday(parsed.date, 7) ? await restoreWorkoutSession(userId, parsed) : null;
+    const details = withinRestoreWindow(parsed.date) ? await restoreWorkoutSession(userId, parsed) : null;
     if (!details) throw new Refusal("This workout could not be restored.");
     return { details };
   });

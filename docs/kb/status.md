@@ -32,7 +32,7 @@ last_verified: 2026-11-29
 
 ## In progress
 - Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 waits for the data-storage plan to merge (toast-feedback is in) ([plan](plans/performance-pass.md)).
-- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in; PR 3 (the empty routine, the server's workout day) is open (PR #189) and merges after PR 1; PR 2 can start now that toast-feedback is in; PR 4 carries migration 0033 and comes last.
+- Data storage fixes and the empty routine for new accounts (D-050 to D-055), in four PRs ([plan](plans/data-storage.md)): PR 1 (water and steps kept, the Claude token bound to its user) is in (PR #186); PR 3 (the empty routine, the server's workout day) is open (PR #189) and merges after PR 1; PR 2 can start now that toast-feedback is in; PR 4 carries migration 0033 and comes last.
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
