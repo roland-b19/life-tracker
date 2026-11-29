@@ -1,13 +1,13 @@
 // Life Tracker Service Worker
 // Two caches, both only for a fast start:
-// - content-hashed static bundles (/_next/static/*) and the 5.6 MB muscle model, cache first (the model keeps its URL:
-//   when the file changes, bump CACHE so devices fetch it again);
+// - content-hashed static bundles (/_next/static/*) and the 0.9 MB muscle model, cache first (a changed model takes a
+//   new file name, since /models/* is served immutable, and a CACHE bump so the old copy is deleted);
 // - the signed-in pages (HTML), stale while revalidate: opening the app shows the last seen page at once and the
 //   server's answer replaces it in the background (only a page stored today: an older one waits for the server).
 //   Server actions and /api/* are never cached.
 // The pages cache holds personal data on this device until Sign out (and the sign-in screen) delete it.
 
-const CACHE = "life-tracker-v3";
+const CACHE = "life-tracker-v4";
 const PAGES = "life-tracker-pages-v2";
 const SIGNED_IN = /^\/(gym|health|todos|wishlist|settings)(\/|$)/;
 // url -> promise of "the server's page differs from the one shown". Answered when the page asks (see the message handler).
@@ -44,7 +44,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(page(event, url));
     return;
   }
-  if (!url.pathname.startsWith("/_next/static/") && url.pathname !== "/models/muscles.glb") return;
+  if (!url.pathname.startsWith("/_next/static/") && url.pathname !== "/models/muscles-v2.glb") return;
 
   event.respondWith(
     caches.match(request).then(

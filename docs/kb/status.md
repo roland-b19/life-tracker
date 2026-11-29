@@ -31,7 +31,7 @@ last_verified: 2026-11-29
 | Toasts: no message for what the screen shows, one Undo toast with no timer, warnings that stay above it (D-066) | done 2026-11-29 |
 
 ## In progress
-Nothing.
+- Performance pass: a lighter muscle map that starts when needed, a compact Gym history payload, no zod in client JavaScript (D-061 to D-065) — approved; PR 1 (the muscle map) merged (PR #188), PR 2 waits for the data-storage plan to merge (toast-feedback is in) ([plan](plans/performance-pass.md)).
 
 ## Next steps
 1. The owner picks the next item from Later; a new feature starts with a plan (golden rule 6).
