@@ -243,7 +243,7 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 - **Rejected:** waiting for upstream (the report stays open); the downgrade (breaks drizzle-kit).
 - **Status:** active. Remove the override once drizzle-kit drops `@esbuild-kit`. Complements D-004 (dev-tool advisories never block CI).
 
-## D-090: The app as a whole gets no reminders or notifications (2026-11-29)
-- **Why:** The owner does not want reminders or notifications, so the feature review adds nothing app-wide: no reminders on live (a scheduler pinging a route would also keep Neon awake against its free compute hours), no health reminders, no app badge, no summaries, search, quick-add from Shortcuts or offline logging; navigation stays. The Azure course setup keeps its push pipeline unchanged.
-- **Rejected:** cron-job.org, QStash or a daily Vercel cron sending push; a Reminders card in Settings; weigh-in and water reminders; a badge of the tasks left.
+## D-090: No reminders, notifications or new pages (2026-11-29)
+- **Why:** The owner does not want reminders or notifications and wants no new page, so the feature review adds nothing app-wide: no reminders on live (a scheduler pinging a route would also keep Neon awake against its free compute hours), no health reminders, no app badge, no summaries, search, quick-add from Shortcuts or offline logging; navigation stays; no new page (the app opens on Tasks and each page shows its today). The Azure course setup keeps its push pipeline unchanged.
+- **Rejected:** cron-job.org, QStash or a daily Vercel cron sending push; a Reminders card in Settings; weigh-in and water reminders; a badge of the tasks left; a Today page across areas, a mood journal (Daylio), manual sleep logging, an insights page of correlations (Bearable, Exist), a budget page.
 - **Status:** active.
