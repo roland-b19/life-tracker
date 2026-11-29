@@ -13,8 +13,12 @@ if (process.env.CI) {
 
 // A Vitest worker (VITEST_POOL_ID, 1..maxWorkers) uses its own copy of that database, `<name>_w<n>`, made by
 // tests/worker-databases.ts. Playwright sets no pool id and keeps the base database (it imports this file too).
+// This file runs once per test file and process.env persists within a worker, so the unsuffixed URLs are kept on the
+// first run and every worker URL is derived from them.
+process.env.TEST_BASE_DATABASE_URL ??= process.env.DATABASE_URL;
+process.env.TEST_BASE_DATABASE_URL_MIGRATE ??= process.env.DATABASE_URL_MIGRATE;
 const pool = process.env.VITEST_POOL_ID;
 if (pool) {
-  process.env.DATABASE_URL = workerUrl(process.env.DATABASE_URL!, pool);
-  process.env.DATABASE_URL_MIGRATE = workerUrl(process.env.DATABASE_URL_MIGRATE!, pool);
+  process.env.DATABASE_URL = workerUrl(process.env.TEST_BASE_DATABASE_URL!, pool);
+  process.env.DATABASE_URL_MIGRATE = workerUrl(process.env.TEST_BASE_DATABASE_URL_MIGRATE!, pool);
 }

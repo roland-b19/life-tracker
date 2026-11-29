@@ -16,8 +16,8 @@ export function localTestDatabase() {
   const cwd = process.cwd().split(path.sep);
   const at = cwd.lastIndexOf("worktrees");
   const worktree = at > 0 && cwd[at - 1] === ".claude" ? cwd[at + 1] : undefined;
-  // Postgres names are at most 63 bytes; the base name takes 16, the underscore one, and a Vitest worker's `_wN` suffix 3
-  // (16 + 1 + 40 + 3 = 60).
+  // Postgres names are at most 63 bytes; the base name `life_tracker_test` takes 17, the underscore one, and a Vitest worker's `_wN`
+  // suffix 3 (17 + 1 + 40 + 3 = 61).
   const slug = worktree?.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
   const appUrl = new URL(baseUrl);
@@ -32,17 +32,19 @@ export function localTestDatabase() {
 
 // Every URL the tests connect to must be on this machine: the tests empty tables and the e2e specs clean up as the owner.
 export function assertLocalDatabase(url: string) {
-  if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname)) {
+  const parsed = new URL(url);
+  // pg lets a `host` or `hostaddr` query parameter override the URL's host, so those are refused too.
+  const overridesHost = [...parsed.searchParams.keys()].some((key) => ["host", "hostaddr"].includes(key.toLowerCase()));
+  if (overridesHost || !["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) {
     throw new Error("The tests only run against a local database.");
   }
 }
 
-// The database one Vitest worker uses: the same URL with `_w<worker>` on the database name (tests/worker-databases.ts).
-// Idempotent, because tests/setup.ts runs once per test file and process.env can persist within a worker.
+// The database one Vitest worker uses: the base URL with `_w<worker>` added to the database name (tests/worker-databases.ts).
+// Always adds the suffix, so pass the unsuffixed base URL (tests/setup.ts keeps it in TEST_BASE_DATABASE_URL).
 export function workerUrl(url: string, worker: string | number) {
-  const suffix = `_w${worker}`;
   const result = new URL(url);
-  if (!result.pathname.endsWith(suffix)) result.pathname += suffix;
+  result.pathname += `_w${worker}`;
   return result.href;
 }
 
