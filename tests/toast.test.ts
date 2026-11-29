@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { getTableName } from "drizzle-orm";
-import { afterSaved, touchesOverlap, undoWith } from "../app/components/toast";
+import { afterChange, afterLeaving, afterSaved, touchesOverlap, undoWith, withToast, type Toast } from "../app/components/toast";
 import { pushSubscriptions } from "@/db/schema";
 
 const sources = import.meta.glob("../app/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -25,6 +25,56 @@ describe("touchesOverlap [X-UNDO-STACK, XR-02, XR-07, HTODAY-08, MORE-10]", () =
   it("never matches a toast that names nothing", () => {
     expect(touchesOverlap(undefined, ["meals:7"])).toBe(false);
     expect(touchesOverlap(["meals:7"], undefined)).toBe(false);
+  });
+});
+
+// D-050: one Undo toast or note at a time, replaced by the next toast and ended by the next change or page; warnings stay
+// above it until dismissed, each said once.
+describe("the toasts on screen [D-050]", () => {
+  const undo = (id: string, touches = [`wishlist_items:${id}`]): Toast => ({ id, message: `Removed ${id}`, type: "success", onUndo: () => {}, touches });
+  const note = (id: string): Toast => ({ id, message: "Already added", type: "success" });
+  const warning = (id: string, message = "You're offline. Nothing was saved.", extra: Partial<Toast> = {}): Toast => ({ id, message, type: "warning", ...extra });
+  const ids = (shown: Toast[]) => shown.map((t) => t.id);
+
+  it("a new Undo toast or note replaces the one on screen", () => {
+    expect(ids(withToast([undo("a")], undo("b")))).toEqual(["b"]);
+    expect(ids(withToast([undo("a")], note("n")))).toEqual(["n"]);
+    expect(ids(withToast([note("n")], undo("a")))).toEqual(["a"]);
+  });
+  it("a warning stacks above the Undo toast and keeps it", () => {
+    const shown = withToast([undo("a")], warning("w"));
+    expect(ids(shown)).toEqual(["w", "a"]);
+    expect(shown[1].onUndo).toBeTypeOf("function");
+    expect(ids(withToast(shown, undo("b")))).toEqual(["w", "b"]);
+  });
+  it("the same warning twice is on screen once, the newer one; other warnings stack", () => {
+    expect(ids(withToast([warning("w1"), undo("a")], warning("w2")))).toEqual(["w2", "a"]);
+    expect(ids(withToast([warning("w1")], warning("w2", "Failed to undo")))).toEqual(["w1", "w2"]);
+  });
+  it("a newer toast takes Undo and Retry from a warning about the same rows", () => {
+    const failed = warning("w", "Failed to undo", { onRetry: () => {}, touches: ["wishlist_items:1"] });
+    const shown = withToast([failed], undo("1"));
+    expect(ids(shown)).toEqual(["w", "1"]);
+    expect(shown[0].onRetry).toBeUndefined();
+    expect(withToast([failed], undo("2"))[0].onRetry).toBeTypeOf("function");
+  });
+  it("a warning about the rows of the Undo toast takes its Undo away", () => {
+    const shown = withToast([undo("1")], warning("w", "Failed to save", { touches: ["wishlist_items:1"] }));
+    expect(shown[1].onUndo).toBeUndefined();
+  });
+  it("a change with no toast ends the Undo toast and the note, and keeps the warnings", () => {
+    expect(ids(afterChange([warning("w"), undo("a")], ["todos:9"]))).toEqual(["w"]);
+    expect(ids(afterChange([note("n")], []))).toEqual([]);
+    const failed = warning("w", "Failed to undo", { onRetry: () => {}, touches: ["todos:9"] });
+    expect(afterChange([failed], ["todos:9"])[0].onRetry).toBeUndefined();
+    expect(afterChange([failed], ["todos:8"])[0].onRetry).toBeTypeOf("function");
+  });
+  it("leaving the page keeps only the warnings", () => {
+    expect(ids(afterLeaving([warning("w"), undo("a")]))).toEqual(["w"]);
+    expect(ids(afterLeaving([note("n")]))).toEqual([]);
+  });
+  it("only a note leaves on a timer", () => {
+    expect(sources["../app/components/toast.tsx"]).toContain("timed={!isWarning(t) && !t.onUndo}");
   });
 });
 
@@ -129,6 +179,25 @@ describe("every Undo toast in app/ names the rows it touches [D-040]", () => {
     };
     visit(source);
     expect(missing, "lines of toasts with an Undo and no touches").toEqual([]);
+  });
+});
+
+// conventions.md, Undo keys: a change that shows no toast says which rows it touched, so a warning's Retry about one of
+// them goes (D-050).
+describe("every changed() call in app/ names the rows it touches [D-050]", () => {
+  it.each(Object.entries(sources))("%s", (file, text) => {
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const bare: number[] = [];
+    const visit = (node: ts.Node) => {
+      if (ts.isCallExpression(node) && /(^|\.)changed$/.test(node.expression.getText(source))) {
+        const [arg] = node.arguments;
+        const empty = !arg || (ts.isArrayLiteralExpression(arg) && arg.elements.length === 0);
+        if (empty) bare.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+    expect(bare, "lines of changed() calls that name no rows").toEqual([]);
   });
 });
 

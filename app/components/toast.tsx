@@ -1,12 +1,18 @@
 "use client";
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { CheckIcon, CloseIcon } from "./icons";
 
 /** What an Undo is handed: the rows its toast touches, which a Retry of a failed restore keeps. */
 type UndoFrom = { touches?: string[] };
 
-interface Toast {
+/**
+ * A toast is one of three kinds (D-050): an Undo toast (it has `onUndo`), a warning (`type: "warning"`, with a Retry or
+ * none) or a note (neither: "Already added"). One Undo toast or note shows at a time, and neither of them nor a warning
+ * leaves on a timer, except a note, which leaves after `DURATION`.
+ */
+export interface Toast {
   id: string;
   message: string;
   type?: "success" | "warning";
@@ -30,6 +36,11 @@ interface Toast {
 
 interface ToastContextValue {
   showToast: (toast: Omit<Toast, "id">) => void;
+  /**
+   * Says a change was made that shows no toast (an add, a tick, a toggle, an edit in place: the screen shows it): the Undo
+   * toast or note on screen goes, and a toast that touches one of `touches` loses its Undo and Retry.
+   */
+  changed: (touches: string[]) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -40,6 +51,35 @@ export function touchesOverlap(a: string[] = [], b: string[] = []) {
   const table = (key: string) => key.split(":")[0];
   return a.some((x) => b.some((y) => x === y || ((x.endsWith(":*") || y.endsWith(":*")) && table(x) === table(y))));
 }
+
+const isWarning = (t: Pick<Toast, "type">) => t.type === "warning";
+
+/**
+ * The toasts on screen after a change that touched `touches`: the Undo toast and the note go (the next change ends them),
+ * and any toast left that touches one of the same rows loses its Undo and Retry, so an older Undo never writes over a
+ * newer change.
+ */
+export function afterChange(shown: Toast[], touches: string[] = []) {
+  return shown
+    .filter(isWarning)
+    .map((t) => (touchesOverlap(t.touches, touches) ? { ...t, onUndo: undefined, onRetry: undefined } : t));
+}
+
+/**
+ * The toasts on screen once `incoming` shows. A warning stays above the Undo toast and replaces only a warning that says
+ * the same; any other toast replaces the Undo toast or note on screen. The toasts are kept warnings first, so the Undo
+ * toast or note is the last one, nearest the thumb.
+ */
+export function withToast(shown: Toast[], incoming: Toast) {
+  if (!isWarning(incoming)) return [...afterChange(shown, incoming.touches), incoming];
+  const kept = shown
+    .filter((t) => !(isWarning(t) && t.message === incoming.message))
+    .map((t) => (touchesOverlap(t.touches, incoming.touches) ? { ...t, onUndo: undefined, onRetry: undefined } : t));
+  return [...kept.filter(isWarning), incoming, ...kept.filter((t) => !isWarning(t))];
+}
+
+/** The toasts on screen after leaving the page: only the warnings stay. */
+export const afterLeaving = (shown: Toast[]) => shown.filter(isWarning);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -52,10 +92,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     (toastData: Omit<Toast, "id">) => {
       const id = Math.random().toString(36).slice(2);
       const newToast: Toast = { ...toastData, id };
-      setToasts((prev) => [
-        ...prev.map((t) => (touchesOverlap(t.touches, newToast.touches) ? { ...t, onUndo: undefined, onRetry: undefined } : t)),
-        newToast,
-      ]);
+      setToasts((prev) => withToast(prev, newToast));
       toastData.saved?.then(
         (answer) => !succeeded(answer) && removeToast(id),
         () => removeToast(id),
@@ -64,15 +101,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [removeToast],
   );
 
+  const changed = useCallback((touches: string[]) => setToasts((prev) => afterChange(prev, touches)), []);
+
+  // Leaving the page ends its Undo toast and note; a warning stays until it is dismissed.
+  const pathname = usePathname();
+  const [shownOn, setShownOn] = useState(pathname);
+  if (shownOn !== pathname) {
+    setShownOn(pathname);
+    setToasts(afterLeaving);
+  }
+
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={{ showToast, changed }}>
       {children}
       {/* One status region for the whole stack, there before any toast, so each new toast is said once; not on each
           toast, as a region added with its text is not reliably read and one inside this region would be read twice.
           aria-atomic="false": status reads its whole content by default, which would repeat the older toasts. */}
       <div className="toast-container" role="status" aria-atomic="false">
         {toasts.map((t) => (
-          <ToastItem key={t.id} toast={t} onExpire={removeToast}>
+          <ToastItem key={t.id} toast={t} timed={!isWarning(t) && !t.onUndo} onExpire={removeToast}>
             <span className="toast-message">
               {t.type === "success" && <CheckIcon size={14} style={{ marginRight: "0.4rem", color: "var(--success)" }} />}
               {t.message}
@@ -119,17 +166,28 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-const DURATION = 5000; // how long a toast stays on screen
+const DURATION = 5000; // how long a note stays on screen
 const LINGER = 1500; // after the pointer or focus leaves, a nearly expired toast still stays this long
 
-/** Counts down its toast's time, paused while the mouse is over it or focus is inside it. */
-function ToastItem({ toast, onExpire, children }: { toast: Toast; onExpire: (id: string) => void; children: React.ReactNode }) {
+/** A toast on screen. A note (`timed`) counts down its time, paused while the mouse is over it or focus is inside it. */
+function ToastItem({
+  toast,
+  timed,
+  onExpire,
+  children,
+}: {
+  toast: Toast;
+  timed: boolean;
+  onExpire: (id: string) => void;
+  children: React.ReactNode;
+}) {
   const left = useRef(DURATION);
   const since = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef({ hover: false, focus: false });
 
   const sync = useCallback(() => {
+    if (!timed) return;
     const hold = held.current.hover || held.current.focus;
     if (hold && timer.current !== undefined) {
       clearTimeout(timer.current);
@@ -139,7 +197,7 @@ function ToastItem({ toast, onExpire, children }: { toast: Toast; onExpire: (id:
       since.current = Date.now();
       timer.current = setTimeout(() => onExpire(toast.id), left.current);
     }
-  }, [onExpire, toast.id]);
+  }, [onExpire, toast.id, timed]);
 
   useEffect(() => {
     sync();
@@ -173,6 +231,7 @@ export function useToast() {
   if (!context) {
     return {
       showToast: () => {},
+      changed: () => {},
     };
   }
   return context;
