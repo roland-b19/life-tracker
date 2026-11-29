@@ -62,16 +62,25 @@ export function HBars({ rows }: { rows: HBarRow[] }) {
 
 /**
  * A line and nothing else (no dots). A `null` value is a day with no entry: the line skips it, so a window of days
- * with few entries still draws; a single entry is a flat line across and none leaves the empty grid.
+ * with few entries still draws; a single entry is a flat line across and none leaves the empty grid. `bounds` fixes the
+ * value axis (a percent: 0 and 100) instead of fitting it to the values.
  */
-export function LineChart({ points, summary }: { points: { label: string; value: number | null; at?: number }[]; summary: string }) {
+export function LineChart({
+  points,
+  summary,
+  bounds,
+}: {
+  points: { label: string; value: number | null; at?: number }[];
+  summary: string;
+  bounds?: [number, number];
+}) {
   if (points.length < 2) return null;
   const w = 600;
   const height = 140;
   const pad = 8;
   const values = points.flatMap((p) => (p.value === null ? [] : [p.value]));
-  const lo = values.length ? Math.min(...values) : 0;
-  const hi = values.length ? Math.max(...values) : 0;
+  const lo = bounds ? bounds[0] : values.length ? Math.min(...values) : 0;
+  const hi = bounds ? bounds[1] : values.length ? Math.max(...values) : 0;
   const span = hi - lo || 1;
   // With a position per point (a day number), the gaps between points are drawn as long as they are; without, they are evenly spaced.
   const placed = points.every((p) => p.at !== undefined);
@@ -83,7 +92,7 @@ export function LineChart({ points, summary }: { points: { label: string; value:
   // One entry has nothing to connect to, so it is drawn across the whole plot.
   const line = known.length === 1 ? [{ x: pad, y: known[0].y }, { x: w - pad, y: known[0].y }] : known;
   const path = line.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
-  const ticks = !values.length ? [] : hi === lo ? [lo] : [hi, (hi + lo) / 2, lo];
+  const ticks = !values.length && !bounds ? [] : hi === lo ? [lo] : [hi, (hi + lo) / 2, lo];
   const grid = ticks.length ? ticks.map(y) : [pad, height / 2, height - pad];
   const fmt = (n: number) => formatAmount(n, 2); // the app's number format (D-037): "7,5", "101,55", "12.500"
   // The value axis is as wide as its longest label (the font is monospace), so the plot starts right after it

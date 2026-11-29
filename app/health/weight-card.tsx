@@ -11,7 +11,7 @@ import { deleteWeightAction, restoreWeightAction, saveWeightAction } from "@/act
 import { sevenDayAverage } from "@/lib/weight-stats";
 import { formatAmount } from "@/lib/number-format";
 import { WEIGHT_ENTRY_GONE } from "@/lib/rules";
-import { TrendChart } from "./trend-chart";
+import { TrendChart } from "../components/trend-chart";
 
 export type WeightEntry = { id: string; date: string; kilograms: string };
 
