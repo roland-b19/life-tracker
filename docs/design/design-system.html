@@ -249,6 +249,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .pane .hbar-val{color:var(--secondary);font-weight:600;font-variant-numeric:tabular-nums}
 .pane .line-path{stroke:var(--tint);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .pane .line-grid{stroke:var(--separator);stroke-width:1}
+.pane .line-goal{stroke:var(--secondary);stroke-width:1.5;stroke-dasharray:6 4}
 .pane .axis{font-size:11px;fill:var(--secondary)}
 .pane .macro-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
 .pane .macro-card{background:var(--surface-secondary);border-radius:.9rem;padding:.8rem;text-align:center;display:grid;gap:.3rem}
@@ -887,7 +888,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
       </div>
       <div class="hbar"><span>Chest</span><div class="hbar-track"><div class="hbar-fill" style="width:80%"></div></div><span class="hbar-val">12</span></div>
       <div class="hbar"><span>Back</span><div class="hbar-track"><div class="hbar-fill" style="width:55%"></div></div><span class="hbar-val">8</span></div>
-      <svg viewBox="0 0 300 110" width="100%" height="110" role="img" aria-label="line chart"><line class="line-grid" x1="28" x2="296" y1="20" y2="20"/><line class="line-grid" x1="28" x2="296" y1="55" y2="55"/><line class="line-grid" x1="28" x2="296" y1="90" y2="90"/><text class="axis" x="0" y="24">74</text><text class="axis" x="0" y="94">71</text><path class="line-path" d="M30 40 L80 52 L130 47 L180 66 L230 72 L294 80"/></svg>
+      <svg viewBox="0 0 300 110" width="100%" height="110" role="img" aria-label="line chart"><line class="line-grid" x1="28" x2="296" y1="20" y2="20"/><line class="line-grid" x1="28" x2="296" y1="55" y2="55"/><line class="line-grid" x1="28" x2="296" y1="90" y2="90"/><text class="axis" x="0" y="24">74</text><text class="axis" x="0" y="94">71</text><line class="line-goal" x1="28" x2="296" y1="46" y2="46"/><path class="line-path" d="M30 40 L80 52 L130 47 L180 66 L230 72 L294 80"/></svg>
     </div>
   </div></div>
 </section>

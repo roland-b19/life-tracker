@@ -11,7 +11,7 @@ import { addDays, formatDM } from "@/lib/format-date";
  * first, else the first), the window ends `today`, the server's day, so the server's and the browser's first render match
  * and the window moves with the page's refresh at midnight. `line` is an optional line under the chart that gets the
  * selected period; `bounds` fixes the value axis (a percent is 0 to 100) instead of fitting it to the values; `second` is a second series drawn
- * as a line over the first (Weight's trend).
+ * as a line over the first (Weight's trend); `goal` is a dashed line across at that value (Health's History).
  */
 export function TrendChart({
   noun,
@@ -21,6 +21,7 @@ export function TrendChart({
   entries,
   bounds,
   second,
+  goal,
   line,
 }: {
   noun: string;
@@ -30,6 +31,7 @@ export function TrendChart({
   entries: { date: string; value: number }[];
   bounds?: [number, number];
   second?: { date: string; value: number }[];
+  goal?: number;
   line?: (days: number) => ReactNode;
 }) {
   const [range, setRange] = useState(String(initial ?? days[0]));
@@ -45,7 +47,7 @@ export function TrendChart({
       <ChartControls>
         <Segmented label="Chart period" value={range} options={days.map((d) => ({ value: String(d), label: `${d}D` }))} onChange={setRange} />
       </ChartControls>
-      <LineChart points={points} summary={`${noun} over the last ${range} days`} bounds={bounds} />
+      <LineChart points={points} summary={`${noun} over the last ${range} days`} bounds={bounds} goal={goal} />
       {line?.(Number(range))}
     </>
   );

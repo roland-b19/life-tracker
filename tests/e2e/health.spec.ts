@@ -677,6 +677,51 @@ test("copy yesterday's meals adds them to today, and its Undo removes exactly th
   expect((await asOwner((db) => db.query("SELECT count(*) FROM meals WHERE user_id = $1 AND date = (now() AT TIME ZONE 'Europe/Bucharest')::date - 1", [user]))).rows).toEqual([{ count: "2" }]);
 });
 
+test("the History card shows on Today only, switches measure and period, and averages the days with a value [D-083]", async ({ signedInPage: page }) => {
+  // Past days written straight to the database: meals yesterday and 3 days ago, water and steps on the same two days.
+  const user = await signedInUserId(page);
+  await asOwner(async (db) => {
+    const day = (back: number) => `(now() AT TIME ZONE 'Europe/Bucharest')::date - ${back}`;
+    await db.query(`INSERT INTO meals (user_id, date, name, calories, protein, carbs, fat) VALUES ($1, ${day(1)}, 'Oats', 2000, 100, 1, 1), ($1, ${day(3)}, 'Rice', 1000, 40, 1, 1)`, [user]);
+    await db.query(`INSERT INTO daily_metrics (user_id, date, water_ml, steps) VALUES ($1, ${day(1)}, 2500, 12000), ($1, ${day(3)}, 3500, 8000)`, [user]);
+  });
+  await openHealth(page, "Today");
+  const history = page.getByRole("region", { name: "History" });
+  const measure = (name: string) => history.getByRole("tablist", { name: "History measure" }).getByRole("tab", { name, exact: true });
+  const period = (name: string) => history.getByRole("tablist", { name: "Chart period" }).getByRole("tab", { name, exact: true });
+  await expect(history).toBeVisible();
+  await expect(measure("Calories")).toHaveAttribute("aria-selected", "true");
+  await expect(period("30D")).toHaveAttribute("aria-selected", "true");
+
+  // Nothing eaten today is a gap: the average is that of the two days with meals (2000 and 1000), with no goal count.
+  await expect(history.getByText("Average over 30 days: 1.500 kcal")).toBeVisible();
+  await expect(history.getByText(/^Goal met on/)).toBeHidden();
+  // A meal today is a third day with a value, at once.
+  await addMeal(page);
+  await expect(history.getByText("Average over 30 days: 1.150 kcal")).toBeVisible();
+  await period("7D").click();
+  await expect(history.getByText("Average over 7 days: 1.150 kcal")).toBeVisible();
+
+  await measure("Protein").click();
+  await expect(history.getByText("Average over 7 days: 57 g")).toBeVisible(); // (100 + 40 + 30) / 3
+
+  // Water and steps: today is at 0, a gap, so the averages and the goal counts are over the two days (goals 3.000 ml, 10.000).
+  await measure("Water").click();
+  await expect(history.getByText("Average over 7 days: 3.000 ml")).toBeVisible();
+  await expect(history.getByText("Goal met on 1 of 2 days")).toBeVisible();
+  await measure("Steps").click();
+  await expect(history.getByText("Average over 7 days: 10.000")).toBeVisible();
+  await expect(history.getByText("Goal met on 1 of 2 days")).toBeVisible();
+  await period("90D").click();
+  await expect(history.getByText("Average over 90 days: 10.000")).toBeVisible();
+
+  // The measure is kept on this device after a reload; the card is not on Shopping.
+  await openHealth(page, "Today");
+  await expect(measure("Steps")).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: /^Shop(ping)?$/ }).click();
+  await expect(history).toBeHidden();
+});
+
 test("Save again after a lost answer logs the meal once [D-040]", async ({ signedInPage: page }) => {
   await openHealth(page, "Today");
   // A number no other meal test uses, to find this meal's write.

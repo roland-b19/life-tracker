@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   dailyMetrics,
@@ -29,6 +29,7 @@ import { ensureUserNutritionTargets } from "./food-seed";
 import type { CategoryChange } from "./categories";
 import { compareShopping } from "./check-order";
 import { addDays } from "./format-date";
+import { HISTORY_DAYS } from "./health-history";
 import { formatAmount, roundTo } from "./number-format";
 import { lockUser } from "./gym-seed";
 
@@ -219,10 +220,18 @@ export async function copyMeals(userId: string, fromDate: string, toDate: string
   });
 }
 
-/** How many meals a day holds: the page shows "Copy yesterday's meals" when yesterday has any. */
-export async function countMeals(userId: string, date: string) {
-  const [row] = await db.select({ count: count() }).from(meals).where(and(eq(meals.userId, userId), eq(meals.date, date)));
-  return row.count;
+/**
+ * The calories and protein eaten per day over the last 90 days up to `today`, newest first, in one query. A day with no
+ * meal has no row (a gap, not zero, D-050); only the read is bounded, every older meal stays in the table.
+ */
+export async function getDailyNutritionHistory(userId: string, today: string) {
+  const rows = await db
+    .select({ date: meals.date, calories: sql<string>`sum(${meals.calories})`, protein: sql<string>`sum(${meals.protein})` })
+    .from(meals)
+    .where(and(eq(meals.userId, userId), gte(meals.date, addDays(today, 1 - HISTORY_DAYS)), lte(meals.date, today)))
+    .groupBy(meals.date)
+    .orderBy(desc(meals.date));
+  return rows.map((r) => ({ date: r.date, calories: Number(r.calories), protein: Number(r.protein) }));
 }
 
 /**
@@ -255,14 +264,14 @@ export const updateDailySteps = (userId: string, date: string, steps?: ValueChan
   saveDayMetric(userId, date, "steps", steps, goal);
 
 /**
- * The days with water or steps logged in the last 7 days up to `today`, newest first. Only the read is bounded: every
- * older day stays in the table (D-050).
+ * The days with water or steps logged in the last 90 days up to `today`, newest first (the History card's reach; the
+ * cards' 7-day averages read the last 7 of them). Only the read is bounded: every older day stays in the table (D-050).
  */
 export async function getDailyMetricsHistory(userId: string, today: string) {
   return db
     .select({ date: dailyMetrics.date, waterMl: dailyMetrics.waterMl, steps: dailyMetrics.steps })
     .from(dailyMetrics)
-    .where(and(eq(dailyMetrics.userId, userId), gte(dailyMetrics.date, addDays(today, -6)), lte(dailyMetrics.date, today)))
+    .where(and(eq(dailyMetrics.userId, userId), gte(dailyMetrics.date, addDays(today, 1 - HISTORY_DAYS)), lte(dailyMetrics.date, today)))
     .orderBy(desc(dailyMetrics.date));
 }
 

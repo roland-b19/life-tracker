@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { appTime } from "@/lib/format-date";
+import { addDays, appTime } from "@/lib/format-date";
 import { formatAmount, formatNumber, NOT_WHOLE, roundTo } from "@/lib/number-format";
 import {
   CHANGED_ELSEWHERE,
@@ -22,6 +22,7 @@ import { undoWith, useToast } from "../components/toast";
 import { useOnce } from "../components/once";
 import { useServerState } from "../components/server-state";
 import { useDeviceState } from "../components/device-state";
+import { HistoryCard } from "./history-card";
 import { WeightCard, type WeightEntry } from "./weight-card";
 import { ShoppingTab, type ShoppingItemData } from "./shopping-tab";
 import { DeleteButton, EditButton, ListBox, useMoreDialog } from "../components/lists";
@@ -77,8 +78,10 @@ interface FoodClientProps {
   };
   /** The last 365 days of weigh-ins (the database keeps all of them). */
   initialWeights: WeightEntry[];
-  /** Water and steps of the last 7 days (today included), for the 7-day average. */
+  /** Water and steps of the last 90 days (today included): the last 7 give the 7-day average, all of them the History card (D-083). */
   weekMetrics: { date: string; waterMl: number; steps: number }[];
+  /** The calories and protein per day with a meal over the last 90 days, newest first. */
+  nutritionHistory: { date: string; calories: number; protein: number }[];
   initialShoppingList: ShoppingItemData[];
   /** The user's store sections in walking order, without the built-in "other". */
   shoppingCategories: string[];
@@ -135,6 +138,7 @@ export function FoodClient({
   initialSummary,
   initialWeights,
   weekMetrics,
+  nutritionHistory,
   initialShoppingList,
   shoppingCategories: initialCategories,
   shoppingUnits: initialUnits,
@@ -556,7 +560,7 @@ export function FoodClient({
   const stepsPct = pct(summary.metrics.steps, goals.steps);
   // Mean of the logged days of the last 7; today comes from the live total, so a tap shows at once.
   const weekAverage = (key: "waterMl" | "steps") => {
-    const logged = [...weekMetrics.filter((m) => m.date !== todayDate).map((m) => m[key]), summary.metrics[key]].filter((v) => v > 0);
+    const logged = [...weekMetrics.filter((m) => m.date !== todayDate && m.date >= addDays(todayDate, -6)).map((m) => m[key]), summary.metrics[key]].filter((v) => v > 0);
     return logged.length ? Math.round(logged.reduce((a, b) => a + b, 0) / logged.length) : null;
   };
   const average = (key: "waterMl" | "steps", unit: string) => {
@@ -630,6 +634,14 @@ export function FoodClient({
             </Card>
 
             <WeightCard today={todayDate} initial={initialWeights} />
+
+            <HistoryCard
+              today={todayDate}
+              nutrition={nutritionHistory}
+              metrics={weekMetrics}
+              live={{ meals: summary.meals.length > 0, calories: summary.totals.calories, protein: summary.totals.protein, waterMl: summary.metrics.waterMl, steps: summary.metrics.steps }}
+              goals={{ calories: goals.calories, protein: goals.proteinGrams, waterMl: goals.waterMl, steps: goals.steps }}
+            />
           </DashboardMain>
 
           <DashboardAside>

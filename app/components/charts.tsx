@@ -64,22 +64,25 @@ export function HBars({ rows }: { rows: HBarRow[] }) {
  * A line and nothing else (no dots). A `null` value is a day with no entry: the line skips it, so a window of days
  * with few entries still draws; a single entry is a flat line across and none leaves the empty grid. `bounds` fixes the
  * value axis (a percent: 0 and 100) instead of fitting it to the values. A point's `second` is a value of a second line
- * (the weight trend) over the first, with the same gaps and the same axis.
+ * (the weight trend) over the first, with the same gaps and the same axis. `goal` draws a dashed line across at that value
+ * (the value axis then reaches it).
  */
 export function LineChart({
   points,
   summary,
   bounds,
+  goal,
 }: {
   points: { label: string; value: number | null; second?: number | null; at?: number }[];
   summary: string;
   bounds?: [number, number];
+  goal?: number;
 }) {
   if (points.length < 2) return null;
   const w = 600;
   const height = 140;
   const pad = 8;
-  const values = points.flatMap((p) => [p.value, p.second ?? null].flatMap((v) => (v === null ? [] : [v])));
+  const values = [...points.flatMap((p) => [p.value, p.second ?? null].flatMap((v) => (v === null ? [] : [v]))), ...(goal === undefined ? [] : [goal])];
   const lo = bounds ? bounds[0] : values.length ? Math.min(...values) : 0;
   const hi = bounds ? bounds[1] : values.length ? Math.max(...values) : 0;
   const span = hi - lo || 1;
@@ -120,6 +123,7 @@ export function LineChart({
             <line key={g} x1="0" x2={w} y1={g} y2={g} className="line-grid" vectorEffect="non-scaling-stroke" />
           ))}
           {path && <path d={path} className="line-path" vectorEffect="non-scaling-stroke" />}
+          {goal !== undefined && <line x1="0" x2={w} y1={y(goal)} y2={y(goal)} className="line-goal" vectorEffect="non-scaling-stroke" />}
           {secondPath && <path d={secondPath} className="line-path line-path-second" vectorEffect="non-scaling-stroke" />}
         </svg>
       </div>

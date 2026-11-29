@@ -1902,6 +1902,13 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 /* The second line (the weight trend) over the first: --text, the app's other strong color, as it is not --tint */
 .line-path-second { stroke: var(--text); }
 
+/* A goal across a chart (Health's History): dashed and quiet, under the line */
+.line-goal {
+  stroke: var(--secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
 .line-axis {
   display: flex;
   justify-content: space-between;

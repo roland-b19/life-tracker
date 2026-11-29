@@ -33,7 +33,6 @@ import { dailyMetrics, weightEntries } from "@/db/schema";
 import {
   addShoppingItem,
   copyMeals,
-  countMeals,
   deleteMeal,
   getDailyFoodSummary,
   getNutritionTargets,
@@ -41,6 +40,7 @@ import {
   getShoppingCategories,
   getShoppingList,
   getDailyMetricsHistory,
+  getDailyNutritionHistory,
   getPastFoods,
   listWeightEntries,
   addMeal,
@@ -221,8 +221,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     succeeded(await addMealAction({ date: yesterday, name: "Oats", calories: 300, protein: 10.5, carbs: 50, fat: 5.2 }));
     succeeded(await addMealAction({ date: yesterday, name: "Salmon", calories: 500, protein: 40, carbs: 10, fat: 25, isEstimated: true }));
     await addMeal(userB, { date: yesterday, name: "Theirs", calories: 900, protein: 1, carbs: 1, fat: 1 });
-    expect(await countMeals(userA, yesterday)).toBe(2);
-    expect(await countMeals(userA, today)).toBe(0);
+    expect((await getDailyNutritionHistory(userA, today)).map((d) => d.date)).toEqual([yesterday]);
 
     const copied = succeeded(await copyYesterdayMealsAction()).meals;
     expect(copied.map((m) => [m.name, m.calories, m.protein, m.carbs, m.fat, m.isEstimated, m.date])).toEqual([
@@ -234,13 +233,30 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
     expect(copied.some((c) => original.some((o) => o.id === c.id))).toBe(false); // new ids
     expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(copied.map((m) => m.id));
     expect((await getDailyFoodSummary(userB, today)).meals).toEqual([]); // another user's meals are never copied in
-    expect(await countMeals(userB, today)).toBe(0);
 
     // The Undo removes exactly the copies, and a second copy then Undo of the first leaves the second.
     const second = succeeded(await copyYesterdayMealsAction()).meals;
     expect(succeeded(await deleteMealAction({ mealIds: copied.map((m) => m.id) })).deleted).toHaveLength(2);
     expect((await getDailyFoodSummary(userA, today)).meals.map((m) => m.id)).toEqual(second.map((m) => m.id));
     expect((await getDailyFoodSummary(userA, yesterday)).meals).toEqual(original);
+  });
+
+  it("sums calories and protein per day over the last 90 days, newest first, a day with no meal absent, each user's own only", async () => {
+    const today = toISODate();
+    const meal = (userId: string, date: string, calories: number, protein: number) => addMeal(userId, { date, name: "Food", calories, protein, carbs: 1, fat: 1 });
+    await meal(userA, today, 300, 10.5);
+    await meal(userA, today, 200, 4.3);
+    await meal(userA, addDays(today, -2), 700, 30);
+    await meal(userA, addDays(today, -89), 100, 1); // the oldest day of the window
+    await meal(userA, addDays(today, -90), 999, 99); // one day too old: stays in the table, not in the read
+    await meal(userB, today, 5000, 500);
+    expect(await getDailyNutritionHistory(userA, today)).toEqual([
+      { date: today, calories: 500, protein: 14.8 },
+      { date: addDays(today, -2), calories: 700, protein: 30 },
+      { date: addDays(today, -89), calories: 100, protein: 1 },
+    ]);
+    expect(await getDailyNutritionHistory(userB, today)).toEqual([{ date: today, calories: 5000, protein: 500 }]);
+    expect(await getDailyNutritionHistory(randomUUID(), today)).toEqual([]);
   });
 
   it("refuses to copy when yesterday has no meals, and a list delete is one refusal for a closed day", async () => {
@@ -1252,7 +1268,7 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
 
     it("keeps every day of water and steps, and the 7-day history reads only its window (D-050)", async () => {
       const today = toISODate();
-      const old = addDays(today, -30);
+      const old = addDays(today, -100);
       // Only today can be written through the page, so the old day is already in the table.
       await db.insert(dailyMetrics).values([
         { userId: userA, date: old, waterMl: 500, steps: 4000 },
@@ -1270,6 +1286,18 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect(kept).toMatchObject({ waterMl: 500, steps: 4000 });
       expect(await db.select().from(dailyMetrics).where(eq(dailyMetrics.userId, userB))).toHaveLength(2);
       expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([today]);
+    });
+
+    it("reads water and steps over the last 90 days, each user's own only", async () => {
+      const today = toISODate();
+      await db.insert(dailyMetrics).values([
+        { userId: userA, date: addDays(today, -89), waterMl: 1, steps: 1 },
+        { userId: userA, date: addDays(today, -90), waterMl: 2, steps: 2 },
+        { userId: userA, date: addDays(today, -7), waterMl: 3, steps: 3 },
+        { userId: userB, date: addDays(today, -7), waterMl: 4, steps: 4 },
+      ]);
+      expect((await getDailyMetricsHistory(userA, today)).map((r) => r.date)).toEqual([addDays(today, -7), addDays(today, -89)]);
+      expect((await getDailyMetricsHistory(userB, today)).map((r) => r.waterMl)).toEqual([4]);
     });
 
     it("keeps every weigh-in forever, and a page read can be bounded", async () => {
