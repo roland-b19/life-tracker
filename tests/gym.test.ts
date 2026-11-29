@@ -1896,7 +1896,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
           exercises: [{ id: "e1", name: "Bench", sets: [{ reps: 8, loadType: "kg", load: 40, plateKg: null, isPartial: false }, { reps: 7, loadType: "kg", load: 40, plateKg: null, isPartial: false }] }] },
       ];
       const open = { id: "s3", date: "2026-11-07", isDeload: false, splitDayId: "d", splitDayName: "Push",
-        sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5" }] };
+        sets: [{ exerciseId: "e2", setOrder: 1, reps: 10, loadType: "bodyweight_plus", loadValue: "0", extraKg: "12.5", isPartial: false }] };
       const sets = progressSets(history, open, new Map([["e2", "Dips"]]));
       expect(sets.map((s) => [s.date, s.setOrder, s.load])).toEqual([["2026-11-03", 1, 40], ["2026-11-03", 2, 40], ["2026-11-05", 1, 45], ["2026-11-07", 1, 12.5]]);
       expect(sets[2].isDeload).toBe(true);
@@ -1908,7 +1908,7 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
   describe("progress calculations", () => {
     const set = (date: string, load: number, reps: number, over: Partial<HistorySet> = {}): HistorySet => ({
       date, sessionId: "s", isDeload: false, dayId: "d", dayName: "Push", exerciseId: "e1", exerciseName: "Bench",
-      setOrder: 1, reps, loadType: "kg", load, plateKg: null, ...over,
+      setOrder: 1, reps, loadType: "kg", load, plateKg: null, isPartial: false, ...over,
     });
 
     it("finds the Sunday of a week (the week runs Sunday to Saturday)", () => {

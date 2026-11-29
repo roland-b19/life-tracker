@@ -2847,6 +2847,38 @@ test("a bodyweight exercise charts reps or added weight, and the progress contro
   await expect(added).toBeVisible();
 });
 
+// D-078: a kg exercise charts its heaviest load, its e1RM or its volume; the choice is kept on the device; a bodyweight
+// exercise has only its own Reps / Added weight switch.
+test("the Progress measure switch charts Heaviest, e1RM or Volume, is kept after a reload, and is hidden for bodyweight", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -14), exercise: EXERCISE, load: 50, reps: 8 },
+    { date: addDays(today, -7), exercise: EXERCISE, load: 60, reps: 5 },
+    { date: addDays(today, -7), exercise: PULL_UPS, loadType: "bodyweight", load: 5, reps: 8 },
+  ]);
+  const card = progress(page);
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: EXERCISE });
+  const measures = card.getByRole("tablist", { name: "Chart measure" });
+  await expect(measures.getByRole("tab", { name: "Heaviest" })).toHaveAttribute("aria-selected", "true");
+  await expect(card.getByRole("img", { name: "Heaviest load (kg) of each workout over the last 90 days" })).toBeVisible();
+
+  await measures.getByRole("tab", { name: "e1RM" }).click();
+  await expect(card.getByRole("img", { name: "Estimated one-rep max (kg) of each workout over the last 90 days" })).toBeVisible();
+  await measures.getByRole("tab", { name: "Volume" }).click();
+  await expect(card.getByRole("img", { name: "Volume (kg × reps) of each workout over the last 90 days" })).toBeVisible();
+
+  await openGym(page);
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: EXERCISE });
+  await expect(measures.getByRole("tab", { name: "Volume" })).toHaveAttribute("aria-selected", "true");
+  await expect(card.getByRole("img", { name: "Volume (kg × reps) of each workout over the last 90 days" })).toBeVisible();
+
+  // A bodyweight exercise keeps only its own switch, whatever measure was chosen.
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: PULL_UPS });
+  await expect(measures).toBeHidden();
+  await expect(card.getByRole("tablist", { name: "Bodyweight chart" })).toBeVisible();
+  await expect(card.getByRole("img", { name: "Most reps of each workout over the last 90 days" })).toBeVisible();
+});
+
 // D-047: History shows 10 workouts, and More opens all of them in a dialog drawn with the same rows, which open into
 // their sets there too. A row open in both lists names its details with an id of its own in each (no duplicate id;
 // axe does not look behind the open dialog, so the ids are checked here).

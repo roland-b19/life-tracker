@@ -81,13 +81,29 @@ function measured(s: HistorySet, measure: Measure, plates: PlateWeights): number
   return s.loadType === "bodyweight" ? null : setKg(s, plates);
 }
 
-/** An exercise's best of each training day in `measure` (`exerciseMeasure`), oldest first. Deload weeks are left out whole. */
-export function exerciseSeries(sets: HistorySet[], exerciseId: string, measure: Measure, { plates, deload }: ProgressRules) {
+/** What a kg or plate exercise's chart plots per workout (D-078): its heaviest load, its e1RM or its volume. */
+export type Stat = "heaviest" | "e1rm" | "volume";
+
+/** Epley's estimate of the one-rep max (D-078): load × (1 + reps / 30), only from sets of 1 to 12 reps. */
+const E1RM_MAX_REPS = 12;
+const epley = (load: number, reps: number) => roundTo(load * (1 + reps / 30), 2);
+
+/**
+ * An exercise's figure for each training day in `measure` (`exerciseMeasure`), oldest first: the best (`stat`
+ * "heaviest"), the best e1RM of the sets of 1 to 12 reps, Partial sets left out, or the volume (load × reps summed over
+ * the day's sets). e1RM and volume are for kg and plates only. Deload weeks are left out whole.
+ */
+export function exerciseSeries(sets: HistorySet[], exerciseId: string, measure: Measure, { plates, deload }: ProgressRules, stat: Stat = "heaviest") {
   const byDate = new Map<string, number>();
   for (const s of sets) {
     if (s.exerciseId !== exerciseId || inDeloadWeek(s.date, deload)) continue;
-    const value = measured(s, measure, plates);
-    if (value !== null) byDate.set(s.date, Math.max(byDate.get(s.date) ?? 0, value));
+    const load = measured(s, measure, plates);
+    if (load === null) continue;
+    const past = byDate.get(s.date) ?? 0;
+    if (stat === "volume") byDate.set(s.date, roundTo(past + load * s.reps, 2));
+    else if (stat === "e1rm") {
+      if (!s.isPartial && s.reps >= 1 && s.reps <= E1RM_MAX_REPS) byDate.set(s.date, Math.max(past, epley(load, s.reps)));
+    } else byDate.set(s.date, Math.max(past, load));
   }
   return [...byDate].map(([date, value]) => ({ date, value })); // sets arrive oldest first
 }
@@ -138,7 +154,7 @@ type OpenWorkout = {
   isDeload: boolean;
   splitDayId?: string | null;
   splitDayName?: string | null;
-  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; plateKg?: string | null; loadValue: string; extraKg: string }[];
+  sets: { exerciseId: string; setOrder: number; reps: number; loadType: string; plateKg?: string | null; loadValue: string; extraKg: string; isPartial: boolean }[];
 };
 
 /**
@@ -155,10 +171,10 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
     const { id: sessionId, date, isDeload } = open;
     const [dayId, dayName] = [open.splitDayId ?? null, open.splitDayName ?? null];
     for (const x of open.sets) {
-      const { exerciseId, setOrder, reps, loadType } = x;
+      const { exerciseId, setOrder, reps, loadType, isPartial } = x;
       const plateKg = x.plateKg == null ? null : Number(x.plateKg);
       const exerciseName = names.get(exerciseId) ?? "Exercise";
-      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, load: setLoad(loadType, x.loadValue, x.extraKg) });
+      sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, isPartial, load: setLoad(loadType, x.loadValue, x.extraKg) });
     }
   }
   return sets.sort((a, b) => a.date.localeCompare(b.date));

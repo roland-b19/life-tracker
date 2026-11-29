@@ -1108,4 +1108,6 @@ export interface HistorySet {
   load: number;
   /** What one plate weighed when a plate set was logged (D-054); null: it follows the exercise's current plate weight. */
   plateKg: number | null;
+  /** Logged as Partial reps at the end: it counts for no best (D-077) and no e1RM (D-078). */
+  isPartial: boolean;
 }
