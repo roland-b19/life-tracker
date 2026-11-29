@@ -55,4 +55,4 @@ Precondition: step 6 of [plans/tasks-history.md](tasks-history.md) is in `main` 
 - Delete this plan page when done (maintain-kb rule 4).
 
 ## Approval
-Status: draft
+Status: approved 2026-11-29
