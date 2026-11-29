@@ -1,68 +1,27 @@
 import { z } from "zod";
-import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, TWO_DECIMALS, twoDecimals, uuid, visible } from "./common";
+import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, uuid } from "./common";
 import { weekday } from "@/lib/format-date";
 import { MUSCLE_GROUP_KEYS } from "@/lib/gym-muscles";
-import { formatNumber } from "@/lib/number-format";
+import {
+  AT_MOST_LOAD,
+  AT_MOST_PLATE_KG,
+  DELOAD_ORDER,
+  EXERCISE_NAME_MIN,
+  GYM_LIMITS,
+  MIN_OVER_MAX,
+  MORE_THAN_ZERO,
+  NAME_REQUIRED,
+  NAME_TOO_SHORT,
+  NOT_NEGATIVE,
+  REPS_RANGE,
+  ROUTINE_RANGE,
+  sessionNoteValue,
+  TWO_DECIMALS,
+  twoDecimals,
+  visible,
+  ZERO_LOAD,
+} from "@/lib/rules";
 
-/**
- * The limits of a logged set, one plate's kg, the sets of one exercise in a workout, a set's and a workout's note, an exercise's name
- * and a day's name (the varchar(255), varchar(500), varchar(120) and varchar(100) columns), and a day's routine (target
- * sets and reps of each exercise), shared by the forms and the server.
- */
-export const GYM_LIMITS = {
-  reps: 200,
-  load: 1000,
-  extra: 300,
-  plateKg: 100,
-  sets: 50,
-  setNotes: 255,
-  sessionNotes: 500,
-  exerciseName: 120,
-  dayName: 100,
-  targetSets: 10,
-  targetReps: 100,
-} as const;
-/** The fewest characters of an exercise's name. */
-export const EXERCISE_NAME_MIN = 2;
-
-/** What a weight below zero answers, in the set form and on the server. */
-export const NOT_NEGATIVE = "Can't be negative";
-/** What a set's reps outside 1 to the limit, or not whole, answer, in the set form and on the server. */
-export const REPS_RANGE = `Reps must be a whole number from 1 to ${GYM_LIMITS.reps}`;
-/** What a set's weight above the limit answers, in the set form and on the server. */
-export const AT_MOST_LOAD = `Value can be at most ${formatNumber(GYM_LIMITS.load)}`;
-/** What a routine's target sets or reps outside their limits, or not whole, answer, in the day editor and on the server. */
-export const ROUTINE_RANGE = `Sets must be whole numbers from 1 to ${GYM_LIMITS.targetSets} and reps from 1 to ${GYM_LIMITS.targetReps}`;
-/** What a routine row whose min reps are above its max reps answers, in the day editor and on the server. */
-export const MIN_OVER_MAX = "Min reps must not exceed max reps";
-/** What a day's or an exercise's name with nothing visible answers, in the gym forms and on the server. */
-export const NAME_REQUIRED = "Name is required";
-/** What an exercise name shorter than the minimum answers, in the new exercise form and on the server. */
-export const NAME_TOO_SHORT = `The name must have at least ${EXERCISE_NAME_MIN} characters`;
-/** What a next deload week not after the last one answers, in the deload dialog and on the server. */
-export const DELOAD_ORDER = "The next deload must come after the last one";
-/** What a plate weight of 0 or less answers, in the plate weight form and on the server. */
-export const MORE_THAN_ZERO = "Must be more than 0";
-/** What a plate weight above the limit answers, in the plate weight form and on the server. */
-export const AT_MOST_PLATE_KG = `Must be at most ${GYM_LIMITS.plateKg}`;
-/** Why a kg or plates set with a value of 0 cannot be logged (a bodyweight set can), in the set form and on the server. */
-export const ZERO_LOAD = "Enter a value above 0, or pick BW";
-/**
- * What a change of a workout's notes answers when the stored notes are no longer the ones the screen showed (D-040): the
- * client then takes the server's notes as the ones its next save changes from.
- */
-export const NOTES_CHANGED = "These notes changed on another device. Check them and try again.";
-/** What a set, a Finish, a Pause or a Resume on a finished workout answers (D-039): it is history now. */
-export const WORKOUT_FINISHED = "This workout is already finished.";
-/** What a workout that is not the user's (or no longer there) answers: the same words whoever owns it. */
-export const WORKOUT_GONE = "Workout not found.";
-/**
- * What the page says when the workout in hand ended elsewhere (finished or cancelled on another device or in another
- * tab): seen on a refresh (D-034), or as the reason a write of it was refused (`WORKOUT_FINISHED`, `WORKOUT_GONE`).
- */
-export const WORKOUT_ENDED_ELSEWHERE = "This workout was finished or cancelled elsewhere.";
-/** What deleting a set that is no longer there answers: the client then has nothing to put back. */
-export const SET_GONE = "Set not found.";
 /** A set's weight: at least 0, at most `max` (answering `tooBig` above it), with at most two decimals. */
 const weight = (max: number, tooBig?: string) => z.number().min(0, NOT_NEGATIVE).max(max, tooBig).refine(twoDecimals, TWO_DECIMALS);
 
@@ -79,28 +38,20 @@ const note = (max: number) =>
     .nullish();
 
 /**
- * A workout's notes as the server saves them (trimmed; null when nothing visible is left). The notes field compares its
- * text with this too, so it sends nothing the server would answer with NOTHING_TO_SAVE.
+ * A workout's notes as the server saves them (trimmed; null when nothing visible is left), by `sessionNoteValue`, the
+ * rule the notes field applies too.
  */
-export const sessionNote = note(GYM_LIMITS.sessionNotes);
-
-/**
- * The spaces an exercise name collapses, as one regular expression for both sides: `exerciseNameKey` here and `nameKey`
- * in `src/lib/gym.ts`, which hands this same text to Postgres. A list, not `\s`: JavaScript's `\s` takes every Unicode
- * space and Postgres's takes a different set (not the no-break space), so the two would split one name into two.
- */
-export const NAME_SPACES = "[ \\t\\n\\v\\f\\r\\u00a0]+";
-
-/**
- * An exercise name as two names are compared: inner spaces collapsed, case and a trailing "." ignored, so "Bench  press",
- * "bench press." and "BENCH PRESS" are one name. The server compares the same way in SQL (`nameKey` in `src/lib/gym.ts`).
- */
-export const exerciseNameKey = (name: string) =>
-  name
-    .replace(new RegExp(NAME_SPACES, "g"), " ")
-    .replace(/^ | $/g, "")
-    .replace(/ ?\.$/, "")
-    .toLowerCase();
+export const sessionNote = z
+  .string()
+  .transform((text, ctx) => {
+    const result = sessionNoteValue(text);
+    if ("problem" in result) {
+      ctx.addIssue({ code: "custom", message: result.problem });
+      return z.NEVER;
+    }
+    return result.value;
+  })
+  .nullish();
 
 const setFields = z.object({
   // The device makes the id (D-040); Undo also sends the time and the set's number, to bring a deleted set back as it

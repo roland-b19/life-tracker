@@ -1,41 +1,26 @@
 import { z } from "zod";
 import { categorySchema } from "./categories";
 import { toISODate } from "@/lib/format-date";
-import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, TWO_DECIMALS, twoDecimals, uuid, visible } from "./common";
-import { formatNumber, roundTo } from "@/lib/number-format";
+import { GOAL_RANGES, MAX_CLEARED, MAX_STEPS, MAX_WATER_ML, mealAmountProblem, mealHasValue, twoDecimals, TWO_DECIMALS, visible } from "@/lib/rules";
+import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, uuid } from "./common";
 
-/** One day of water holds at most this much; quick taps and totals stop here. */
-export const MAX_WATER_ML = 20000;
-/** The most steps a day (or a step goal) can hold: the log and the goal share one limit. */
-export const MAX_STEPS = 200000;
-/** The most one meal can hold; the Health form checks them through `mealAmounts` before it saves. */
-export const MEAL_LIMITS = { calories: 10000, macroGrams: 1000 } as const;
-export const MEAL_CALORIES_TOO_HIGH = `Calories must be ${formatNumber(MEAL_LIMITS.calories)} or less`;
-export const MEAL_MACROS_TOO_HIGH = `Protein, carbs and fat must each be ${formatNumber(MEAL_LIMITS.macroGrams)} g or less`;
-export const MEAL_CALORIES_NEGATIVE = "Calories can't be negative";
-export const MEAL_MACROS_NEGATIVE = "Protein, carbs and fat can't be negative";
-const macroGrams = z.number().min(0, MEAL_MACROS_NEGATIVE).max(MEAL_LIMITS.macroGrams, MEAL_MACROS_TOO_HIGH);
+/** One amount of a meal, checked with `mealAmountProblem` (src/lib/rules.ts), the rule the Health form checks too. */
+const mealAmount = (field: Parameters<typeof mealAmountProblem>[0]) =>
+  z.number().superRefine((value, ctx) => {
+    const message = mealAmountProblem(field, value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  });
 
 const mealFields = z.object({
   date: isoDate,
   // The manual form has no name field (meals are not listed any more); the assistant still names its own.
   name: z.string().trim().min(1).max(120).refine(visible, "Name is required").default("Meal"),
-  calories: z.number().int().min(0, MEAL_CALORIES_NEGATIVE).max(MEAL_LIMITS.calories, MEAL_CALORIES_TOO_HIGH),
-  protein: macroGrams,
-  carbs: macroGrams,
-  fat: macroGrams,
+  calories: mealAmount("calories"),
+  protein: mealAmount("protein"),
+  carbs: mealAmount("carbs"),
+  fat: mealAmount("fat"),
   isEstimated: z.boolean().default(false).optional(),
 });
-
-/**
- * Whether a meal holds anything once stored: its calories, or a macro that is not 0 at the one decimal the table keeps
- * (0.04 g is stored as 0.0). The form's Save asks the same, so the page and the server never disagree.
- */
-export const mealHasValue = (meal: { calories: number; protein: number; carbs: number; fat: number }) =>
-  meal.calories > 0 || [meal.protein, meal.carbs, meal.fat].some((grams) => roundTo(grams, 1) > 0);
-
-/** A meal's amounts alone: the Health meal form checks them with this before it saves, in the server's words. */
-export const mealAmounts = mealFields.pick({ calories: true, protein: true, carbs: true, fat: true });
 
 export const addMealSchema = mealFields.extend({ id: newId }).refine(mealHasValue, "Enter calories or a macro above 0");
 
@@ -63,15 +48,6 @@ export const saveWeightSchema = z
 /** Undo of a delete: the same weigh-in, under its old id. */
 export const restoreWeightSchema = saveWeightSchema.omit({ from: true }).extend({ id: uuid });
 
-/** The range each daily goal can take; the Health forms check the same ranges before they save. */
-export const GOAL_RANGES = {
-  calories: { min: 500, max: 10000 },
-  proteinGrams: { min: 20, max: 500 },
-  carbsGrams: { min: 0, max: 1000 },
-  fatGrams: { min: 0, max: 400 },
-  waterMl: { min: 500, max: 15000 },
-  steps: { min: 1000, max: MAX_STEPS },
-} as const;
 const goal = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max);
 const targetFields = {
   calories: goal(GOAL_RANGES.calories),
@@ -85,9 +61,6 @@ const anySet = (values: unknown[]) => values.some((value) => value !== undefined
 
 /** The answer for a meal written into a day older than yesterday: older days are history. */
 export const ONLY_TODAY_AND_YESTERDAY = "Only today and yesterday can be changed.";
-
-/** The answer when a stored number is no longer the one the screen showed: another device changed it first. */
-export const CHANGED_ELSEWHERE = "This changed on another device. Check the new value and try again.";
 
 /**
  * One number an edit changes: the value the screen showed (`from`) and the new one (`to`). The server writes `to` only
@@ -118,16 +91,6 @@ export const updateStepsSchema = z
 export const MAX_SHOPPING_AMOUNT = 1000;
 /** How many names each of the two shopping lists (categories, units) holds at most. */
 export const MAX_SHOPPING_NAMES = 200;
-/** The most items one Clear bought takes off the list, and its Undo puts back, at once. */
-export const MAX_CLEARED = 5000;
-/** The answer to an edit of an item that has left the list (deleted on another device): the form closes. */
-export const SHOPPING_ITEM_GONE = "This item is no longer on the list.";
-/**
- * The answer to a delete of a weigh-in that is no longer there (deleted on another device, or not the user's): the one
- * refusal the weight card counts as done, like SHOPPING_ITEM_GONE on the shopping list.
- */
-export const WEIGHT_ENTRY_GONE = "This weigh-in was already deleted.";
-
 const shoppingAmount = z.number().min(0.01).max(MAX_SHOPPING_AMOUNT).refine(twoDecimals, TWO_DECIMALS);
 const shoppingItemFields = z.object({
   name: z.string().trim().min(1).max(120).refine(visible, "Name is required"),

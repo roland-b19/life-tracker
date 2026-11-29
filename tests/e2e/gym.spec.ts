@@ -1,6 +1,14 @@
-import { NOTHING_TO_SAVE, TWO_DECIMALS } from "../../src/lib/validations/common";
-import { alreadyExists } from "../../src/lib/validations/result";
-import { GYM_LIMITS, NOTES_CHANGED, WORKOUT_ENDED_ELSEWHERE, WORKOUT_FINISHED, WORKOUT_GONE, ZERO_LOAD } from "../../src/lib/validations/gym";
+import { NOTHING_TO_SAVE } from "../../src/lib/validations/common";
+import {
+  alreadyExists,
+  GYM_LIMITS,
+  NOTES_CHANGED,
+  TWO_DECIMALS,
+  WORKOUT_ENDED_ELSEWHERE,
+  WORKOUT_FINISHED,
+  WORKOUT_GONE,
+  ZERO_LOAD,
+} from "../../src/lib/rules";
 import { randomUUID } from "node:crypto";
 import { seedUpperLowerSplit } from "../split-fixture";
 import { expect, type Browser, type Locator, type Page, type Request } from "@playwright/test";

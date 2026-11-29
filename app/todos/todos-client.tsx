@@ -23,7 +23,8 @@ import {
   updateTodoAction,
 } from "@/actions/todos";
 import type { TodoItem } from "@/lib/todos";
-import { TODO_GONE, type TodoSpace } from "@/lib/validations/todos";
+import type { TodoSpace } from "@/lib/validations/todos";
+import { TODO_GONE } from "@/lib/rules";
 import { blockPlacements, compareTodos } from "@/lib/todo-order";
 
 type TaskTab = "daily" | "one-day";

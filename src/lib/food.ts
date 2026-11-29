@@ -9,23 +9,8 @@ import {
   shoppingUnits,
   weightEntries,
 } from "@/db/schema";
-import {
-  AddShoppingItemInput,
-  AddMealInput,
-  SaveWeightInput,
-  RestoreMealInput,
-  RestoreWeightInput,
-  UnmergeShoppingItemInput,
-  UpdateShoppingItemInput,
-  UpdateNutritionTargetsInput,
-  CHANGED_ELSEWHERE,
-  MAX_SHOPPING_AMOUNT,
-  MAX_SHOPPING_NAMES,
-  SHOPPING_ITEM_GONE,
-  WEIGHT_ENTRY_GONE,
-  type RevertShoppingCategoryInput,
-  type ValueChange,
-} from "./validations/food";
+import { AddShoppingItemInput, AddMealInput, SaveWeightInput, RestoreMealInput, RestoreWeightInput, UnmergeShoppingItemInput, UpdateShoppingItemInput, UpdateNutritionTargetsInput, MAX_SHOPPING_AMOUNT, MAX_SHOPPING_NAMES, type RevertShoppingCategoryInput, type ValueChange } from "./validations/food";
+import { CHANGED_ELSEWHERE, SHOPPING_ITEM_GONE, WEIGHT_ENTRY_GONE } from "./rules";
 import { changedSince, Refusal } from "./validations/result";
 import { ensureUserNutritionTargets } from "./food-seed";
 import type { CategoryChange } from "./categories";

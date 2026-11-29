@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { categorySchema } from "./categories";
 import { addDays, toISODate } from "@/lib/format-date";
-import { FUTURE_DATE, isoDate, newId, uuid, visible } from "./common";
+import { FUTURE_DATE, isoDate, newId, uuid } from "./common";
+import { visible } from "@/lib/rules";
 
 const todoSpaceSchema = z.enum(["personal", "business"]);
 // "none" for a one-off task, "daily" for a repeating one.
@@ -68,9 +69,6 @@ export const updateTodoSchema = z.object({
 });
 
 export const deleteTodoSchema = z.object({ id: uuid });
-
-/** The refusal of a change to a task that is gone (deleted on another device); the page closes its edit form on it. */
-export const TODO_GONE = "This task no longer exists.";
 
 export const pushSubscriptionSchema = z.object({
   // https only: the push sender (Azure) will call this address, so it must not be http or any other scheme.

@@ -1,14 +1,7 @@
 "use client";
 
-import {
-  NOTES_CHANGED,
-  SET_GONE,
-  sessionNote,
-  WORKOUT_ENDED_ELSEWHERE,
-  WORKOUT_FINISHED,
-  WORKOUT_GONE,
-  type RestoreSessionInput,
-} from "@/lib/validations/gym";
+import type { RestoreSessionInput } from "@/lib/validations/gym";
+import { NOTES_CHANGED, SET_GONE, WORKOUT_ENDED_ELSEWHERE, WORKOUT_FINISHED, WORKOUT_GONE, sessionNoteValue } from "@/lib/rules";
 import type { Answer } from "@/lib/validations/result";
 import { useEffect, useRef, useState } from "react";
 import { useOnce } from "../components/once";
@@ -391,8 +384,8 @@ export function useWorkout({
       if (live.current?.id !== session.id) return false;
       const from = savedNotes.current;
       // Compared as the server saves it (trimmed, invisible-only is none); too long text goes, for the server's reason.
-      const to = sessionNote.safeParse(text);
-      if (to.success && (to.data ?? "") === from) return true;
+      const to = sessionNoteValue(text);
+      if ("value" in to && (to.value ?? "") === from) return true;
       const res = await saveSessionNotesAction({ id: session.id, notes: { from: from || null, to: text } }).catch(() => null);
       notesAnswered(res);
       if (!res?.success) {

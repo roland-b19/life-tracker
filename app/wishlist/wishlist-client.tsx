@@ -1,8 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { visible } from "@/lib/validations/common";
-import { WISHLIST_ITEM_GONE } from "@/lib/validations/wishlist";
+import { visible, WISHLIST_ITEM_GONE } from "@/lib/rules";
 import { linkOf } from "@/lib/link";
 import { formatNumber, roundTo } from "@/lib/number-format";
 import { AnimatedNumber } from "../components/animated-number";

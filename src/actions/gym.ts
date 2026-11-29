@@ -3,23 +3,8 @@
 import { requireUser } from "@/server/auth";
 import { addDays, toISODate } from "@/lib/format-date";
 import { uuid } from "@/lib/validations/common";
-import {
-  addCustomExerciseSchema,
-  restoreCustomExerciseSchema,
-  customExerciseWithIdSchema,
-  addSessionSchema,
-  finishSessionSchema,
-  addSetSchema,
-  restoreDeloadWeeksSchema,
-  restoreSessionSchema,
-  saveDeloadWeeksSchema,
-  savePlateWeightSchema,
-  saveSessionNotesSchema,
-  saveSplitDaySchema,
-  sessionIdSchema,
-  SET_GONE,
-  WORKOUT_GONE,
-} from "@/lib/validations/gym";
+import { addCustomExerciseSchema, restoreCustomExerciseSchema, customExerciseWithIdSchema, addSessionSchema, finishSessionSchema, addSetSchema, restoreDeloadWeeksSchema, restoreSessionSchema, saveDeloadWeeksSchema, savePlateWeightSchema, saveSessionNotesSchema, saveSplitDaySchema, sessionIdSchema } from "@/lib/validations/gym";
+import { SET_GONE, WORKOUT_GONE } from "@/lib/rules";
 import { Refusal, respond } from "@/lib/validations/result";
 import {
   cancelWorkoutSession,

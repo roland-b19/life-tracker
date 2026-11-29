@@ -3,16 +3,8 @@
 import { useRef, useState } from "react";
 import { appTime } from "@/lib/format-date";
 import { formatAmount, formatNumber, NOT_WHOLE, roundTo } from "@/lib/number-format";
-import { visible } from "@/lib/validations/common";
-import {
-  CHANGED_ELSEWHERE,
-  GOAL_RANGES,
-  MAX_STEPS,
-  MAX_WATER_ML,
-  mealAmounts,
-  mealHasValue,
-  type ValueChange,
-} from "@/lib/validations/food";
+import { CHANGED_ELSEWHERE, GOAL_RANGES, MAX_STEPS, MAX_WATER_ML, mealAmountsProblem, mealHasValue, visible } from "@/lib/rules";
+import type { ValueChange } from "@/lib/validations/food";
 import { AddButton, BigNumber, Card, Dashboard, DashboardAside, DashboardMain, EmptyNote, Field, FieldPair, FormModal, type FormOpening, Page, ProgressBar, SmallButton, Toolbar } from "../components/blocks";
 import { changedFields, refusal, valuesOf } from "../components/forms";
 import { AnimatedNumber } from "../components/animated-number";
@@ -279,8 +271,8 @@ export function FoodClient({
   async function handleLogMeal(e: React.FormEvent, { id, stillOpen }: FormOpening) {
     e.preventDefault();
     if (!mealHasValue(entered)) return;
-    // The server's own check, so the form refuses with its limits and words, in its order.
-    const problem = mealAmounts.safeParse(entered).error?.issues[0]?.message;
+    // The server's own check (the same function), so the form refuses with its limits and words, in its order.
+    const problem = mealAmountsProblem(entered);
     if (problem) return setErrorMsg(problem);
 
     setErrorMsg("");
