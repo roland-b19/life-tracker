@@ -197,9 +197,15 @@ describe("toCsv", () => {
     expect(toCsv([{ a: "one\ntwo" }, { a: "one\r\ntwo" }], cols)).toBe('a,b\r\n"one\ntwo",x\r\n"one\r\ntwo",x\r\n');
   });
 
+  it("leaves numeric text such as -3.2 alone and still guards other text that starts with - or +", () => {
+    expect(toCsv([{ a: "-3.2" }, { a: "+1" }, { a: "12.50" }, { a: "-5% yogurt" }, { a: "-3.2.1" }, { a: "-" }], cols)).toBe(
+      "a,b\r\n-3.2,x\r\n'+1,x\r\n12.50,x\r\n'-5% yogurt,x\r\n'-3.2.1,x\r\n'-,x\r\n",
+    );
+  });
+
   it("neutralises a leading =, +, - or @ so a spreadsheet never runs it as a formula", () => {
-    expect(toCsv([{ a: "=SUM(A1)" }, { a: "+1" }, { a: "-1" }, { a: "@cmd" }, { a: "a=b" }], cols)).toBe(
-      "a,b\r\n'=SUM(A1),x\r\n'+1,x\r\n'-1,x\r\n'@cmd,x\r\na=b,x\r\n",
+    expect(toCsv([{ a: "=SUM(A1)" }, { a: "+1" }, { a: "-1+2" }, { a: "@cmd" }, { a: "a=b" }], cols)).toBe(
+      "a,b\r\n'=SUM(A1),x\r\n'+1,x\r\n'-1+2,x\r\n'@cmd,x\r\na=b,x\r\n",
     );
     // A neutralised cell that also needs quoting is both.
     expect(toCsv([{ a: '=HYPERLINK("x","y")' }], cols)).toBe('a,b\r\n"\'=HYPERLINK(""x"",""y"")",x\r\n');

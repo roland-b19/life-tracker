@@ -51,16 +51,18 @@ export interface CsvColumn<Row> {
 
 // A spreadsheet runs a cell that starts with one of these as a formula; a tab or a carriage return can hide one too.
 const FORMULA_START = /^[=+\-@\t\r]/;
+// A number the database returns as text (numeric columns, "-3.2") is data, not a formula: it stays as it is.
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 function csvField(cell: Cell): string {
   if (cell === null || cell === undefined) return "";
   if (typeof cell === "boolean") return cell ? "true" : "false";
   if (typeof cell === "number") return String(cell);
-  const text = FORMULA_START.test(cell) ? `'${cell}` : cell;
+  const text = FORMULA_START.test(cell) && !PLAIN_NUMBER.test(cell) ? `'${cell}` : cell;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-/** A CSV text (RFC 4180, lines end in CRLF): a header row, then one row per record. Text is quoted when needed and a leading `=`, `+`, `-` or `@` is neutralised with a `'`. */
+/** A CSV text (RFC 4180, lines end in CRLF): a header row, then one row per record. Text is quoted when needed and a leading `=`, `+`, `-` or `@` is neutralised with a `'` (a plain number such as "-3.2" is left as it is). */
 export function toCsv<Row>(rows: readonly Row[], columns: readonly CsvColumn<Row>[]): string {
   const lines = [columns.map((c) => csvField(c.header)).join(",")];
   for (const row of rows) lines.push(columns.map((c) => csvField(c.get(row))).join(","));

@@ -84,7 +84,7 @@ import { canLog, emptyInput, inputProblem, outlierBest, type SetInput } from "..
 import { plateKgProblem } from "../app/gym/progress-panel";
 import { dayProblem, exerciseNameProblem } from "../app/gym/day-editor";
 import { deloadProblem } from "../app/gym/deload-card";
-import { setText } from "../app/gym/types";
+import { setText, withChange } from "../app/gym/types";
 import { resetDb } from "./db";
 import { seedUpperLowerSplit } from "./split-fixture";
 import { db } from "@/server/db";
@@ -1293,6 +1293,21 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       await admin.query("UPDATE workout_sessions SET split_day_id = NULL WHERE id = $1", [session.id]); // an older workout has no day
       const [any] = await getExercises(userA);
       expect(await moveExerciseLaterAction(target(session.id, any.id))).toEqual(refused(NOT_IN_ROUTINE));
+    });
+
+    it("keeps the order of the moves when a moved exercise is swapped: the entry is replaced where it is", () => {
+      const sub = { exerciseId: "x", exerciseName: "X", muscleGroup: "chest", equipmentType: "cable" };
+      let changes = withChange([], "a", (c) => ({ ...c, moved: true }));
+      changes = withChange(changes, "b", (c) => ({ ...c, moved: true }));
+      changes = withChange(changes, "a", (c) => ({ ...c, swap: sub }));
+      expect(changes.map((c) => c.exerciseId)).toEqual(["a", "b"]);
+      expect(changes[0]).toMatchObject({ moved: true, swap: sub });
+      changes = withChange(changes, "a", (c) => ({ ...c, swap: null, moved: false }));
+      expect(changes.map((c) => c.exerciseId)).toEqual(["b"]);
+      expect(withChange(changes, "c", (c) => c)).toEqual(changes); // nothing changed: no entry
+      const swapped = withChange([], "a", (c) => ({ ...c, swap: sub }));
+      const later = withChange(withChange(swapped, "b", (c) => ({ ...c, moved: true })), "a", (c) => ({ ...c, moved: true }));
+      expect(later.map((c) => c.exerciseId)).toEqual(["b", "a"]); // a swapped one sent Later now goes last, like the server's new moved_at
     });
 
     it("lists the day with each swap in the slot's place and its target, the original's sets under it, and the moved at the end", async () => {
