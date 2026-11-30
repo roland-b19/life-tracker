@@ -19,7 +19,7 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 - `src/db/schema.ts`: Drizzle schema; migrations in `drizzle/0000..0037`.
 - `worker/`: own `package.json` and Dockerfile; its deps stay out of the web app (tested).
 - `infra/main.bicep`, `scripts/azure-*.sh`: the Azure course setup, deployed only on request.
-- `scripts/backup-now.sh`, `scripts/import-personal.cjs`: manual owner tools with no npm script or caller (D-008). `scripts/import-personal.cjs` loads the owner's wishlist and tasks from the gitignored `.local/personal-data.json`; it writes SQL by hand, so it must follow every schema change to `wishlist_items`, `todos` and `item_categories`.
+- `scripts/backup-now.sh`, `scripts/import-personal.cjs`, `scripts/purge-history.cjs`: manual owner tools with no npm script or caller (D-008, D-091). `scripts/purge-history.cjs` clears the history before a day and every account but the ones kept; `tests/purge-history.test.ts` runs it against the test database and fails when a table is not listed in it, so a new table must be added to the script. `scripts/import-personal.cjs` loads the owner's wishlist and tasks from the gitignored `.local/personal-data.json`; it writes SQL by hand, so it must follow every schema change to `wishlist_items`, `todos` and `item_categories`.
 
 ## How they connect
 - **Read:** a page calls `requirePageUser("/<route>")` (`src/server/auth.ts`, D-011), which redirects to `/signin?next=/<route>` without a user (every signed-in page passes its own route) and returns `{ id, name }`, then reads through `src/lib` (often `Promise.all`) and passes initial data to the client component.
