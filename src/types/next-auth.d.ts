@@ -12,3 +12,12 @@ declare module "next-auth" {
     };
   }
 }
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    /** GitHub variant: the numeric id, rechecked against `OWNER_ALLOWLIST` on every session read. */
+    githubId?: string;
+    /** Azure variant: the Entra object id (`oid` claim), rechecked the same way. */
+    entraOid?: string;
+  }
+}

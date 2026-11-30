@@ -40,6 +40,19 @@ if [[ "$db_host" != "$expected_db_host" ]]; then
   exit 1
 fi
 
+# The app refuses every sign-in without an owner allowlist (Entra object ids, comma-separated).
+owner_allowlist="${OWNER_ALLOWLIST:-$(az ad signed-in-user show --query id -o tsv)}"
+# The az default is the object id in the az login tenant: it only fits the app when that is the app's tenant, otherwise it would lock the owner out.
+if [[ -z "${OWNER_ALLOWLIST:-}" && "$(az account show --query tenantId -o tsv)" != "$AUTH_AZURE_TENANT_ID" ]]; then
+  echo "The az login tenant differs from AUTH_AZURE_TENANT_ID: export OWNER_ALLOWLIST with the owner's object id in the app's tenant." >&2
+  exit 1
+fi
+guid_re='[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+if [[ ! "$owner_allowlist" =~ ^${guid_re}(,${guid_re})*$ ]]; then
+  echo "OWNER_ALLOWLIST must be one or more comma-separated Entra object ids (GUIDs); got: '$owner_allowlist'" >&2
+  exit 1
+fi
+
 db_admin_login="${DB_ADMIN_LOGIN:-ltadmin}"
 postgres_sku="${POSTGRES_SKU:-Standard_B1ms}"
 owner_email="${OWNER_EMAIL:-$(az account show --query user.name -o tsv)}"
@@ -47,8 +60,6 @@ resource_group="life-tracker-$environment"
 
 loc_suffix=$(echo "$location" | cut -c1-2)
 acr_name="lifetracker${environment}${loc_suffix}acr"
-run_suffix=$(date +%s | tail -c 5)
-kv_name="lt${environment}${loc_suffix}kv${run_suffix}"
 acr_login_server="${acr_name}.azurecr.io"
 acr_image="$acr_login_server/life-tracker"
 acr_worker_image="$acr_login_server/life-tracker-worker"
@@ -61,6 +72,20 @@ az group create \
   --location "$location" \
   --tags project=life-tracker env="$environment" owner="$owner_email" \
   --output none
+
+# A rerun cannot change the Postgres major version (a major upgrade is not done by redeploying).
+existing_pg_version=$(az postgres flexible-server show --name "lifetracker${environment//-/}pg" --resource-group "$resource_group" --query version -o tsv 2>/dev/null || true)
+if [[ -n "$existing_pg_version" && "$existing_pg_version" != "17" ]]; then
+  echo "The Postgres server of $environment runs version $existing_pg_version, not 17. Tear the environment down first: ./scripts/azure-teardown.sh $environment DELETE" >&2
+  exit 1
+fi
+
+# A deleted vault holds its name for 90 days, so a first run gets a new suffixed name. A rerun reuses the vault the env's group already holds, so the private endpoint, DNS and role names stay the same.
+kv_name=$(az keyvault list --resource-group "$resource_group" --query "[?starts_with(name, 'lt${environment}${loc_suffix}kv')].name | [0]" -o tsv)
+if [[ -z "$kv_name" ]]; then
+  run_suffix=$(date +%s | tail -c 5)
+  kv_name="lt${environment}${loc_suffix}kv${run_suffix}"
+fi
 
 echo "Running what-if preview for $resource_group in $location..."
 az deployment group what-if \
@@ -79,6 +104,7 @@ az deployment group what-if \
     authAzureTenantId="$AUTH_AZURE_TENANT_ID" \
     authAzureClientId="$AUTH_AZURE_CLIENT_ID" \
     authIssuer="$AUTH_ISSUER" \
+    ownerAllowlist="$owner_allowlist" \
     postgresSku="$postgres_sku" \
     registryName="$acr_name" \
     keyVaultName="$kv_name" \
@@ -104,7 +130,17 @@ if ! az acr show --name "$acr_name" --resource-group "$resource_group" --output 
     --sku Premium \
     --tags project=life-tracker env="$environment" owner="$owner_email" \
     --output none
+else
+  # A rerun after Bicep locked the registry (publicNetworkAccess Disabled): open it for the push only, as the first run has it. The registry has no networkRuleSet, so its default action stays Allow. Bicep locks it again below.
+  az acr update \
+    --name "$acr_name" \
+    --resource-group "$resource_group" \
+    --public-network-enabled true \
+    --output none
 fi
+
+# Whatever happens next (failed push, failed Bicep, success), leave the registry locked again.
+trap 'az acr update --name "$acr_name" --resource-group "$resource_group" --public-network-enabled false --output none || true' EXIT
 
 echo "Authenticating to ACR: $acr_login_server"
 auth_ok=false
@@ -178,6 +214,7 @@ az deployment group create \
     authAzureTenantId="$AUTH_AZURE_TENANT_ID" \
     authAzureClientId="$AUTH_AZURE_CLIENT_ID" \
     authIssuer="$AUTH_ISSUER" \
+    ownerAllowlist="$owner_allowlist" \
     postgresSku="$postgres_sku" \
     registryName="$acr_name" \
     keyVaultName="$kv_name" \
@@ -200,7 +237,7 @@ for attempt in 1 2; do
   fi
 done
 if [[ "$deployed" != "true" ]]; then
-  echo "Deployment failed! Run teardown immediately to prevent stray resources:" >&2
+  echo "Deployment failed! Rerun the same command to resume, or run teardown to stop paying for what exists:" >&2
   echo "./scripts/azure-teardown.sh $environment DELETE" >&2
   exit 1
 fi

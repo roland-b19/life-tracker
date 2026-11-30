@@ -57,6 +57,10 @@ param authAzureClientId string
 @description('Entra External ID issuer URL.')
 param authIssuer string
 
+@minLength(1)
+@description('Comma-separated Entra object ids allowed to sign in (OWNER_ALLOWLIST, not secret).')
+param ownerAllowlist string
+
 @description('PostgreSQL compute SKU.')
 param postgresSku string = 'Standard_B1ms'
 
@@ -281,7 +285,7 @@ resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
       activeDirectoryAuth: 'Enabled'
       tenantId: subscription().tenantId
     }
-    version: '16'
+    version: '17'
   }
   dependsOn: [
     postgresDnsLink
@@ -602,6 +606,10 @@ resource containerApp 'Microsoft.App/containerApps@2023-05-01' = {
             {
               name: 'NEXTAUTH_URL'
               value: nextAuthUrl
+            }
+            {
+              name: 'OWNER_ALLOWLIST'
+              value: ownerAllowlist
             }
             {
               name: 'AUTH_DEV'
