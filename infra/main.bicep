@@ -104,8 +104,8 @@ var postgresName = replace('${suffix}-pg', '-', '')
 var effectiveRegistryName = !empty(registryName) ? registryName : replace('${suffix}acr', '-', '')
 var defaultKeyVaultName = take(replace('${suffix}kv${uniqueString(resourceGroup().id, location)}', '-', ''), 24)
 var effectiveKeyVaultName = !empty(keyVaultName) ? keyVaultName : defaultKeyVaultName
-// A deleted workspace stays soft-deleted for 14 days and holds its name, so the name carries the region (like the ACR and Key Vault names): a rerun in another region does not conflict.
-var workspaceName = '${suffix}-${take(location, 2)}-logs'
+// A deleted workspace stays soft-deleted for 14 days and holds its name, so the name carries the region (in full: two-letter codes collide, for example westeurope and westus): a rerun in another region does not conflict.
+var workspaceName = '${suffix}-${location}-logs'
 var containerEnvName = '${suffix}-cae'
 var containerAppName = '${suffix}-app'
 var postgresDnsName = 'privatelink.postgres.database.azure.com'
