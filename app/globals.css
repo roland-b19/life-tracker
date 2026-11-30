@@ -1517,15 +1517,18 @@ main > .error {
   flex: 1;
 }
 
-/* Chart options (period, metric) side by side above a chart */
+/* Chart options (period, metric) side by side above a chart. Each starts at its labels' width (the auto basis), so
+   one that no longer fits beside the other takes a full row of its own instead of squeezing its tabs; one alone on a
+   row may still shrink to the card's width rather than overflow it */
 .chart-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
 
 .chart-controls .segmented {
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 @media (min-width: 992px) {
