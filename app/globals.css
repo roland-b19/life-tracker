@@ -1517,8 +1517,9 @@ main > .error {
   flex: 1;
 }
 
-/* Chart options (period, metric) side by side above a chart; one that no longer fits beside the other takes a full
-   row of its own, so no tab is ever squeezed past its label */
+/* Chart options (period, metric) side by side above a chart. Each starts at its labels' width (the auto basis), so
+   one that no longer fits beside the other takes a full row of its own instead of squeezing its tabs; one alone on a
+   row may still shrink to the card's width rather than overflow it */
 .chart-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1527,8 +1528,7 @@ main > .error {
 }
 
 .chart-controls .segmented {
-  flex: 1 1 0;
-  min-width: max-content;
+  flex: 1 1 auto;
 }
 
 @media (min-width: 992px) {
