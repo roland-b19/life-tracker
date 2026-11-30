@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Client, Pool } from "pg";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetDb } from "./db";
+import { APP_TZ } from "@/lib/format-date";
 
 // scripts/purge-history.cjs is the owner's manual tool (D-091); the test calls its function on the local test database only.
 type Counts = Record<string, number>;
@@ -11,6 +12,7 @@ type PurgeResult = { before: string; dryRun: boolean; keep: string[]; removed: C
 const script = createRequire(join(process.cwd(), "package.json"))("./scripts/purge-history.cjs") as {
   purgeHistory: (client: Client, options: { before: string; keep: string[]; dryRun?: boolean }) => Promise<PurgeResult>;
   parseArgs: (argv: string[]) => { before: string; keep?: string[]; dryRun: boolean; yes: boolean };
+  APP_TZ: string;
   PURGED_TABLES: string[];
   KEPT_TABLES: string[];
   ALL_TABLES: string[];
@@ -348,6 +350,10 @@ describe("purge-history script", () => {
     expect(await names("SELECT title AS v FROM todos WHERE user_id = $1 AND title LIKE 'doneSummer%'")).toEqual(["doneSummerAfter"]);
     // Nothing of the November data is before July, so every one of its tasks stays.
     expect(await names("SELECT title AS v FROM todos WHERE user_id = $1 AND title NOT LIKE 'doneSummer%'")).toHaveLength(9);
+  });
+
+  it("uses the app's time zone", () => {
+    expect(script.APP_TZ).toBe(APP_TZ);
   });
 
   it("knows every table of the public schema: a new table must be listed as purged or kept on purpose", async () => {

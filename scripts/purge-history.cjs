@@ -3,6 +3,8 @@
 // all its data, and the kept accounts lose only dated history before the day. Their living lists stay (wishlist, open
 // and daily tasks, the live shopping list, categories, units, recipes, routines, custom exercises, plate weights, targets),
 // and so do their sessions, push subscriptions and Claude connection. The shared exercises (no owner) are never touched.
+// An unfinished (open) workout dated before the day goes like any history; one dated on or after the day stays.
+// Reads only DATABASE_URL_MIGRATE (the owner URL), never the app's DATABASE_URL.
 // Run it by hand, never from code or CI. It CANNOT BE UNDONE except from a backup: run scripts/backup-now.sh first,
 // then this with --dry-run, then again with --yes instead of --dry-run (a real run without --yes is refused).
 // Usage (the first run, without --keep, only lists the accounts so you can pick the ids; nothing changes):
@@ -117,7 +119,8 @@ async function purgeHistory(client, { before, keep, dryRun = false }) {
 
     // 2. Only the kept accounts are left. Dated history before the day; a timestamp is compared at 00:00 in the app's time zone.
     const cutoff = "(($1::date)::timestamp AT TIME ZONE '" + APP_TZ + "')";
-    // Sessions by their day; their sets and changes follow by the composite foreign key. An open workout of today stays.
+    // Sessions by their day; their sets and changes follow by the composite foreign key. An unfinished (open) workout dated
+    // before the day goes like any history; one dated on or after the day stays.
     await client.query("DELETE FROM workout_sessions WHERE date < $1::date", [before]);
     // Ticks and frozen day counts before the day. This runs BEFORE any todo is deleted, because deleting a todo cascades
     // all its ticks, today's included.
@@ -173,7 +176,8 @@ function parseArgs(argv) {
 
 async function main(argv) {
   const options = parseArgs(argv);
-  const url = process.env.DATABASE_URL_MIGRATE || process.env.DATABASE_URL || "";
+  // Only the owner URL: a shell that exports the app's runtime DATABASE_URL must never be used by accident.
+  const url = process.env.DATABASE_URL_MIGRATE || "";
   if (!url) throw new Error("Set DATABASE_URL_MIGRATE to the owner connection string.");
   // The host goes on screen before anything connects, so a wrong URL is seen before it is used.
   console.log(`target: ${new URL(url).hostname}`);
@@ -207,7 +211,7 @@ async function main(argv) {
   }
 }
 
-module.exports = { purgeHistory, listUsers, parseArgs, PURGED_TABLES, KEPT_TABLES, ALL_TABLES };
+module.exports = { purgeHistory, listUsers, parseArgs, APP_TZ,PURGED_TABLES, KEPT_TABLES, ALL_TABLES };
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((error) => {
