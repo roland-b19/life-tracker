@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-location="${1:-westeurope}"
+location="${1:-polandcentral}"
 
 if [[ ! "$location" =~ ^[a-z0-9-]+$ ]]; then
   echo "Invalid Azure location." >&2

@@ -68,3 +68,26 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 
 ## Repo layout
 `app/` pages, `src/` logic, `drizzle/` migrations, `tests/`, `public/` (service worker, manifest, models), `worker/`, `infra/`, `scripts/`, `docker/`, `docs/` (KB and `licenses/`), `.github/`, `.claude/` (workflow).
+
+## Azure course setup
+The course requirements (as the owner gave them) and how the setup meets each:
+- **Main services, one compute and one database or storage:** compute is the Container App plus the `enqueue` and `send` Container Apps jobs; the database is Postgres Flexible Server (also a Storage account for the queue).
+- **Secured, the database not on the internet:** private endpoints for Postgres, Key Vault, Storage and ACR inside a VNet, all with `publicNetworkAccess` Disabled; secrets in Key Vault; managed identity instead of connection strings; ACR without the admin user, images pulled by digest.
+- **Authentication and authorization:** Entra ID sign-in (`AUTH_PROVIDER=azure-ad`); per-user ownership of every row, pinned by the authorization tests (owner allowed, other user denied, anonymous denied). Known limit: any member of the Entra tenant can sign in (the owner is the only member).
+- **Message queue:** Storage Queue `reminders`.
+- **Scripted deployment:** `infra/main.bicep` and `scripts/azure-*.sh` (az CLI, no click-ops).
+- **Delete after each iteration, redeploy with the script next time:** `scripts/azure-teardown.sh`.
+
+### Deploy procedure
+1. Pick an env name with no hyphen (for example `demo`) and a region the subscription policy allows: `denmarkeast`, `belgiumcentral`, `polandcentral`, `austriaeast`, `italynorth`. The default is `polandcentral` (D-092).
+2. Put the env's values in the gitignored `.env.azure`. `DATABASE_URL`'s host must be `lifetracker<env>pg.postgres.database.azure.com` (the app and worker read it as given, the migrate job derives it from the env name); the deploy script stops before creating anything if it differs. `NEXTAUTH_URL` there is only a first-create placeholder (Bicep requires the parameter): the script sets the app's `NEXTAUTH_URL` to the live address after the deploy, and the Entra redirect URIs too.
+3. Probe the region first, because Postgres capacity varies by region and day (a refusal is `SkuNotAvailable` or `RegionalAllocationFailed`, and the script's 90 s retry cannot fix it). Throwaway server, deleted right away (use `openssl rand -hex 16` for the password; a `!` breaks zsh history expansion):
+   ```
+   az group create -n lt-probe -l <region> -o none
+   az postgres flexible-server create -g lt-probe -n ltprobe$RANDOM -l <region> --tier Burstable --sku-name Standard_B1ms --storage-size 32 --public-access Disabled --admin-user ltadmin --admin-password "$(openssl rand -hex 16)" -o none
+   az group delete -n lt-probe --yes
+   ```
+4. Build the web image locally for linux/amd64 (with the push feature build args, as in `azure-deploy.sh`); its `docker image inspect --format '{{.Id}}' <image>` is argument 3 (`sha256:...`; with the containerd image store it equals the registry digest, and the script checks it).
+5. Run `scripts/azure-deploy.sh <env> <location> <digest>` with `DEPLOY_APPROVED=YES` and `COST_GATE_APPROVED=YES` for the what-if; add `CONFIRM_DEPLOY=YES` for the real run. The owner runs the real deploy from their own terminal: Claude Code's permission classifier blocks the script and ad-hoc `az ... create`.
+6. The script runs the migrations (`scripts/azure-migrate.sh`, a job that ends with `APP_DB_VERIFICATION_SUCCESS`). Check: `/api/health` 200, sign-in redirects to `login.microsoftonline.com` with the new address as `redirect_uri`, Entra redirect URIs clean, `enqueue` and `send` jobs run every minute (enqueue fails until the migration creates the app role: expected), `publicNetworkAccess` Disabled and private endpoints Approved.
+7. Tear down with `scripts/azure-teardown.sh <env> DELETE`. A failed Bicep step cannot be resumed: tear down and rerun. Leftovers: the Log Analytics workspace stays soft-deleted for 14 days and Key Vault for 90 days (purge protection). Both names carry the region (the workspace since D-092; the Key Vault name has a per-run suffix), so a rerun in another region does not conflict; a rerun in the same region within 14 days does.

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 environment="${1:-}"
-location="${2:-belgiumcentral}"
+location="${2:-polandcentral}"
 image_digest="${3:-}"
 
 if [[ ! "$environment" =~ ^[a-z0-9-]{1,12}$ || ! "$location" =~ ^[a-z0-9-]+$ || ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -31,6 +31,14 @@ for required_var in DB_ADMIN_PASSWORD DATABASE_URL NEXTAUTH_SECRET AUTH_AZURE_CL
     exit 1
   fi
 done
+
+# The app and the worker read DATABASE_URL as given, while the migrate job derives the host from the env name (Bicep postgresName), so a mismatch only fails late.
+expected_db_host="lifetracker${environment//-/}pg.postgres.database.azure.com"
+db_host=$(printf '%s' "$DATABASE_URL" | sed -E 's#^[a-z]+://([^@/]*@)?([^:/?]+).*#\2#')
+if [[ "$db_host" != "$expected_db_host" ]]; then
+  echo "DATABASE_URL must point to the host $expected_db_host for environment $environment." >&2
+  exit 1
+fi
 
 db_admin_login="${DB_ADMIN_LOGIN:-ltadmin}"
 postgres_sku="${POSTGRES_SKU:-Standard_B1ms}"
@@ -231,7 +239,7 @@ echo "  App URL:  $app_url"
 echo "  ACR:      $acr_login_server"
 echo ""
 echo "Next steps:"
-echo "  1. Update NEXTAUTH_URL in .env.azure to: $app_url"
+echo "  1. NEXTAUTH_URL on the app was synced to $app_url automatically (nothing to update in .env.azure)"
 echo "  2. Run end-to-end smoke tests (health, Entra login, authorization)"
 echo "  3. Check the reminder pipeline: add a task with a reminder a few minutes ahead, enable reminders in the app, then"
 echo "     az containerapp job execution list --name life-tracker-$environment-enqueue --resource-group $resource_group -o table"
