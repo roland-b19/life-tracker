@@ -2883,6 +2883,45 @@ test("the Progress measure switch charts Heaviest, e1RM or Volume, is kept after
   await expect(card.getByRole("img", { name: "Most reps of each workout over the last 90 days" })).toBeVisible();
 });
 
+// The Period and Measure tab lists sit side by side above the chart; where they do not both fit the one that no longer
+// fits takes a row of its own, so a tab is never squeezed out of its list or past its label, on a phone and on a desktop.
+test("the Progress card's Period and Measure tabs stay inside their lists and the card, with every label whole", async ({ signedInPage: page }) => {
+  const today = toISODate();
+  await pastWorkouts(page, [
+    { date: addDays(today, -14), exercise: EXERCISE, load: 50, reps: 8 },
+    { date: addDays(today, -7), exercise: EXERCISE, load: 60, reps: 5 },
+  ]);
+  const card = progress(page);
+  await card.getByRole("combobox", { name: "Exercise" }).selectOption({ label: EXERCISE });
+  const periods = card.getByRole("tablist", { name: "Chart period" });
+  const measures = card.getByRole("tablist", { name: "Chart measure" });
+  await expect(measures).toBeVisible();
+  await expect(periods.getByRole("tab")).toHaveText(["30D", "90D", "180D", "365D"]);
+
+  const rounding = 0.5;
+  const inside = (inner: { x: number; y: number; width: number; height: number }, outer: { x: number; y: number; width: number; height: number }) =>
+    inner.x >= outer.x - rounding &&
+    inner.y >= outer.y - rounding &&
+    inner.x + inner.width <= outer.x + outer.width + rounding &&
+    inner.y + inner.height <= outer.y + outer.height + rounding;
+  const checkFit = async () => {
+    const cardBox = (await card.boundingBox())!;
+    for (const list of [periods, measures]) {
+      const listBox = (await list.boundingBox())!;
+      expect(inside(listBox, cardBox), `${await list.getAttribute("aria-label")} inside the card`).toBe(true);
+      for (const tab of await list.getByRole("tab").all()) {
+        const label = await tab.textContent();
+        expect(inside((await tab.boundingBox())!, listBox), `tab ${label} inside its list`).toBe(true);
+        expect(await tab.evaluate((el) => el.scrollWidth <= el.clientWidth), `tab ${label} shows its whole label`).toBe(true);
+      }
+    }
+  };
+
+  await checkFit();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await checkFit();
+});
+
 // D-047: History shows 10 workouts, and More opens all of them in a dialog drawn with the same rows, which open into
 // their sets there too. A row open in both lists names its details with an id of its own in each (no duplicate id;
 // axe does not look behind the open dialog, so the ids are checked here).
