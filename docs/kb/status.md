@@ -11,6 +11,7 @@ last_verified: 2026-11-30
 | Wishlist, Tasks, Gym, Food and health, Settings | done, live on Vercel + Neon |
 | Azure course setup (infra, worker, push) | done, torn down, kept for demos |
 | Azure iteration: course requirements checked live (D-092) | done 2026-11-30: env `demo` in polandcentral, every check passed, torn down |
+| Live history cleared before 2026-11-30 with `scripts/purge-history.cjs` (D-091) | done 2026-11-30 by the owner, after a backup and a `--dry-run`: only the owner's account existed and was kept (no test account on live); history on live starts on 2026-11-30 |
 | Weekly encrypted backup | done |
 | Workflow install (KB, skills, checks, CI job, branch protection on `main`) | done (PR #133) |
 | CI audit blocks on production dependencies only | done (PR #134, D-004) |
@@ -58,7 +59,6 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 
 ## Open questions
 - Azure: Postgres is 16 there and 17 in CI and local; any member of the Entra tenant can sign in (the owner is the only member); a failed Bicep deploy cannot be resumed (tear down and rerun).
-- The owner's intent: when the app is finished, the past data in the live database is cleared up to that day, so history starts then (the Tasks History card already starts on its ship day, D-074). What stays is the owner's account and one test account, kept for testing and changes whenever they are needed. The script exists: `scripts/purge-history.cjs` (D-091, with a test); the owner runs it from their Mac (`scripts/backup-now.sh` first, then `--dry-run`, then `--yes`), never an agent. Not yet run.
 - Migration 0036 renamed two shared default exercises ("Seated/lying hamstring curl" to "Seated hamstring curl", "Barbell squat / Leg press" to "Barbell squat") before #202's code was deployed. A `/gym` request in that gap made the old seed insert the old names again as extra shared rows. The owner checks the Gym exercise picker on live; if an old name shows, a data migration that moves its references to the new row and deletes the old one is needed. It is written on the owner's word and runs from the owner's Mac, never by an agent.
 
 ## Tracked migrations
