@@ -59,6 +59,10 @@ function getProductionProvider() {
     );
   }
 
+  if (!isBuild && !process.env.OWNER_ALLOWLIST?.trim()) {
+    throw new Error("Production authentication requires OWNER_ALLOWLIST (comma-separated Entra object ids).");
+  }
+
   return AzureADProvider({
     clientId,
     clientSecret,
@@ -71,9 +75,16 @@ function getProductionProvider() {
 // The free variant signs in with GitHub. The GitHub numeric id is immutable, unlike the login name or email.
 const GITHUB_ISSUER = "https://github.com";
 
-function isOwner(githubId: string) {
+// OWNER_ALLOWLIST holds the ids of the active provider: GitHub numeric ids, or on Azure the Entra object ids (the
+// `oid` claim of the ID token). Only the owner may sign in, on either variant.
+function isOwner(providerId: string | undefined) {
   const allowed = (process.env.OWNER_ALLOWLIST ?? "").split(",").map((id) => id.trim()).filter(Boolean);
-  return allowed.includes(githubId);
+  return providerId !== undefined && allowed.includes(providerId);
+}
+
+function entraOid(profile: unknown) {
+  const oid = (profile as { oid?: unknown } | null | undefined)?.oid;
+  return typeof oid === "string" && oid ? oid : undefined;
 }
 
 function getGitHubProvider() {
@@ -94,6 +105,8 @@ if (providerName !== "azure-ad" && providerName !== "github") {
   throw new Error('AUTH_PROVIDER must be "azure-ad" or "github".');
 }
 const useGitHub = providerName === "github";
+// The Entra variant: AUTH_DEV swaps in the dev user, and the GitHub variant has its own ids.
+const useEntra = process.env.AUTH_DEV !== "true" && !useGitHub;
 
 const providers =
   process.env.AUTH_DEV === "true"
@@ -102,7 +115,7 @@ const providers =
 
 const isProduction = process.env.NODE_ENV === "production";
 
-// The free variant's allowlist is rechecked on every session read.
+// The owner allowlist is rechecked on every session read.
 export const authOptions: NextAuthOptions = {
   providers,
   // Our own page also shows the AccessDenied result, instead of NextAuth's default error page.
@@ -122,7 +135,7 @@ export const authOptions: NextAuthOptions = {
       }
     : undefined,
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider === "credentials") return true;
 
       const isGitHub = account?.provider === "github";
@@ -131,6 +144,7 @@ export const authOptions: NextAuthOptions = {
       if (!issuer || !subject) return false;
       // Denied before any users row exists.
       if (isGitHub && !isOwner(subject)) return false;
+      if (account.provider === "azure-ad" && !isOwner(entraOid(profile))) return false;
 
       const [localUser] = await db
         .insert(users)
@@ -153,19 +167,23 @@ export const authOptions: NextAuthOptions = {
       return true;
     },
     // `user` is set only at sign-in: each sign-in is a new device session (D-041).
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, profile }) {
       if (user?.id) {
         token.userId = user.id;
         // The sign-in request's own headers: the jwt callback runs inside its route handler.
         token.sid = await startSession(user.id, sessionMaxAge, deviceLabel((await headers()).get("user-agent")));
       }
       if (account?.provider === "github") token.githubId = account.providerAccountId;
+      if (account?.provider === "azure-ad") token.entraOid = entraOid(profile);
       return token;
     },
     // No database lookup here: `requireUser()` and `requirePageUser()` check the session row named by `sid`.
     async session({ session, token }) {
       if (session.user && typeof token.userId === "string") {
-        const revoked = typeof token.githubId === "string" && !isOwner(token.githubId);
+        // A GitHub token carries githubId; an Entra token carries entraOid, and one without it never passes.
+        const revoked =
+          (typeof token.githubId === "string" && !isOwner(token.githubId)) ||
+          (typeof token.entraOid === "string" ? !isOwner(token.entraOid) : useEntra);
         session.user.id = revoked ? (undefined as unknown as string) : token.userId;
       }
       if (typeof token.sid === "string") session.sid = token.sid;

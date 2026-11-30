@@ -187,4 +187,26 @@ describe("Azure reminder pipeline contract", () => {
     expect(migrateScript).toContain("secretRef: db-admin-password");
     expect(migrateScript).toContain("secretRef: database-url");
   });
+
+  it("passes the owner allowlist to the web app and runs Postgres 17", () => {
+    expect(bicep).toContain("param ownerAllowlist string");
+    expect(bicep).toContain("name: 'OWNER_ALLOWLIST'\n              value: ownerAllowlist");
+    expect(bicep).toContain("version: '17'");
+    expect(deployScript.match(/ownerAllowlist="\$owner_allowlist"/g)).toHaveLength(2);
+  });
+
+  it("reuses the Key Vault of the resource group before making a suffixed name", () => {
+    const reuse = deployScript.indexOf('az keyvault list --resource-group "$resource_group"');
+    const suffixed = deployScript.indexOf("run_suffix=$(date");
+    expect(reuse).toBeGreaterThan(-1);
+    expect(suffixed).toBeGreaterThan(reuse);
+  });
+
+  it("relocks the registry on any exit and refuses a Postgres that is not 17", () => {
+    expect(deployScript).toContain("--public-network-enabled false");
+    expect(deployScript).toMatch(/trap '[^\n]*--public-network-enabled false[^\n]*' EXIT/);
+    expect(deployScript).toContain("az postgres flexible-server show");
+    expect(deployScript).toContain('"$existing_pg_version" != "17"');
+    expect(deployScript).toContain("starts_with(name, 'lt${environment}${loc_suffix}kv')");
+  });
 });
