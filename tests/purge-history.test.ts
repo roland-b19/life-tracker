@@ -10,7 +10,7 @@ type Counts = Record<string, number>;
 type PurgeResult = { before: string; dryRun: boolean; keep: string[]; removed: Counts; remaining: Counts };
 const script = createRequire(join(process.cwd(), "package.json"))("./scripts/purge-history.cjs") as {
   purgeHistory: (client: Client, options: { before: string; keep: string[]; dryRun?: boolean }) => Promise<PurgeResult>;
-  parseArgs: (argv: string[]) => { before: string; keep?: string[]; dryRun: boolean };
+  parseArgs: (argv: string[]) => { before: string; keep?: string[]; dryRun: boolean; yes: boolean };
   PURGED_TABLES: string[];
   KEPT_TABLES: string[];
   ALL_TABLES: string[];
@@ -305,12 +305,49 @@ describe("purge-history script", () => {
   });
 
   it("reads its command line strictly: --before is required and a mistyped flag is an error, not a real run", () => {
-    expect(script.parseArgs(["--before", BEFORE])).toEqual({ before: BEFORE, keep: undefined, dryRun: false });
-    expect(script.parseArgs(["--before", BEFORE, "--keep", `${a},${b}`, "--dry-run"])).toEqual({ before: BEFORE, keep: [a, b], dryRun: true });
+    expect(script.parseArgs(["--before", BEFORE])).toEqual({ before: BEFORE, keep: undefined, dryRun: false, yes: false });
+    expect(script.parseArgs(["--before", BEFORE, "--keep", `${a},${b}`, "--dry-run"])).toEqual({ before: BEFORE, keep: [a, b], dryRun: true, yes: false });
+    expect(script.parseArgs(["--before", BEFORE, "--keep", `${a},${b}`, "--yes"])).toEqual({ before: BEFORE, keep: [a, b], dryRun: false, yes: true });
+    // A real run is refused without --yes, with a pointer to the dry run.
+    expect(() => script.parseArgs(["--before", BEFORE, "--keep", a])).toThrow(/--dry-run first/);
     expect(() => script.parseArgs([])).toThrow(/--before/);
     expect(() => script.parseArgs(["--before", BEFORE, "--dryrun"])).toThrow(/Unknown argument/);
     expect(() => script.parseArgs(["--before", BEFORE, "--keep"])).toThrow(/needs a value/);
     expect(() => script.parseArgs(["--before", "2999-01-01"])).toThrow(/after today/);
+  });
+
+  it("rolls everything back when a step fails after the accounts were already deleted", async () => {
+    const before = await countAll();
+    // Fails only for a kept user's meal, so the cascade of the third user (the first step) passes and the failure comes later.
+    await q(`CREATE FUNCTION purge_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.user_id = '${a}' THEN RAISE EXCEPTION 'purge test failure'; END IF; RETURN OLD; END $$`);
+    await q("CREATE TRIGGER purge_test_fail BEFORE DELETE ON meals FOR EACH ROW EXECUTE FUNCTION purge_test_fail()");
+    try {
+      await expect(purge({ keep: [a, b] })).rejects.toThrow(/purge test failure/);
+    } finally {
+      await q("DROP TRIGGER purge_test_fail ON meals");
+      await q("DROP FUNCTION purge_test_fail()");
+    }
+    expect(await countAll()).toEqual(before);
+    // The failed run left nothing behind: the next one works.
+    expect((await purge({ keep: [a, b] })).removed.users).toBe(1);
+  });
+
+  it("uses the summer offset (UTC+3) for a July cutoff: 23:59:59 goes, 00:00:00 stays", async () => {
+    const history = (name: string, clearedAt: string) =>
+      q("INSERT INTO shopping_items (user_id, name, is_bought, is_history, cleared_at) VALUES ($1, $2, true, true, $3)", [a, name, clearedAt]);
+    await history("summerBefore", "2026-06-30T20:59:59Z");
+    await history("summerAfter", "2026-06-30T21:00:00Z");
+    const doneOneOff = (title: string, completedAt: string) =>
+      q("INSERT INTO todos (user_id, title, due_date, is_completed, completed_at) VALUES ($1, $2, '2026-06-30', true, $3)", [a, title, completedAt]);
+    await doneOneOff("doneSummerBefore", "2026-06-30T20:59:59Z");
+    await doneOneOff("doneSummerAfter", "2026-06-30T21:00:00Z");
+
+    await purge({ before: "2026-07-01", keep: [a] });
+    const names = async (sql: string) => (await q(sql, [a])).rows.map((r) => r.v as string).sort();
+    expect(await names("SELECT name AS v FROM shopping_items WHERE user_id = $1 AND name LIKE 'summer%'")).toEqual(["summerAfter"]);
+    expect(await names("SELECT title AS v FROM todos WHERE user_id = $1 AND title LIKE 'doneSummer%'")).toEqual(["doneSummerAfter"]);
+    // Nothing of the November data is before July, so every one of its tasks stays.
+    expect(await names("SELECT title AS v FROM todos WHERE user_id = $1 AND title NOT LIKE 'doneSummer%'")).toHaveLength(9);
   });
 
   it("knows every table of the public schema: a new table must be listed as purged or kept on purpose", async () => {

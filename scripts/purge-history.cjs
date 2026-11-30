@@ -4,15 +4,16 @@
 // and daily tasks, the live shopping list, categories, units, recipes, routines, custom exercises, plate weights, targets),
 // and so do their sessions, push subscriptions and Claude connection. The shared exercises (no owner) are never touched.
 // Run it by hand, never from code or CI. It CANNOT BE UNDONE except from a backup: run scripts/backup-now.sh first,
-// then this with --dry-run, then without it.
+// then this with --dry-run, then again with --yes instead of --dry-run (a real run without --yes is refused).
 // Usage (the first run, without --keep, only lists the accounts so you can pick the ids; nothing changes):
 //   read -rs "DATABASE_URL_MIGRATE?Neon owner URL (direct): " && export DATABASE_URL_MIGRATE && node scripts/purge-history.cjs --before 2026-11-30; unset DATABASE_URL_MIGRATE
 //   read -rs "DATABASE_URL_MIGRATE?Neon owner URL (direct): " && export DATABASE_URL_MIGRATE && node scripts/purge-history.cjs --before 2026-11-30 --keep <id>,<id> --dry-run; unset DATABASE_URL_MIGRATE
-//   read -rs "DATABASE_URL_MIGRATE?Neon owner URL (direct): " && export DATABASE_URL_MIGRATE && node scripts/purge-history.cjs --before 2026-11-30 --keep <id>,<id>; unset DATABASE_URL_MIGRATE
+//   read -rs "DATABASE_URL_MIGRATE?Neon owner URL (direct): " && export DATABASE_URL_MIGRATE && node scripts/purge-history.cjs --before 2026-11-30 --keep <id>,<id> --yes; unset DATABASE_URL_MIGRATE
 // --before YYYY-MM-DD  the first day to keep (required; not after today in the app's time zone). A `date` column goes when it
 //                      is before that day, a timestamp column when it is before 00:00 Europe/Bucharest of that day.
 // --keep <id>,<id>     the user ids to keep (see the list the first run prints).
 // --dry-run            does all the work, prints the counts, then rolls back.
+// --yes                needed for the real run (no --dry-run): commits.
 // Everything runs in one transaction. A table the script does not know (a new one) fails tests/purge-history.test.ts until it
 // is listed below as purged or kept on purpose.
 const { Client } = require("pg");
@@ -150,10 +151,11 @@ async function purgeHistory(client, { before, keep, dryRun = false }) {
 }
 
 function parseArgs(argv) {
-  const out = { before: undefined, keep: undefined, dryRun: false };
+  const out = { before: undefined, keep: undefined, dryRun: false, yes: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") out.dryRun = true;
+    else if (arg === "--yes") out.yes = true;
     else if (arg === "--before" || arg === "--keep") {
       const value = argv[++i];
       if (value === undefined || value.startsWith("--")) throw new Error(`${arg} needs a value.`);
@@ -163,6 +165,9 @@ function parseArgs(argv) {
   }
   if (out.before === undefined) throw new Error("--before YYYY-MM-DD is required (the first day to keep).");
   checkBefore(out.before);
+  if (out.keep !== undefined && !out.dryRun && !out.yes) {
+    throw new Error("A real run needs --yes. Run it with --dry-run first, read the counts, then run it again with --yes instead of --dry-run.");
+  }
   return out;
 }
 
@@ -170,10 +175,11 @@ async function main(argv) {
   const options = parseArgs(argv);
   const url = process.env.DATABASE_URL_MIGRATE || process.env.DATABASE_URL || "";
   if (!url) throw new Error("Set DATABASE_URL_MIGRATE to the owner connection string.");
+  // The host goes on screen before anything connects, so a wrong URL is seen before it is used.
+  console.log(`target: ${new URL(url).hostname}`);
   const client = new Client({ connectionString: url });
   await client.connect();
   try {
-    console.log(`target: ${new URL(url).hostname}`);
     if (options.keep === undefined) {
       console.log("accounts (pick the ids to keep, then run again with --keep <id>,<id>; nothing was changed):");
       for (const user of await listUsers(client)) {
