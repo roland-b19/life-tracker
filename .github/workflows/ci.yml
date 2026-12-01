@@ -98,7 +98,7 @@ jobs:
       # Caches the browser download only. The install step below still runs, so the system libraries are installed on a
       # cache hit too (--with-deps), and it re-downloads nothing that the cache already holds.
       - name: Cache Playwright browsers v4
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
