@@ -301,12 +301,21 @@ export function useFolded(page: string) {
   ] as const;
 }
 
-/** A category title in a grouped list: press it to fold or unfold the group's rows; the arrow after the text shows which. */
-function GroupToggle({ name, folded, onToggle }: { name: string; folded: boolean; onToggle: () => void }) {
+/**
+ * A category title in a grouped list: press it to fold or unfold the group's rows; the arrow after the text shows which.
+ * Every title of the list is as wide as the widest: `names` are all the list's categories, written (hidden, one per line)
+ * under the title's own text, so the box is as wide as the longest name whatever its own name is.
+ */
+function GroupToggle({ name, names, folded, onToggle }: { name: string; names: string[]; folded: boolean; onToggle: () => void }) {
   return (
     <GroupLabel>
       <button type="button" className="group-toggle" aria-expanded={!folded} onClick={onToggle}>
-        {categoryLabel(name)}
+        <span className="group-toggle-name">
+          <span>{categoryLabel(name)}</span>
+          <span className="group-toggle-sizer" aria-hidden="true">
+            {names.map(categoryLabel).join("\n")}
+          </span>
+        </span>
         <ChevronRightIcon size={14} />
       </button>
     </GroupLabel>
@@ -340,11 +349,12 @@ export function GroupedList<T extends { id: string; category: string }>({
     if (last && last[0].category === item.category) last.push(item);
     else groups.push([item]);
   }
+  const names = groups.map((group) => group[0].category);
   return groups.map((group) => {
     const category = group[0].category;
     const body = (
       <>
-        <GroupToggle name={category} folded={isFolded(category)} onToggle={() => onToggle(category)} />
+        <GroupToggle name={category} names={names} folded={isFolded(category)} onToggle={() => onToggle(category)} />
         {!isFolded(category) && group.map((item) => <Fragment key={item.id}>{row(item)}</Fragment>)}
       </>
     );
