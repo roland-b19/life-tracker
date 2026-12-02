@@ -192,7 +192,9 @@ a {
 main {
   width: min(100% - 1.5rem, 82rem);
   margin: 0 auto;
-  padding: calc(1rem + env(safe-area-inset-top)) 0 calc(3rem + env(safe-area-inset-bottom));
+  /* iOS draws its own blur under a translucent status bar and it reaches past the
+     safe area, so a page title needs room below it; no top inset, no extra. */
+  padding: calc(1rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem)) 0 calc(3rem + env(safe-area-inset-bottom));
   /* Native iOS momentum scrolling */
   -webkit-overflow-scrolling: touch;
 }
@@ -200,14 +202,14 @@ main {
 @media (min-width: 640px) {
   main {
     width: min(100% - 2.5rem, 82rem);
-    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    padding-top: calc(1.5rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem));
   }
 }
 
 @media (min-width: 1024px) {
   main {
     width: min(100% - 4rem, 84rem);
-    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-top: calc(2rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem));
   }
 }
 
@@ -2303,6 +2305,12 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 /* A 50-char category name with no spaces wraps instead of widening the page. */
 .group-toggle { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 .group-toggle svg { flex-shrink: 0; }
+/* The title's text and a hidden copy of every title of the list (generated content from data-names, so it is not in the
+   page text or the accessibility tree) share one cell, so each box is as wide as the widest title (open or folded, so
+   folding changes no width). The copy has no height. */
+.group-toggle-name { display: inline-grid; min-width: 0; }
+.group-toggle-name > * { grid-area: 1 / 1; }
+.group-toggle-name::after { content: attr(data-names); grid-area: 1 / 1; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .group-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 /* A category title of a grouped list (Wishlist, Tasks, Shopping) is a box, easier to spot and read: the small buttons'
    fill, edge and shadow, with the --text label and the arrow inside it (D-029). A card's and a workout exercise's fold

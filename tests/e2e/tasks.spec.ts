@@ -247,6 +247,48 @@ test("the History card shows on Daily only, with the period's average, and today
   await expect(page.getByRole("region", { name: "History" })).toBeHidden();
 });
 
+// Folded, a category's title is a box of its own; the boxes of one list are all as wide as the widest (and as tall, for names that
+// fit on one line), so a short name or a long one does not change the look of the list. Checked on a desktop and on a phone.
+test("folded category titles are all the size of the largest", async ({ signedInPage: page }) => {
+  const today = appDay(new Date());
+  const user = await signedInUserId(page);
+  // The longest still fits on one line at 375px, so the heights can be the same too.
+  const names = ["gym", "household chores", "a", "reading list"];
+  await asOwner(async (admin) => {
+    for (const [i, name] of names.entries()) {
+      await admin.query("INSERT INTO item_categories (user_id, scope, name, sort_order) VALUES ($1, 'personal', $2, $3)", [user, name, i + 1]);
+      await admin.query(
+        "INSERT INTO todos (user_id, space, title, is_recurring, recurrence_pattern, due_date, category) VALUES ($1, 'personal', $2, true, 'daily', $3, $4)",
+        [user, `${taskTitle()} in ${name}`, today, name],
+      );
+    }
+  });
+  await openTasks(page, "Daily");
+  const list = page.getByRole("region", { name: "Daily tasks" });
+  const titles = list.locator(".group-label > .group-toggle");
+  await expect(titles).toHaveCount(names.length);
+  for (const title of await titles.all()) await title.click();
+  await expect(list.locator('.group-toggle[aria-expanded="false"]')).toHaveCount(names.length);
+
+  // The hidden copy of every title is generated content: a title's own text is just its name.
+  await expect(titles.first()).toHaveText("Gym");
+  await expect(list.getByText("Gym", { exact: true })).toHaveCount(1);
+
+  const rounding = 0.5;
+  const checkSizes = async () => {
+    const boxes = await Promise.all((await titles.all()).map(async (title) => ({ name: await title.innerText(), box: (await title.boundingBox())! })));
+    const widest = Math.max(...boxes.map((b) => b.box.width));
+    const tallest = Math.max(...boxes.map((b) => b.box.height));
+    for (const { name, box } of boxes) {
+      expect(Math.abs(box.width - widest), `${name} is as wide as the widest (${widest}), not ${box.width}`).toBeLessThanOrEqual(rounding);
+      expect(Math.abs(box.height - tallest), `${name} is as tall as the tallest (${tallest}), not ${box.height}`).toBeLessThanOrEqual(rounding);
+    }
+  };
+  await checkSizes();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await checkSizes();
+});
+
 test("a signed-out visit to /todos goes to the sign-in form, which comes back to /todos [PATH]", async ({ page }) => {
   await signInThroughForm(page, "/todos", (page) => expect(page.getByRole("button", { name: "Add task" })).toBeVisible());
 });
