@@ -192,7 +192,9 @@ a {
 main {
   width: min(100% - 1.5rem, 82rem);
   margin: 0 auto;
-  padding: calc(1rem + env(safe-area-inset-top)) 0 calc(3rem + env(safe-area-inset-bottom));
+  /* iOS draws its own blur under a translucent status bar and it reaches past the
+     safe area, so a page title needs room below it; no top inset, no extra. */
+  padding: calc(1rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem)) 0 calc(3rem + env(safe-area-inset-bottom));
   /* Native iOS momentum scrolling */
   -webkit-overflow-scrolling: touch;
 }
@@ -200,14 +202,14 @@ main {
 @media (min-width: 640px) {
   main {
     width: min(100% - 2.5rem, 82rem);
-    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    padding-top: calc(1.5rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem));
   }
 }
 
 @media (min-width: 1024px) {
   main {
     width: min(100% - 4rem, 84rem);
-    padding-top: calc(2rem + env(safe-area-inset-top));
+    padding-top: calc(2rem + env(safe-area-inset-top) + min(env(safe-area-inset-top), 1.5rem));
   }
 }
 
