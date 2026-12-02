@@ -303,18 +303,15 @@ export function useFolded(page: string) {
 
 /**
  * A category title in a grouped list: press it to fold or unfold the group's rows; the arrow after the text shows which.
- * Every title of the list is as wide as the widest: `names` are all the list's categories, written (hidden, one per line)
- * under the title's own text, so the box is as wide as the longest name whatever its own name is.
+ * Every title of the list is as wide as the widest: `names` are all the list's categories, written (hidden, one per line, as generated
+ * content from `data-names`) under the title's own text, so the box is as wide as the longest name whatever its own name is.
  */
 function GroupToggle({ name, names, folded, onToggle }: { name: string; names: string[]; folded: boolean; onToggle: () => void }) {
   return (
     <GroupLabel>
       <button type="button" className="group-toggle" aria-expanded={!folded} onClick={onToggle}>
-        <span className="group-toggle-name">
+        <span className="group-toggle-name" data-names={names.map(categoryLabel).join("\n")}>
           <span>{categoryLabel(name)}</span>
-          <span className="group-toggle-sizer" aria-hidden="true">
-            {names.map(categoryLabel).join("\n")}
-          </span>
         </span>
         <ChevronRightIcon size={14} />
       </button>

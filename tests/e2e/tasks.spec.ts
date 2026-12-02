@@ -247,8 +247,8 @@ test("the History card shows on Daily only, with the period's average, and today
   await expect(page.getByRole("region", { name: "History" })).toBeHidden();
 });
 
-// Folded, a category's title is a box of its own; the boxes of one list are all as wide and as tall as the largest, so a
-// short name or a long one does not change the look of the list. Checked on a desktop and on a phone.
+// Folded, a category's title is a box of its own; the boxes of one list are all as wide as the widest (and as tall, for names that
+// fit on one line), so a short name or a long one does not change the look of the list. Checked on a desktop and on a phone.
 test("folded category titles are all the size of the largest", async ({ signedInPage: page }) => {
   const today = appDay(new Date());
   const user = await signedInUserId(page);
@@ -269,6 +269,10 @@ test("folded category titles are all the size of the largest", async ({ signedIn
   await expect(titles).toHaveCount(names.length);
   for (const title of await titles.all()) await title.click();
   await expect(list.locator('.group-toggle[aria-expanded="false"]')).toHaveCount(names.length);
+
+  // The hidden copy of every title is generated content: a title's own text is just its name.
+  await expect(titles.first()).toHaveText("Gym");
+  await expect(list.getByText("Gym", { exact: true })).toHaveCount(1);
 
   const rounding = 0.5;
   const checkSizes = async () => {
