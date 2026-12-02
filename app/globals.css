@@ -2307,9 +2307,10 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 .group-toggle svg { flex-shrink: 0; }
 /* The title's text and a hidden copy of every title of the list (generated content from data-names, so it is not in the
    page text or the accessibility tree) share one cell, so each box is as wide as the widest title (open or folded, so
-   folding changes no width). The copy has no height. */
+   folding changes no width). The copy has no height. A shorter title's text is centred in that width; the arrow stays
+   after the cell, on the right. */
 .group-toggle-name { display: inline-grid; min-width: 0; }
-.group-toggle-name > * { grid-area: 1 / 1; }
+.group-toggle-name > * { grid-area: 1 / 1; text-align: center; }
 .group-toggle-name::after { content: attr(data-names); grid-area: 1 / 1; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .group-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 /* A category title of a grouped list (Wishlist, Tasks, Shopping) is a box, easier to spot and read: the small buttons'

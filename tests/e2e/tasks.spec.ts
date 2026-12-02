@@ -249,7 +249,7 @@ test("the History card shows on Daily only, with the period's average, and today
 
 // Folded, a category's title is a box of its own; the boxes of one list are all as wide as the widest (and as tall, for names that
 // fit on one line), so a short name or a long one does not change the look of the list. Checked on a desktop and on a phone.
-test("folded category titles are all the size of the largest", async ({ signedInPage: page }) => {
+test("folded category titles are all the size of the largest, their text centred", async ({ signedInPage: page }) => {
   const today = appDay(new Date());
   const user = await signedInUserId(page);
   // The longest still fits on one line at 375px, so the heights can be the same too.
@@ -282,6 +282,20 @@ test("folded category titles are all the size of the largest", async ({ signedIn
     for (const { name, box } of boxes) {
       expect(Math.abs(box.width - widest), `${name} is as wide as the widest (${widest}), not ${box.width}`).toBeLessThanOrEqual(rounding);
       expect(Math.abs(box.height - tallest), `${name} is as tall as the tallest (${tallest}), not ${box.height}`).toBeLessThanOrEqual(rounding);
+    }
+    // In the wider box a shorter name sits centred, and the arrow stays after the text's cell, on the right.
+    for (const title of await titles.all()) {
+      const { offset, arrowGap } = await title.evaluate((button) => {
+        const cell = button.querySelector(".group-toggle-name")!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector(".group-toggle-name > span")!);
+        const text = range.getBoundingClientRect();
+        const arrow = button.querySelector("svg")!.getBoundingClientRect();
+        return { offset: (text.left + text.right) / 2 - (cell.left + cell.right) / 2, arrowGap: arrow.left - cell.right };
+      });
+      const name = await title.innerText();
+      expect(Math.abs(offset), `${name} is centred in its box, not ${offset}px off`).toBeLessThanOrEqual(rounding);
+      expect(arrowGap, `${name}'s arrow is after the text`).toBeGreaterThanOrEqual(-rounding);
     }
   };
   await checkSizes();
