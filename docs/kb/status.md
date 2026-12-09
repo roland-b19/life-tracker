@@ -60,10 +60,10 @@ Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
-- Animations.
+- Animations (the owner's call on 2026-12-10: not now, maybe later).
 
 ## Open questions
-- Migration 0036 renamed two shared default exercises ("Seated/lying hamstring curl" to "Seated hamstring curl", "Barbell squat / Leg press" to "Barbell squat") before #202's code was deployed. A `/gym` request in that gap made the old seed insert the old names again as extra shared rows. The owner checks the Gym exercise picker on live; if an old name shows, a data migration that moves its references to the new row and deletes the old one is needed. It is written on the owner's word and runs from the owner's Mac, never by an agent.
+None. The last one is closed (2026-12-10): migration 0036 renamed two shared default exercises before #202's code was deployed, so the old seed could have inserted the old names ("Seated/lying hamstring curl", "Barbell squat / Leg press") again as extra shared rows. The owner wants to be able to add exercises like these, so they stay and no data migration is written unless the owner asks.
 
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
