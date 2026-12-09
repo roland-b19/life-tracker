@@ -163,11 +163,13 @@ describe("Azure reminder pipeline contract", () => {
     expect(migrateScript).toContain("userAssignedIdentities:");
   });
 
-  it("takes an environment name with no hyphen, which the registry name and the database host cannot hold", () => {
-    for (const script of [deployScript, migrateScript, teardownScript]) {
+  it("deploy and migrate take an environment name with no hyphen, which the registry name and the database host cannot hold", () => {
+    for (const script of [deployScript, migrateScript]) {
       expect(script).toMatch(/environment" =~ \^\[a-z0-9\]\{1,\d+\}\$/);
       expect(script).not.toMatch(/environment" =~ \^\[a-z0-9-\]/);
     }
+    // Teardown still takes a hyphen: a group left by an older deploy may have one.
+    expect(teardownScript).toMatch(/environment" =~ \^\[a-z0-9-\]\{1,\d+\}\$/);
   });
 
   it("builds the Azure schema from the Drizzle migrations only, so it cannot drift from the code", () => {

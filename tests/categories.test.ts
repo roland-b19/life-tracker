@@ -354,8 +354,9 @@ describe("Categories: signed-out callers, repeated adds and Undo", () => {
     const userA = await owner();
     const day = toISODate();
     const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
-    await admin.query("ALTER TABLE item_categories ADD CONSTRAINT item_categories_no_boom CHECK (name <> 'boom')");
     try {
+      await admin.query("ALTER TABLE item_categories DROP CONSTRAINT IF EXISTS item_categories_no_boom");
+      await admin.query("ALTER TABLE item_categories ADD CONSTRAINT item_categories_no_boom CHECK (name <> 'boom')");
       const itemId = randomUUID();
       const taskId = randomUUID();
       const wish = { name: "Lamp", estimatedPrice: 30 };
@@ -367,21 +368,21 @@ describe("Categories: signed-out callers, repeated adds and Undo", () => {
       const goneTask = (await addTodo(userA, { ...task, id: taskId, category: "other" })).todo!;
       await deleteTodo(userA, taskId); // due today: deleted for good
 
-      await expect(addWishlistItem(userA, { ...wish, category: "boom" })).rejects.toThrow();
-      await expect(restoreWishlistItem(userA, { ...wish, id: gone.id, category: "boom", createdAt: gone.createdAt })).rejects.toThrow();
-      await expect(updateWishlistItem(userA, { id: kept.id, category: "boom" })).rejects.toThrow();
-      await expect(addTodo(userA, { ...task, category: "boom" })).rejects.toThrow();
+      await expect(addWishlistItem(userA, { ...wish, category: "boom" })).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
+      await expect(restoreWishlistItem(userA, { ...wish, id: gone.id, category: "boom", createdAt: gone.createdAt })).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
+      await expect(updateWishlistItem(userA, { id: kept.id, category: "boom" })).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
+      await expect(addTodo(userA, { ...task, category: "boom" })).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
       await expect(
         restoreTodo(userA, { ...task, id: goneTask.id, category: "boom", isCompleted: false, isCarriedOver: false, createdAt: goneTask.createdAt }),
-      ).rejects.toThrow();
-      await expect(updateTodo(userA, { id: keptTask.id, category: "boom" })).rejects.toThrow();
+      ).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
+      await expect(updateTodo(userA, { id: keptTask.id, category: "boom" })).rejects.toMatchObject({ cause: { constraint: "item_categories_no_boom" } });
 
       expect((await getWishlist(userA)).map((i) => [i.name, i.category])).toEqual([["Lamp", "other"]]);
       expect((await getWishlist(userA))[0].id).toBe(kept.id);
       const titles = (await getDailyTodos(userA, "personal", day)).todos.map((t) => [t.title, t.category]);
       expect(titles).toEqual([["Water", "other"]]);
     } finally {
-      await admin.query("ALTER TABLE item_categories DROP CONSTRAINT item_categories_no_boom");
+      await admin.query("ALTER TABLE item_categories DROP CONSTRAINT IF EXISTS item_categories_no_boom");
       await admin.end();
     }
   });

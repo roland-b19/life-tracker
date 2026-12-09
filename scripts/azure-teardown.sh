@@ -4,7 +4,7 @@ set -euo pipefail
 environment="${1:-}"
 confirmation="${2:-}"
 
-if [[ ! "$environment" =~ ^[a-z0-9]{1,24}$ ]]; then
+if [[ ! "$environment" =~ ^[a-z0-9-]{1,24}$ ]]; then
   echo "Usage: $0 <environment> DELETE" >&2
   exit 1
 fi

@@ -90,6 +90,22 @@ describe("Food assistant: context prompt and structured answer", () => {
     }
   });
 
+  it("does not tell the user to reconnect when the key is missing or malformed: that is a setup error", async () => {
+    const owner = await seedUser(`chat-nokey-${randomUUID()}`);
+    const key = process.env.CLAUDE_TOKEN_KEY;
+    await saveClaudeToken(owner, "sk-ant-oat01-owner-token-aaaaaaaaaaaaaaaa");
+    try {
+      for (const bad of [undefined, "short"]) {
+        if (bad === undefined) delete process.env.CLAUDE_TOKEN_KEY;
+        else process.env.CLAUDE_TOKEN_KEY = bad;
+        await expect(sendFoodChatMessage(owner, "salut", [], ctx)).rejects.toThrow(/CLAUDE_TOKEN_KEY/);
+      }
+      expect(runClaude).not.toHaveBeenCalled();
+    } finally {
+      process.env.CLAUDE_TOKEN_KEY = key;
+    }
+  });
+
   it("answers every failure in English", async () => {
     process.env.AUTH_DEV = "true";
     const replies: Record<string, string> = {

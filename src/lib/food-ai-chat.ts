@@ -3,7 +3,7 @@ import { getDailyMeals, getNutritionTargets, getPastFoods, addMeal } from "./foo
 import { addMealSchema } from "./validations/food";
 import { roundTo } from "./number-format";
 import { runClaude } from "./claude-cli";
-import { getClaudeToken } from "./claude-connection";
+import { getClaudeToken, UnreadableToken } from "./claude-connection";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -129,7 +129,8 @@ export async function sendFoodChatMessage(
   let token: string | null;
   try {
     token = await getClaudeToken(userId);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof UnreadableToken)) throw error; // a database or key error is not fixed by connecting again
     return { reply: AUTH_REPLY, meals: [], leftOut: [] };
   }
   // Without a stored token only a dev build may use the machine's own `claude` login.
