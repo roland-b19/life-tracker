@@ -4,30 +4,23 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import NextLink from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { useOnce } from "./once";
 import { useToast } from "./toast";
 import { CloseIcon } from "./icons";
 import { stepFocus } from "./modal";
 import { clearPageCache } from "./page-cache";
 import { usePageNotOpened } from "../providers";
 import { isPushEnabled } from "@/lib/features";
-import { deletePushSubscriptionAction } from "@/actions/todos";
+import { deletePushSubscriptionAction, savePushSubscriptionAction } from "@/actions/todos";
 
-/**
- * Before sign-out, while the session still exists: forgets this device's reminders on the server and in the browser,
- * so a signed-out device gets none. Other devices keep theirs (D-041). Best effort: it never blocks signing out. If the
- * server delete fails, the browser's unsubscribe still ends the subscription, and the worker deletes its row on the
- * push service's 410 (`worker/lib.mjs`).
- */
-async function forgetThisDevicePush() {
+/** This browser's push subscription, if reminders are on here; none when push is off, unsupported or unreadable. */
+async function thisDevicePush() {
   try {
-    if (!isPushEnabled() || !("serviceWorker" in navigator)) return;
+    if (!isPushEnabled() || !("serviceWorker" in navigator)) return null;
     const registration = await navigator.serviceWorker.getRegistration();
-    const subscription = await registration?.pushManager.getSubscription();
-    if (!subscription) return;
-    await deletePushSubscriptionAction(subscription.endpoint).catch(() => undefined);
-    await subscription.unsubscribe();
+    return (await registration?.pushManager.getSubscription()) ?? null;
   } catch {
-    // Nothing more to do on this device; sign-out goes on.
+    return null;
   }
 }
 
@@ -67,8 +60,13 @@ export function Navigation({ userName }: NavigationProps) {
       if (e.key === "Tab" && menu) stepFocus(e, menu);
     };
     window.addEventListener("keydown", onKey);
+    // The menu is hidden by CSS from the desktop layout on (min-width 1024px): its state must not outlive it.
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const onDesktop = (e: MediaQueryListEvent) => e.matches && setMoreOpen(false);
+    desktop.addEventListener("change", onDesktop);
     return () => {
       window.removeEventListener("keydown", onKey);
+      desktop.removeEventListener("change", onDesktop);
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [moreOpen]);
@@ -145,14 +143,27 @@ export function Navigation({ userName }: NavigationProps) {
   // redirect:false because NextAuth builds the redirect from NEXTAUTH_URL (localhost in dev), which a phone cannot reach.
   const router = useRouter();
   const { showToast } = useToast();
+  // Sign out acts once per tap burst (D-043).
+  const once = useOnce();
   const signOutNow = async () => {
-    await forgetThisDevicePush();
+    // This device's reminders go with the session (D-041): the server forgets the subscription first, as that needs the
+    // session; the browser's own ends only once the sign-out has worked. Best effort: it never blocks signing out, and
+    // if the server delete fails the browser's unsubscribe still ends the subscription (the worker deletes its row on
+    // the push service's 410, `worker/lib.mjs`).
+    const push = await thisDevicePush();
+    const forgotten = push ? (await deletePushSubscriptionAction(push.endpoint).catch(() => null))?.success === true : false;
     try {
       await signOut({ redirect: false });
     } catch {
+      // Still signed in: the reminders this device had go back on the server, as turning them on saved them.
+      if (push && forgotten) {
+        const { endpoint, keys } = push.toJSON();
+        await savePushSubscriptionAction({ endpoint, p256dhKey: keys?.p256dh, authKey: keys?.auth }).catch(() => null);
+      }
       showToast({ message: "Failed to sign out", type: "warning" });
       return;
     }
+    await push?.unsubscribe().catch(() => false);
     await clearPageCache();
     // Replaces this page: Back never returns to a signed-in page (D-035).
     router.replace("/signin");
@@ -191,7 +202,7 @@ export function Navigation({ userName }: NavigationProps) {
             <span className="user-avatar-circle">{initial}</span>
             <span>{userName}</span>
           </div>
-          <button className="btn-sm signout-btn" type="button" onClick={signOutNow}>
+          <button className="btn-sm signout-btn" type="button" onClick={(e) => once("signout", signOutNow, e.currentTarget)}>
             Sign out
           </button>
         </div>
@@ -214,7 +225,7 @@ export function Navigation({ userName }: NavigationProps) {
                 <span className="more-user-name">{userName}</span>
                 <span className="more-user-brand">Life Tracker</span>
               </div>
-              <button className="btn-sm signout-btn" type="button" onClick={signOutNow}>
+              <button className="btn-sm signout-btn" type="button" onClick={(e) => once("signout", signOutNow, e.currentTarget)}>
                 Sign out
               </button>
               <button type="button" className="modal-close-btn" onClick={() => setMoreOpen(false)} aria-label="Close menu">
@@ -264,7 +275,7 @@ export function Navigation({ userName }: NavigationProps) {
           type="button"
           className={`tab-item ${moreActive || moreOpen ? "active" : ""}`}
           aria-expanded={moreOpen}
-          aria-controls="more-menu"
+          aria-controls={moreOpen ? "more-menu" : undefined}
           onClick={() => {
             setMoreOpen((v) => !v);
           }}

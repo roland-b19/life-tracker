@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "@/lib/gym-progress";
+import { GYM_LIMITS } from "@/lib/rules";
 import { lastWorkout, suggestionText, suggestNextSet } from "@/lib/gym-suggest";
 
 type S = { reps: number; loadType: string; load: number };
@@ -50,6 +51,11 @@ describe("the next-set suggestion (D-076)", () => {
     expect(suggest([entry("2026-11-22", [bw(8, 0), bw(8, 0), bw(9, 0)])])).toEqual({ loadType: "bodyweight", load: 0, reps: 10 });
     expect(suggest([entry("2026-11-22", [bw(8, 10), bw(8, 10), bw(8, 10)])])).toEqual({ loadType: "bodyweight", load: 11.25, reps: 5 });
     expect(suggest([entry("2026-11-22", [bw(6, 10), bw(8, 10), bw(8, 10)])])).toEqual({ loadType: "bodyweight", load: 10, reps: 8 });
+  });
+
+  it("never suggests a load above the limit a set can be saved with", () => {
+    expect(suggest([entry("2026-11-22", [kg(8, 999), kg(8, 999), kg(8, 999)])])).toEqual({ loadType: "kg", load: GYM_LIMITS.load, reps: 5 });
+    expect(suggest([entry("2026-11-22", [kg(8, 1000), kg(8, 1000), kg(8, 1000)])])).toMatchObject({ load: GYM_LIMITS.load });
   });
 
   it("follows the unit of last time's last set", () => {

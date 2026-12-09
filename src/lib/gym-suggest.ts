@@ -48,7 +48,8 @@ export function suggestNextSet(history: HistoryEntry[], session: { date: string;
   const bestReps = Math.max(...top.map((s) => s.reps));
   if (top.length >= slot.targetSets && top.every((s) => s.reps >= slot.maxReps)) {
     if (loadType === "bodyweight" && heaviest === 0) return { loadType, load: 0, reps: Math.min(bestReps + 1, GYM_LIMITS.reps) };
-    return { loadType, load: roundTo(heaviest + STEP[loadType], 2), reps: slot.minReps };
+    // Never above what a set can be saved with.
+    return { loadType, load: Math.min(roundTo(heaviest + STEP[loadType], 2), GYM_LIMITS.load), reps: slot.minReps };
   }
   return { loadType, load: heaviest, reps: Math.min(bestReps + 1, Math.max(slot.maxReps, bestReps)) };
 }

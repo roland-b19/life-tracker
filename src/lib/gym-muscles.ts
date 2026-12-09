@@ -22,3 +22,6 @@ export const MUSCLE_GROUP_KEYS = Object.keys(MUSCLE_GROUP_LABEL) as MuscleGroupK
 /** Label for any stored value; "other" and unknown values (older rows) read as plain text. */
 export const muscleLabel = (key: string): string =>
   (MUSCLE_GROUP_LABEL as Record<string, string>)[key] ?? key[0].toUpperCase() + key.slice(1);
+
+/** The muscle group choices of a form: every group, then "Other". */
+export const MUSCLE_GROUP_OPTIONS = [...MUSCLE_GROUP_KEYS.map((g) => ({ value: g, label: MUSCLE_GROUP_LABEL[g] })), { value: "other", label: "Other" }];

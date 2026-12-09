@@ -12,10 +12,13 @@ import { setText } from "./types";
 /** Finished workouts, newest first, each opening into its exercises and sets; More shows them all in a dialog. */
 export function HistoryCard({ history, records }: { history: HistoryEntry[]; records: Set<string> }) {
   const [isFolded, toggleFolded] = useFolded("gym");
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The card and More's dialog each remember their own open workout: opening or closing one in the dialog leaves the
+  // card behind it as it was.
+  const [cardOpenId, setCardOpenId] = useState<string | null>(null);
+  const [dialogOpenId, setDialogOpenId] = useState<string | null>(null);
   // One workout's row, in the card and in More's dialog; the dialog's rows name their details with their own ids, as
   // both lists are on the page at once.
-  const row = (h: HistoryEntry, idPrefix: string) => {
+  const row = (h: HistoryEntry, idPrefix: string, openId: string | null, setOpenId: (id: string | null) => void) => {
     const open = openId === h.id;
     return (
       <div key={h.id} className={`entry-row history-entry${open ? " open" : ""}`}>
@@ -55,7 +58,7 @@ export function HistoryCard({ history, records }: { history: HistoryEntry[]; rec
       </div>
     );
   };
-  const [shown, more, dialog] = useMoreDialog(history, "All workouts", (h) => row(h, "all-workouts"));
+  const [shown, more, dialog] = useMoreDialog(history, "All workouts", (h) => row(h, "all-workouts", dialogOpenId, setDialogOpenId));
   return (
     <Card
       id="history-title"
@@ -71,7 +74,7 @@ export function HistoryCard({ history, records }: { history: HistoryEntry[]; rec
       <ListBox wash className="entries">
         {history.length > 0 ? (
           <>
-            {shown.map((h) => row(h, "history"))}
+            {shown.map((h) => row(h, "history", cardOpenId, setCardOpenId))}
             {more}
           </>
         ) : (
