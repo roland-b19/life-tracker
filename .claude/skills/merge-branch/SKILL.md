@@ -19,7 +19,7 @@ Every change reaches the default branch through a GitHub pull request: CI runs t
 ## Part A: open or update the PR
 
 ## 2. Finish the work
-1. Run the checks listed on the KB conventions page, each in a subagent: the one check command (Haiku, low effort), then `/code-review medium` on the branch (Sonnet, high effort; it runs the skill, gives any agent the skill launches that model and effort, and reports the findings). Fix what fails and each finding the review confirms. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
+1. Run the checks listed on the KB conventions page, each in a subagent: the one check command (Haiku, low effort; it reports pass or fail and any `WARN` lines), then `/code-review medium` on the branch (Sonnet, high effort; it runs the skill, gives any agent the skill launches that model and effort, and reports the findings). Fix what fails and each finding the review confirms. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
 2. Run the maintain-kb Update for this work if it hasn't run since the last change (golden rule 5).
 3. Commit everything with a message that says what the change does and why. The commit message ends with the attribution lines the session was given. If `git status --porcelain` shows files you don't recognise as this work, ask the user before committing them.
 

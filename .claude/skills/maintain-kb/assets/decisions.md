@@ -11,5 +11,4 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 ## D-001: <decision> (<YYYY-MM-DD>)
 - **Why:** <reason>
 - **Rejected:** <alternative> (<why not>)
-- **Status:** active
 -->
