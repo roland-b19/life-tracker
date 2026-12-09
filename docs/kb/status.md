@@ -44,6 +44,7 @@ last_verified: 2026-12-09
 | Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals, food-data-only assistant (D-081 to D-086) | done 2026-11-30 (PR #203; no migration) |
 | Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
 | Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
+| Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes; the progress ring shows an empty track at 0% | done 2026-12-09 (branch `fix/pages-audit`; no migration) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).

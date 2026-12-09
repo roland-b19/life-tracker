@@ -55,7 +55,8 @@ describe("the next-set suggestion (D-076)", () => {
 
   it("never suggests a load above the limit a set can be saved with", () => {
     expect(suggest([entry("2026-11-22", [kg(8, 999), kg(8, 999), kg(8, 999)])])).toEqual({ loadType: "kg", load: GYM_LIMITS.load, reps: 5 });
-    expect(suggest([entry("2026-11-22", [kg(8, 1000), kg(8, 1000), kg(8, 1000)])])).toMatchObject({ load: GYM_LIMITS.load });
+    // At the limit the load cannot go up, so the reps hold: never fewer than last time.
+    expect(suggest([entry("2026-11-22", [kg(8, 1000), kg(8, 1000), kg(8, 1000)])])).toEqual({ loadType: "kg", load: GYM_LIMITS.load, reps: 8 });
   });
 
   it("follows the unit of last time's last set", () => {
