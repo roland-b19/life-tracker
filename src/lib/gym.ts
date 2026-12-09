@@ -786,11 +786,12 @@ export async function swapExercise(userId: string, input: SwapExerciseInput) {
       .from(exercises)
       .where(and(eq(exercises.id, input.swapExerciseId), or(isNull(exercises.userId), eq(exercises.userId, userId))));
     if (!swap) throw new Refusal(EXERCISE_GONE);
-    const today = await Promise.all([
-      tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, splitDayId)),
-      tx.select({ id: workoutSessionChanges.swapExerciseId }).from(workoutSessionChanges).where(eq(workoutSessionChanges.sessionId, input.sessionId)),
-      tx.select({ id: workoutSets.exerciseId }).from(workoutSets).where(eq(workoutSets.sessionId, input.sessionId)),
-    ]);
+    // One after the other: a transaction has one connection, and it runs one query at a time.
+    const today = [
+      await tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, splitDayId)),
+      await tx.select({ id: workoutSessionChanges.swapExerciseId }).from(workoutSessionChanges).where(eq(workoutSessionChanges.sessionId, input.sessionId)),
+      await tx.select({ id: workoutSets.exerciseId }).from(workoutSets).where(eq(workoutSets.sessionId, input.sessionId)),
+    ];
     if (today.some((rows) => rows.some((r) => r.id === input.swapExerciseId))) throw new Refusal(ALREADY_TODAY);
     // A swap again (another substitute) is a swap back first: the sets of the one in place stay deleted-by-hand only.
     const current = (await currentSwap(tx, input))?.swapExerciseId;

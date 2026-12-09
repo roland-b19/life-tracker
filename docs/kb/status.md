@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-12-09
+last_verified: 2026-12-10
 ---
 
 # Status
@@ -45,7 +45,8 @@ last_verified: 2026-12-09
 | Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
 | Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
 | Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes | done 2026-12-09 (PR #225, no migration) |
-| The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (branch `fix/ring-dot`; no migration) |
+| The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (PR #226, no migration) |
+| Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (branch `fix/small-leftovers`; no migration) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
@@ -59,10 +60,10 @@ Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
-- Animations.
+- Animations (the owner's call on 2026-12-10: not now, maybe later).
 
 ## Open questions
-- Migration 0036 renamed two shared default exercises ("Seated/lying hamstring curl" to "Seated hamstring curl", "Barbell squat / Leg press" to "Barbell squat") before #202's code was deployed. A `/gym` request in that gap made the old seed insert the old names again as extra shared rows. The owner checks the Gym exercise picker on live; if an old name shows, a data migration that moves its references to the new row and deletes the old one is needed. It is written on the owner's word and runs from the owner's Mac, never by an agent.
+None. The last one is closed (2026-12-10): migration 0036 renamed two shared default exercises before #202's code was deployed, so the old seed could have inserted the old names ("Seated/lying hamstring curl", "Barbell squat / Leg press") again as extra shared rows. The owner wants to be able to add exercises like these, so they stay and no data migration is written unless the owner asks.
 
 ## Tracked migrations
 Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
