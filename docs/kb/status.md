@@ -43,9 +43,9 @@ last_verified: 2026-12-09
 | Gym: next-set suggestion, PR marks, Progress chart measures, set edit, Swap and Later, the review's small fixes (D-076 to D-080) | done 2026-11-30 (PR #202; migration 0036 ran on live 2026-11-30) |
 | Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals, food-data-only assistant (D-081 to D-086) | done 2026-11-30 (PR #203; no migration) |
 | Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
+| Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
 
 ## In progress
-- Full-app audit (2026-12-09): its fixes are in the PR from branch `chore/full-audit`; no finding is left open. The CSP nonce is a recorded trade-off, not an open item (D-094).
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
 
 ## Next steps
