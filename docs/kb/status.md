@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-12-09
+last_verified: 2026-12-10
 ---
 
 # Status
@@ -46,6 +46,7 @@ last_verified: 2026-12-09
 | Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
 | Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes | done 2026-12-09 (PR #225, no migration) |
 | The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (PR #226, no migration) |
+| Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (branch `fix/small-leftovers`; no migration) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
