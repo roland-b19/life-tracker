@@ -604,6 +604,7 @@ export function FoodClient({
               id="meals-title"
               title="Meals"
               count={summary.meals.length}
+              below
               actions={
                 yesterdayMealIds.length > 0 ? (
                   <SmallButton onClick={(e) => once("copy-meals", handleCopyYesterday, e.currentTarget)}>Copy yesterday&apos;s meals</SmallButton>
