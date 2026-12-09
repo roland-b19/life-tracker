@@ -33,11 +33,13 @@ async function openSettings(page: Page) {
 const fakeToken = () => `sk-ant-e2e-${randomUUID().replaceAll("-", "")}`;
 
 // Fills the token form that is open (its title is "Connect Claude" or "Edit token") and saves it through `andSettle`.
+// Shift ends the Save's tap burst (D-043): the closed form's Save may lie over the row's button that the next step taps.
 async function saveToken(page: Page, dialogName: "Connect Claude" | "Edit token", token: string) {
   const form = page.getByRole("dialog", { name: dialogName });
   await form.getByLabel("Token").fill(token);
   await andSettle(page, () => form.getByRole("button", { name: "Save" }).click());
   await expect(form).toBeHidden();
+  await page.keyboard.press("Shift");
 }
 
 async function connect(page: Page, token: string) {
@@ -313,7 +315,7 @@ test("a token save lost after Cancel shows as a toast, not in the form [D-047]",
 
 // The Devices card (D-088).
 const devicesCard = (page: Page) => page.getByRole("region", { name: "Devices", exact: true });
-const deviceRows = (page: Page) => devicesCard(page).locator(".item-row");
+const deviceRows = (page: Page) => devicesCard(page).locator(".entry-row");
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 const WINDOWS_EDGE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0";

@@ -19,18 +19,19 @@ export function ProgressRing({ percent, label }: { percent: number; label: strin
     <div className="ring" style={{ maxWidth: size }} role="img" aria-label={`${p}% ${label}`}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          className="ring-fill"
-          strokeWidth={stroke}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - shown / 100)}
-          // The round cap leaves a dot of about 3% even at 0, so the last blue fades out over those few percent instead of vanishing.
-          opacity={Math.min(1, shown / 3)}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
+        {/* The round cap would leave a dot at 0, so the fill is drawn only while the label reads above 0%. */}
+        {Math.round(shown) > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            className="ring-fill"
+            strokeWidth={stroke}
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - shown / 100)}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        )}
       </svg>
       <span className="ring-text number-tabular">{Math.round(shown)}%</span>
     </div>

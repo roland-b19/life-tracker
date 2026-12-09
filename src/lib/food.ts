@@ -565,6 +565,7 @@ async function seedShoppingNames(userId: string) {
 export async function reorderShoppingCategories(userId: string, names: string[], kind: ShoppingKind = "category") {
   const { table } = DIMS[kind];
   await db.transaction(async (tx) => {
+    await lockShopping(tx, userId);
     for (const [i, name] of names.entries()) await tx.update(table).set({ sortOrder: i + 1 }).where(ownCategory(userId, name, kind));
   });
 }

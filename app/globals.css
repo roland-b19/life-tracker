@@ -656,12 +656,14 @@ main {
 .deload-card > .toggle-label:last-child { margin-bottom: calc((1lh - 44px) / 2); }
 
 .split-day-card {
-  padding: 1rem 1.25rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
   background: var(--surface-secondary); /* the fill of Health's macro tiles (D-033) */
   border-radius: 0.85rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0; /* a grid item never shrinks below its content, which pushed the card 6px past the list at 320px */
   cursor: pointer;
 }
 
@@ -1231,7 +1233,7 @@ button.signin-continue:disabled {
 .modal-close-btn::before {
   content: "";
   position: absolute;
-  inset: -0.5rem;
+  inset: -0.6rem; /* the box starts inside the border, so 0.5rem would leave 42px */
 }
 
 .modal-body {
@@ -1710,7 +1712,7 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 }
 
 /* A download link of the Export card: the text stays small, the hit area reaches 44pt without making the row taller. */
-.export-link { padding-block: 0.7rem; margin-block: -0.7rem; padding-inline: 0.5rem; margin-inline: -0.5rem; }
+.export-link { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0.7rem; margin-block: -0.7rem; padding-inline: 0.5rem; margin-inline: -0.5rem; }
 
 .list-box:has(> .wishlist-entries) { container-type: inline-size; }
 
@@ -2142,8 +2144,6 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   display: grid;
   gap: 0.6rem;
 }
-/* min-width 0: a grid item never shrinks below its content, which pushed the card 6px past the list at 320px */
-.split-day-card { padding: 0.5rem 0.75rem 0.5rem 1rem; gap: 0.75rem; min-width: 0; }
 .split-day-select { /* the card lifts, not this button inside it */
   flex: 1;
   display: grid;
@@ -2201,6 +2201,7 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
+  align-items: end; /* a two-line label (Min reps) does not lift the one-line Sets input */
 }
 /* Each number sits centred under its own label (the spinner would push it off centre, so it goes) */
 .routine-fields label { text-align: center; }
@@ -2227,6 +2228,7 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
 /* Health */
 .recent-foods { display: grid; gap: 0.75rem; }
 .recent-foods-list { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.recent-foods-list button { text-align: left; } /* a chip whose text wraps keeps its text at the start, like the others */
 /* A key numeral and the 7-day average under it are trimmed to their letters (cap height to baseline), so the 1rem gaps
    around them are the visible gaps, as between every other block in a card (D-030) */
 .metric-big {
@@ -2546,9 +2548,10 @@ select.sort-select:open { background-color: color-mix(in srgb, var(--surface-sec
   cursor: pointer;
 }
 .history-toggle > .history-progress { font-size: 0.875rem; }
-/* Name, badge, then date and chevron at the end of the same row */
-.history-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
-.history-entry-side { margin-left: auto; }
+/* Name and badges wrap inside their own column; the date and chevron stay together on the title's first line */
+.history-entry-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.history-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+.history-entry-side { display: flex; align-items: center; gap: 0.5rem; flex: none; margin-left: auto; white-space: nowrap; }
 .history-chevron { flex: none; color: var(--secondary); }
 .history-toggle[aria-expanded="true"] .history-chevron { transform: rotate(90deg); }
 /* An opened workout reads as one block; its exercises are bands of their own, so the sets are easy to follow */
