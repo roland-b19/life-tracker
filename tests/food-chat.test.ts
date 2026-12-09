@@ -11,13 +11,14 @@ import { sendFoodChatMessageAction } from "@/actions/food-chat";
 import { toISODate } from "@/lib/format-date";
 import { addMealSchema } from "@/lib/validations/food";
 import { saveClaudeToken } from "@/lib/claude-connection";
-import { getDailyFoodSummary, getNutritionTargets, getPastFoods, getShoppingList, addMeal, updateDailySteps } from "@/lib/food";
+import { getDailyFoodSummary, getNutritionTargets, getPastFoods, getShoppingList, addMeal, updateDailySteps, updateDailyWater } from "@/lib/food";
 import { authState, seedUser } from "./auth";
 import { refused, succeeded } from "./succeeded";
 import { SIGNED_OUT } from "@/lib/validations/result";
 import { db } from "@/server/db";
-import { recipes } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { dailyMetrics, recipes } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+import { Client } from "pg";
 
 /** One successful Claude CLI answer whose structured output is `output`. */
 function mockClaude(output: unknown) {
@@ -72,6 +73,21 @@ describe("Food assistant: context prompt and structured answer", () => {
     const result = await sendFoodChatMessage(userId, "salut", [], ctx);
     expect(result.reply).toBe("Claude refused the token. Connect your Claude account again in Settings.");
     expect(result.meals).toEqual([]);
+  });
+
+  it("tells the user to reconnect when the stored token no longer decrypts", async () => {
+    const owner = await seedUser(`chat-key-${randomUUID()}`);
+    const key = process.env.CLAUDE_TOKEN_KEY;
+    await saveClaudeToken(owner, "sk-ant-oat01-owner-token-aaaaaaaaaaaaaaaa");
+    process.env.CLAUDE_TOKEN_KEY = randomBytes(32).toString("base64");
+    try {
+      const result = await sendFoodChatMessage(owner, "salut", [], ctx);
+      expect(result.reply).toBe("Claude refused the token. Connect your Claude account again in Settings.");
+      expect(result.meals).toEqual([]);
+      expect(runClaude).not.toHaveBeenCalled();
+    } finally {
+      process.env.CLAUDE_TOKEN_KEY = key;
+    }
   });
 
   it("answers every failure in English", async () => {
@@ -308,14 +324,30 @@ describe("Food assistant: context prompt and structured answer", () => {
     const other = await seedUser(`chat-prompt-${randomUUID()}`);
     await addMeal(other, { date: ctx.date, name: "Ovăz cu lapte", calories: 350, protein: 12, carbs: 55, fat: 8 });
     await updateDailySteps(other, ctx.date, { from: 0, to: 98765 });
+    await updateDailyWater(other, ctx.date, { from: 0, to: 4321 });
+    await db.update(dailyMetrics).set({ notes: "felt dizzy today" }).where(and(eq(dailyMetrics.userId, other), eq(dailyMetrics.date, ctx.date)));
 
-    const prompt = await buildFoodChatPrompt(other, ctx);
+    // D-086: the health data is not even read on the way to the prompt.
+    const sentQueries: string[] = [];
+    const original = Client.prototype.query;
+    const spy = vi.spyOn(Client.prototype, "query").mockImplementation(function (this: Client, ...args: unknown[]) {
+      sentQueries.push(typeof args[0] === "string" ? args[0] : (args[0] as { text?: string })?.text ?? "");
+      return (original as (...a: unknown[]) => unknown).apply(this, args);
+    } as typeof original);
+    let prompt: string;
+    try {
+      prompt = await buildFoodChatPrompt(other, ctx);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(sentQueries.length).toBeGreaterThan(0);
+    expect(sentQueries.filter((text) => text.includes("daily_metrics"))).toEqual([]);
 
     expect(prompt).toContain("2026-11-05 (Thursday)");
     expect(prompt).toContain("13:10");
     expect(prompt).toContain("Ovăz cu lapte, 350 kcal");
-    expect(prompt).not.toContain("98765");
-    expect(prompt).not.toMatch(/steps|weight/i);
+    expect(prompt).not.toMatch(/98765|4321|dizzy/);
+    expect(prompt).not.toMatch(/steps|water|weight|notes/i);
   });
 
   it("lists past foods once per name, newest first, only the owner's", async () => {

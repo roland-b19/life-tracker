@@ -318,7 +318,7 @@ export async function addWorkoutSession(userId: string, input: AddSessionInput &
     const [same] = await tx
       .select()
       .from(workoutSessions)
-      .where(and(eq(workoutSessions.userId, userId), or(eq(workoutSessions.date, input.date), input.id ? eq(workoutSessions.id, input.id) : undefined)))
+      .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.date, input.date)))
       .orderBy(sql`${workoutSessions.durationMinutes} is null desc`, desc(workoutSessions.createdAt))
       .limit(1);
     // One workout per date: Start on another day must not switch today's workout to it, nor show it as that day.

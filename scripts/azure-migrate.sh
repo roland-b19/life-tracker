@@ -7,7 +7,7 @@ environment="${1:-}"
 location="${2:-}"
 image_digest="${3:-}"
 
-if [[ ! "$environment" =~ ^[a-z0-9-]{1,12}$ || ! "$location" =~ ^[a-z0-9-]+$ || ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ || -z "${DATABASE_URL:-}" ]]; then
+if [[ ! "$environment" =~ ^[a-z0-9]{1,12}$ || ! "$location" =~ ^[a-z0-9-]+$ || ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ || -z "${DATABASE_URL:-}" ]]; then
   echo "Usage: DATABASE_URL=... $0 <environment> <location> <image-digest>" >&2
   exit 1
 fi

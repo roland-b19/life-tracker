@@ -224,10 +224,10 @@ export async function addTodo(
       .onConflictDoNothing()
       .returning();
     if (row && row.isRecurring) await writeDayStats(tx, userId, input.space, today);
+    if (row) await ensureCategory(userId, input.space, row.category, tx);
     return row;
   });
   if (created) {
-    await ensureCategory(userId, input.space, created.category);
     return { todo: { ...created, space: created.space as TodoSpace }, repeated: false };
   }
   if (!input.id) return { todo: null, repeated: false };
@@ -288,23 +288,25 @@ export async function restoreTodo(userId: string, input: RestoreTodoInput, today
       .returning();
     if (!row) {
       const unmarked = await unmarkTodo(tx, userId, input, today);
-      if (unmarked) await writeDayStats(tx, userId, unmarked.space as TodoSpace, today);
+      if (unmarked) {
+        await writeDayStats(tx, userId, unmarked.space as TodoSpace, today);
+        await ensureCategory(userId, unmarked.space as TodoSpace, unmarked.category, tx);
+      }
       return unmarked;
     }
-    if (row && input.completions?.length) {
+    if (input.completions?.length) {
       await tx
         .insert(todoCompletions)
         .values(input.completions.map((c) => ({ todoId: row.id, userId, day: c.day, completedAt: c.completedAt })))
         .onConflictDoNothing();
     }
-    if (row && row.isRecurring) await writeDayStats(tx, userId, input.space, today);
+    if (row.isRecurring) await writeDayStats(tx, userId, input.space, today);
+    await ensureCategory(userId, input.space, row.category, tx);
     return row;
   });
   if (!restored) return null;
 
-  const space = restored.space as TodoSpace;
-  await ensureCategory(userId, space, restored.category);
-  return { ...restored, space };
+  return { ...restored, space: restored.space as TodoSpace };
 }
 
 /**
@@ -358,11 +360,13 @@ export async function updateTodo(userId: string, input: UpdateTodoInput): Promis
     ...(input.reminderTime !== undefined && { reminderTime: input.reminderTime }),
     ...(input.category !== undefined && task.isRecurring && { category: input.category }),
   };
-  const [row] = Object.keys(changes).length > 0 ? await db.update(todos).set(changes).where(and(eq(todos.id, task.id), eq(todos.userId, userId), isNull(todos.deletedOn))).returning() : [task];
+  const row = await db.transaction(async (tx) => {
+    const [updated] = Object.keys(changes).length > 0 ? await tx.update(todos).set(changes).where(and(eq(todos.id, task.id), eq(todos.userId, userId), isNull(todos.deletedOn))).returning() : [task];
+    if (updated && changes.category) await ensureCategory(userId, updated.space as TodoSpace, changes.category, tx);
+    return updated;
+  });
   if (!row) return null; // deleted meanwhile
-  const space = row.space as TodoSpace;
-  if (changes.category) await ensureCategory(userId, space, changes.category);
-  return { ...row, space };
+  return { ...row, space: row.space as TodoSpace };
 }
 
 /**

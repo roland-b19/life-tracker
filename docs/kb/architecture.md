@@ -79,7 +79,7 @@ The course requirements (as the owner gave them) and how the setup meets each:
 - **Delete after each iteration, redeploy with the script next time:** `scripts/azure-teardown.sh`.
 
 ### Deploy procedure
-1. Pick an env name with no hyphen (for example `demo`) and a region the subscription policy allows: `denmarkeast`, `belgiumcentral`, `polandcentral`, `austriaeast`, `italynorth`. The default is `polandcentral` (D-092).
+1. Pick an env name of 1 to 12 lowercase letters and digits, no hyphen (for example `demo`; the scripts refuse anything else) and a region the subscription policy allows: `denmarkeast`, `belgiumcentral`, `polandcentral`, `austriaeast`, `italynorth`. The default is `polandcentral` (D-092).
 2. Put the env's values in the gitignored `.env.azure`. `DATABASE_URL`'s host must be `lifetracker<env>pg.postgres.database.azure.com` (the app and worker read it as given, the migrate job derives it from the env name); the deploy script stops before creating anything if it differs. `NEXTAUTH_URL` there is only a first-create placeholder (Bicep requires the parameter): the script sets the app's `NEXTAUTH_URL` to the live address after the deploy, and the Entra redirect URIs too.
 3. Probe the region first, because Postgres capacity varies by region and day (a refusal is `SkuNotAvailable` or `RegionalAllocationFailed`, and the script's 90 s retry cannot fix it). Throwaway server, deleted right away (use `openssl rand -hex 16` for the password; a `!` breaks zsh history expansion):
    ```

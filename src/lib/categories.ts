@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, sql, type AnyColumn } from "drizzle-orm";
 import { db } from "@/server/db";
 import { itemCategories, todos, wishlistItems } from "@/db/schema";
 import type { CategoryScope } from "./validations/categories";
@@ -20,6 +20,15 @@ function liftedPlacement(rows: { id: string; placedAt: Date }[]) {
   };
 }
 
+/**
+ * One `CASE` expression for a single UPDATE: each key's own value, and the column's current value for any other row.
+ * The casts name the key and value types, which the driver cannot guess from bound parameters.
+ */
+function valuePerKey(key: AnyColumn, keyType: string, value: AnyColumn, valueType: string, pairs: [string | number, string | number][]) {
+  const whens = pairs.map(([k, v]) => sql`when ${k}::${sql.raw(keyType)} then ${v}::${sql.raw(valueType)}`);
+  return sql`case ${key} ${sql.join(whens, sql` `)} else ${value} end`;
+}
+
 /** Re-files every item of the user's list from one category to another, history included. */
 async function moveItems(tx: Pick<typeof db, "update" | "select">, userId: string, scope: CategoryScope, from: string, to: string) {
   if (scope === "wishlist") {
@@ -32,14 +41,20 @@ async function moveItems(tx: Pick<typeof db, "update" | "select">, userId: strin
   }
   const rows = await tx.select().from(todos).where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, from), isNull(todos.deletedOn)));
   const { before, place } = liftedPlacement(rows.filter((t) => t.isRecurring));
-  for (const t of rows) await tx.update(todos).set(t.isRecurring ? { category: to, placedAt: place(t) } : { category: to }).where(and(eq(todos.id, t.id), eq(todos.userId, userId), isNull(todos.deletedOn)));
+  if (rows.length > 0) {
+    const lifted = rows.filter((t) => t.isRecurring).map((t): [string, string] => [t.id, place(t).toISOString()]);
+    await tx
+      .update(todos)
+      .set({ category: to, ...(lifted.length > 0 && { placedAt: valuePerKey(todos.id, "uuid", todos.placedAt, "timestamptz", lifted) }) })
+      .where(and(inArray(todos.id, rows.map((t) => t.id)), eq(todos.userId, userId), isNull(todos.deletedOn)));
+  }
   return { itemIds: rows.map((r) => r.id), before };
 }
 
-/** Adds a category at the end of the list unless it is there already or is the built-in "other". */
-export async function ensureCategory(userId: string, scope: CategoryScope, name: string) {
+/** Adds a category at the end of the list unless it is there already or is the built-in "other". Pass `q` to write it inside the item's transaction. */
+export async function ensureCategory(userId: string, scope: CategoryScope, name: string, q: Pick<typeof db, "insert"> = db) {
   if (name === "other") return;
-  await db
+  await q
     .insert(itemCategories)
     .values({
       userId,
@@ -158,9 +173,12 @@ export async function revertCategory(
           .update(todos)
           .set({ category: name })
           .where(and(eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, current), inArray(todos.id, itemIds), isNull(todos.deletedOn)));
-      for (const b of before)
-        if (itemIds.includes(b.id))
-          await tx.update(todos).set({ placedAt: new Date(b.placedAt) }).where(and(eq(todos.id, b.id), eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, name), isNull(todos.deletedOn)));
+      const placed = before.filter((b) => itemIds.includes(b.id));
+      if (placed.length > 0)
+        await tx
+          .update(todos)
+          .set({ placedAt: valuePerKey(todos.id, "uuid", todos.placedAt, "timestamptz", placed.map((b): [string, string] => [b.id, new Date(b.placedAt).toISOString()])) })
+          .where(and(inArray(todos.id, placed.map((b) => b.id)), eq(todos.userId, userId), eq(todos.space, scope), eq(todos.category, name), isNull(todos.deletedOn)));
     }
     // Never the category just put back: a revert that names the same category twice must not delete it.
     if (!dropCurrent || current === "other" || current === name) return { keptCurrent: false };
@@ -172,7 +190,9 @@ export async function revertCategory(
 
 /** Puts the user's categories of a list in the given order, top first; names that are not theirs change nothing. */
 export async function reorderCategories(userId: string, scope: CategoryScope, names: string[]) {
-  await db.transaction(async (tx) => {
-    for (const [i, name] of names.entries()) await tx.update(itemCategories).set({ sortOrder: i + 1 }).where(own(userId, scope, name));
-  });
+  if (names.length === 0) return;
+  await db
+    .update(itemCategories)
+    .set({ sortOrder: valuePerKey(itemCategories.name, "text", itemCategories.sortOrder, "int", names.map((name, i): [string, number] => [name, i + 1])) })
+    .where(and(eq(itemCategories.userId, userId), eq(itemCategories.scope, scope), inArray(itemCategories.name, names)));
 }

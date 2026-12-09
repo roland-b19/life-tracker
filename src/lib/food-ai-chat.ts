@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getDailyFoodSummary, getNutritionTargets, getPastFoods, addMeal } from "./food";
+import { getDailyMeals, getNutritionTargets, getPastFoods, addMeal } from "./food";
 import { addMealSchema } from "./validations/food";
 import { roundTo } from "./number-format";
 import { runClaude } from "./claude-cli";
@@ -50,6 +50,9 @@ const modelAnswerSchema = z.object({ reply: z.string(), meals: z.array(z.unknown
 const MAX_MEALS = 10;
 const MAX_REPLY = 2000;
 
+/** What the user reads when Claude refuses the token, or when the stored one can no longer be opened. */
+const AUTH_REPLY = "Claude refused the token. Connect your Claude account again in Settings.";
+
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** The word a left-out line uses for a meal key that is not a plain word already. */
@@ -90,7 +93,7 @@ const list = (lines: string[]) => (lines.length ? lines.map((l) => `  - ${l}`).j
 export async function buildFoodChatPrompt(userId: string, ctx: FoodChatContext): Promise<string> {
   const [targets, day, pastFoods] = await Promise.all([
     getNutritionTargets(userId),
-    getDailyFoodSummary(userId, ctx.date),
+    getDailyMeals(userId, ctx.date),
     getPastFoods(userId, 25),
   ]);
   const weekday = new Date(`${ctx.date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
@@ -122,7 +125,13 @@ export async function sendFoodChatMessage(
   history: ChatMessage[],
   ctx: FoodChatContext,
 ): Promise<{ reply: string; meals: LoggedMeal[]; leftOut: string[] }> {
-  const token = await getClaudeToken(userId);
+  // A stored token that no longer decrypts (the key changed) is as good as a refused one: the user connects again.
+  let token: string | null;
+  try {
+    token = await getClaudeToken(userId);
+  } catch {
+    return { reply: AUTH_REPLY, meals: [], leftOut: [] };
+  }
   // Without a stored token only a dev build may use the machine's own `claude` login.
   if (!token && process.env.AUTH_DEV !== "true") {
     return { reply: "Connect your Claude account in Settings to use the assistant.", meals: [], leftOut: [] };
@@ -138,7 +147,7 @@ export async function sendFoodChatMessage(
   });
   if (!result.ok) {
     const reply = {
-      auth: "Claude refused the token. Connect your Claude account again in Settings.",
+      auth: AUTH_REPLY,
       unavailable: "The Claude CLI is not installed on the server.",
       busy: "Claude is already working on another answer. Try again in a moment.",
       error: "Claude did not answer. Please try again.",

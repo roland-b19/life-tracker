@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/auth", async () => (await import("./auth")).authModule);
@@ -7,8 +8,8 @@ import { db } from "@/server/db";
 import { itemCategories, todos } from "@/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { getCategories } from "@/lib/categories";
-import { addWishlistItem, getWishlist } from "@/lib/wishlist";
-import { addTodo, deleteTodo, getDailyTodos, toggleTodo } from "@/lib/todos";
+import { addWishlistItem, deleteWishlistItem, getWishlist, restoreWishlistItem, updateWishlistItem } from "@/lib/wishlist";
+import { addTodo, deleteTodo, getDailyTodos, restoreTodo, toggleTodo, updateTodo } from "@/lib/todos";
 import { addCategoryAction, deleteCategoryAction, renameCategoryAction, reorderCategoriesAction, revertCategoryAction } from "@/actions/categories";
 import { addDays, toISODate } from "@/lib/format-date";
 import type { CategoryScope } from "@/lib/validations/categories";
@@ -90,6 +91,21 @@ describe("Categories: lists, items and multi-user isolation", () => {
     const [marked] = await db.select().from(todos).where(eq(todos.id, gone!.id));
     expect(marked.category).toBe("ops");
     expect(marked.deletedOn).toBe(today);
+  });
+
+  it("restoring a task marked deleted files its category again when the category was deleted meanwhile", async () => {
+    const userA = (authState.id = await seedUser(`categories-restore-${randomUUID()}`)); // its own owner: no other test sees its categories
+    const today = toISODate();
+    await addCategoryAction({ scope: "business", name: "revived" });
+    const task = { space: "business" as const, title: "Revive", isRecurring: true, recurrencePattern: "daily" as const, dueDate: addDays(today, -3), category: "revived" };
+    const { todo } = await addTodo(userA, task);
+    const marked = await deleteTodo(userA, todo!.id); // due before today: only marked deleted, so a restore takes the unmark path
+    succeeded(await deleteCategoryAction({ scope: "business", name: "revived" })); // the marked task keeps its category (D-075)
+    expect((await getCategories(userA, ["business"])).business).not.toContain("revived");
+
+    const back = await restoreTodo(userA, { ...task, id: todo!.id, isCompleted: false, isCarriedOver: false, createdAt: todo!.createdAt, completions: marked!.completions });
+    expect(back?.category).toBe("revived");
+    expect((await getCategories(userA, ["business"])).business).toContain("revived");
   });
 
   it("Undo of a task category delete brings every row back exactly as it was", async () => {
@@ -333,5 +349,40 @@ describe("Categories: signed-out callers, repeated adds and Undo", () => {
     expect(await catOf(added.id)).toBe("gear");
     expect(await names(userA, "wishlist")).toEqual(["tools", "gear"]);
   });
-});
 
+  it("an item and its category are written together: when the category row cannot be written, the item is not either", async () => {
+    const userA = await owner();
+    const day = toISODate();
+    const admin = new Pool({ connectionString: process.env.DATABASE_URL_MIGRATE });
+    await admin.query("ALTER TABLE item_categories ADD CONSTRAINT item_categories_no_boom CHECK (name <> 'boom')");
+    try {
+      const itemId = randomUUID();
+      const taskId = randomUUID();
+      const wish = { name: "Lamp", estimatedPrice: 30 };
+      const task = { space: "personal" as const, title: "Water", isRecurring: true, recurrencePattern: "daily" as const, dueDate: day };
+      const kept = (await addWishlistItem(userA, { ...wish, category: "other" })).item!;
+      const keptTask = (await addTodo(userA, { ...task, category: "other" })).todo!;
+      const gone = (await addWishlistItem(userA, { ...wish, id: itemId, category: "other" })).item!;
+      await deleteWishlistItem(userA, gone.id);
+      const goneTask = (await addTodo(userA, { ...task, id: taskId, category: "other" })).todo!;
+      await deleteTodo(userA, taskId); // due today: deleted for good
+
+      await expect(addWishlistItem(userA, { ...wish, category: "boom" })).rejects.toThrow();
+      await expect(restoreWishlistItem(userA, { ...wish, id: gone.id, category: "boom", createdAt: gone.createdAt })).rejects.toThrow();
+      await expect(updateWishlistItem(userA, { id: kept.id, category: "boom" })).rejects.toThrow();
+      await expect(addTodo(userA, { ...task, category: "boom" })).rejects.toThrow();
+      await expect(
+        restoreTodo(userA, { ...task, id: goneTask.id, category: "boom", isCompleted: false, isCarriedOver: false, createdAt: goneTask.createdAt }),
+      ).rejects.toThrow();
+      await expect(updateTodo(userA, { id: keptTask.id, category: "boom" })).rejects.toThrow();
+
+      expect((await getWishlist(userA)).map((i) => [i.name, i.category])).toEqual([["Lamp", "other"]]);
+      expect((await getWishlist(userA))[0].id).toBe(kept.id);
+      const titles = (await getDailyTodos(userA, "personal", day)).todos.map((t) => [t.title, t.category]);
+      expect(titles).toEqual([["Water", "other"]]);
+    } finally {
+      await admin.query("ALTER TABLE item_categories DROP CONSTRAINT item_categories_no_boom");
+      await admin.end();
+    }
+  });
+});

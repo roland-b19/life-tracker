@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const bicep = readFileSync("infra/main.bicep", "utf8");
 const deployScript = readFileSync("scripts/azure-deploy.sh", "utf8");
 const migrateScript = readFileSync("scripts/azure-migrate.sh", "utf8");
+const teardownScript = readFileSync("scripts/azure-teardown.sh", "utf8");
 const dockerfile = readFileSync("Dockerfile", "utf8");
 const rootPackage = readFileSync("package.json", "utf8");
 
@@ -160,6 +161,13 @@ describe("Azure reminder pipeline contract", () => {
     expect(deployScript).toContain('./scripts/azure-migrate.sh "$environment"');
     expect(migrateScript).toContain('az identity show --name "life-tracker-$environment-identity"');
     expect(migrateScript).toContain("userAssignedIdentities:");
+  });
+
+  it("takes an environment name with no hyphen, which the registry name and the database host cannot hold", () => {
+    for (const script of [deployScript, migrateScript, teardownScript]) {
+      expect(script).toMatch(/environment" =~ \^\[a-z0-9\]\{1,\d+\}\$/);
+      expect(script).not.toMatch(/environment" =~ \^\[a-z0-9-\]/);
+    }
   });
 
   it("builds the Azure schema from the Drizzle migrations only, so it cannot drift from the code", () => {
