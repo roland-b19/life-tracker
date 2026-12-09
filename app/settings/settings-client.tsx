@@ -120,13 +120,13 @@ export function SettingsClient({ userName, initialConnectedAt, devices, currentD
                 {connectedAt === null ? (
                   <EmptyNote>Not connected.</EmptyNote>
                 ) : (
-                  <div className="entry-row item-row" onClickCapture={(e) => (tappedButton.current = (e.target as Element).closest("button"))}>
-                    <strong className="item-name">Claude account</strong>
-                    <div className="item-meta">
+                  <div className="entry-row" onClickCapture={(e) => (tappedButton.current = (e.target as Element).closest("button"))}>
+                    <div className="entry-main entry-stack">
+                      <strong>Claude account</strong>
                       {/* The day it was connected on in the app's time zone, not in UTC. */}
-                      <span className="muted number-tabular">Connected {formatDMY(appDay(new Date(connectedAt)))}</span>
+                      <span className="muted number-tabular entry-detail">Connected {formatDMY(appDay(new Date(connectedAt)))}</span>
                     </div>
-                    <RowActions className="item-actions" onEdit={openForm} onDelete={() => once("claude", handleDisconnect, tappedButton.current)} editLabel="Replace the Claude token" deleteLabel="Disconnect Claude" deleteTitle="Disconnect" />
+                    <RowActions onEdit={openForm} onDelete={() => once("claude", handleDisconnect, tappedButton.current)} editLabel="Replace the Claude token" deleteLabel="Disconnect Claude" deleteTitle="Disconnect" />
                   </div>
                 )}
               </ListBox>

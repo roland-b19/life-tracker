@@ -774,7 +774,7 @@ export function FoodClient({
             })()}
           </div>
         )}
-        <Field label="Name" type="text" maxLength={120} placeholder="Meal" value={mealName} onChange={(e) => setMealName(e.target.value)} />
+        <Field label="Name (optional)" type="text" maxLength={120} value={mealName} onChange={(e) => setMealName(e.target.value)} />
         <FieldPair>
           <Field
             label="Calories (kcal)"
