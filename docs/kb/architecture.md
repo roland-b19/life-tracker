@@ -1,7 +1,7 @@
 ---
 summary: How Life Tracker is built: folders, request flow, auth, data model, feature flags, push and PWA, deploy variants, backups, CI and tests.
 covers: app/**, src/**, drizzle/**, drizzle.config.ts, next.config.ts, public/sw.js, worker/**, infra/**, Dockerfile, docker-compose.yml, docker/**, scripts/**, tests/**, playwright.config.ts, .github/workflows/**
-last_verified: 2026-12-02
+last_verified: 2026-12-09
 ---
 
 # Architecture
@@ -51,7 +51,7 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 - Token: the user pastes `claude setup-token` output in Settings; AES-256-GCM with `CLAUDE_TOKEN_KEY`, never returned to the client. Format `v2` has the user id as associated data, so a stored value or its Undo copy opens only for its user (D-055); a `v1` row (no user bound, from before) is still read and written back as `v2`, and Undo accepts only `v2`.
 - Push: the browser subscribes on Tasks (the reminder card, behind the flag); two Azure jobs run every minute from `worker/`: `enqueue.mjs` puts `{todoId,userId}` (ids only) on a Storage Queue, `send.mjs` re-reads the todo, checks the owner and sends web-push, dropping dead subscriptions.
 - PWA: `public/sw.js` has two caches: `life-tracker-v4` (static assets and the muscle model; a changed model takes a new file name, since `/models/*` is served `immutable`, and a bump of this name) and `life-tracker-pages-v2` (signed-in HTML, only same-day pages are served). Server actions and `/api` are never cached. `app/providers.tsx` is the only place that calls `router.refresh()`, except sign-out (`app/components/navigation.tsx`) and the sign-in form (`app/signin/signin-form.tsx`), which refresh once after the session changes; it refreshes after writes, for the other tabs (`BroadcastChannel`), on focus or becoming visible, every 60 s while visible, at midnight and, for a refresh missed offline, once back online after `/api/health` answers (D-034); a tap on a link while a write is unanswered, a refresh is due or a refresh missed offline has not run waits until that refresh has started (at most 10 s; only the latest tap waits, and any other tap or key forgets it), because the browser's copies of the pages (`staleTimes` in `next.config.ts`) are older than the write; `app/components/shell-listeners.tsx` holds the edge-swipe guard (D-035, `app/components/edge-swipe.ts`) and the theme sync between tabs. `app/components/page-cache.ts` clears the page cache on sign-out (its cache name must match `PAGES` in `public/sw.js`).
-- `next.config.ts`: strict CSP and security headers (asserted in tests), `output: "standalone"`.
+- `next.config.ts`: a CSP that is strict except `script-src 'unsafe-inline'` ([D-094](decisions/general.md)) and the security headers (asserted in tests), `output: "standalone"`.
 
 ## Deploy variants
 - **Vercel + Neon (live):** no `vercel.json`; `AUTH_PROVIDER=github`, `DB_POOL_MAX` 1-2, Claude and push off. Previews get no DB or auth secrets.
@@ -79,7 +79,7 @@ The course requirements (as the owner gave them) and how the setup meets each:
 - **Delete after each iteration, redeploy with the script next time:** `scripts/azure-teardown.sh`.
 
 ### Deploy procedure
-1. Pick an env name with no hyphen (for example `demo`) and a region the subscription policy allows: `denmarkeast`, `belgiumcentral`, `polandcentral`, `austriaeast`, `italynorth`. The default is `polandcentral` (D-092).
+1. Pick an env name of 1 to 12 lowercase letters and digits, no hyphen (for example `demo`; the scripts refuse anything else) and a region the subscription policy allows: `denmarkeast`, `belgiumcentral`, `polandcentral`, `austriaeast`, `italynorth`. The default is `polandcentral` (D-092).
 2. Put the env's values in the gitignored `.env.azure`. `DATABASE_URL`'s host must be `lifetracker<env>pg.postgres.database.azure.com` (the app and worker read it as given, the migrate job derives it from the env name); the deploy script stops before creating anything if it differs. `NEXTAUTH_URL` there is only a first-create placeholder (Bicep requires the parameter): the script sets the app's `NEXTAUTH_URL` to the live address after the deploy, and the Entra redirect URIs too.
 3. Probe the region first, because Postgres capacity varies by region and day (a refusal is `SkuNotAvailable` or `RegionalAllocationFailed`, and the script's 90 s retry cannot fix it). Throwaway server, deleted right away (use `openssl rand -hex 16` for the password; a `!` breaks zsh history expansion):
    ```

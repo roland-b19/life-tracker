@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-30
+last_verified: 2026-12-09
 ---
 
 # Status
@@ -45,6 +45,7 @@ last_verified: 2026-11-30
 | Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
 
 ## In progress
+- Full-app audit (2026-12-09): its fixes are in the PR from branch `chore/full-audit`; no finding is left open. The CSP nonce is a recorded trade-off, not an open item (D-094).
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
 
 ## Next steps
