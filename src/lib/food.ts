@@ -59,19 +59,13 @@ async function writeTargets(tx: Pick<typeof db, "insert" | "update">, userId: st
   return updated;
 }
 
-export async function getDailyFoodSummary(userId: string, date: string) {
-  const [dayMeals, [metrics]] = await Promise.all([
-    db
-      .select()
-      .from(meals)
-      .where(and(eq(meals.userId, userId), eq(meals.date, date)))
-      .orderBy(meals.createdAt),
-    db
-      .select()
-      .from(dailyMetrics)
-      .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date)))
-      .limit(1),
-  ]);
+/** A day's meals, oldest first, with their totals: the one read of a day's meals, and no health data (D-086). */
+export async function getDailyMeals(userId: string, date: string) {
+  const dayMeals = await db
+    .select()
+    .from(meals)
+    .where(and(eq(meals.userId, userId), eq(meals.date, date)))
+    .orderBy(meals.createdAt);
 
   let totalCalories = 0;
   let totalProtein = 0;
@@ -94,6 +88,20 @@ export async function getDailyFoodSummary(userId: string, date: string) {
       carbs: roundTo(totalCarbs, 1),
       fat: roundTo(totalFat, 1),
     },
+  };
+}
+
+export async function getDailyFoodSummary(userId: string, date: string) {
+  const [day, [metrics]] = await Promise.all([
+    getDailyMeals(userId, date),
+    db
+      .select()
+      .from(dailyMetrics)
+      .where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, date)))
+      .limit(1),
+  ]);
+  return {
+    ...day,
     metrics: metrics ?? {
       waterMl: 0,
       steps: 0,

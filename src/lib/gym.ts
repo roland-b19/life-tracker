@@ -298,8 +298,8 @@ type StartedFrom = "new" | "running" | "paused" | "finished";
 /**
  * Start a workout (D-039): one per day, on a training day of the user's own routine. Start on the day of today's workout
  * reopens it and its timer runs again; Start on another day while today has a workout is refused, naming that workout's
- * day, and so is another workout still open (an earlier day's). With the id the device made (D-040) a Start sent twice
- * is one row; an id that is another user's creates nothing and answers null. Answers the workout with its day's name.
+ * day, and so is another workout still open (an earlier day's). A Start sent twice is matched by its date (D-039): a same id
+ * on another day inserts nothing and answers null, as does an id that is another user's. Answers the workout with its day's name.
  */
 export async function addWorkoutSession(userId: string, input: AddSessionInput & { date: string }) {
   if (!input.splitDayId) throw new Refusal("Pick a training day to start a workout.");
@@ -318,7 +318,7 @@ export async function addWorkoutSession(userId: string, input: AddSessionInput &
     const [same] = await tx
       .select()
       .from(workoutSessions)
-      .where(and(eq(workoutSessions.userId, userId), or(eq(workoutSessions.date, input.date), input.id ? eq(workoutSessions.id, input.id) : undefined)))
+      .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.date, input.date)))
       .orderBy(sql`${workoutSessions.durationMinutes} is null desc`, desc(workoutSessions.createdAt))
       .limit(1);
     // One workout per date: Start on another day must not switch today's workout to it, nor show it as that day.

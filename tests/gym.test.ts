@@ -452,6 +452,16 @@ describe("Gym module: Data Access, Logic & Authorization", () => {
       at(20);
       expect((await addWorkoutSession(userA, { ...(await startInput(userA)), date: "2026-11-20" }))!).toMatchObject({ from: "paused", timer: { seconds: 180, running: true } });
     });
+
+    it("Start carrying an earlier day's workout id does not reopen that finished workout", async () => {
+      at(0);
+      const past = await done(userA, "2026-11-20");
+      at(30);
+      const before = await sessionsOf(userA);
+      expect(await addWorkoutSession(userA, { ...(await startInput(userA)), id: past.id, date: "2026-11-21" })).toBeNull();
+      expect(await sessionsOf(userA)).toEqual(before);
+      expect(await getOpenWorkoutSession(userA)).toBeNull();
+    });
   });
 
   it("refuses a second Finish and a set into a finished workout with one message, and changes nothing", async () => {

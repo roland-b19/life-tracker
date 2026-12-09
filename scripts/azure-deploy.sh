@@ -5,7 +5,7 @@ environment="${1:-}"
 location="${2:-polandcentral}"
 image_digest="${3:-}"
 
-if [[ ! "$environment" =~ ^[a-z0-9-]{1,12}$ || ! "$location" =~ ^[a-z0-9-]+$ || ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+if [[ ! "$environment" =~ ^[a-z0-9]{1,12}$ || ! "$location" =~ ^[a-z0-9-]+$ || ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
   echo "Usage: $0 <environment> <location> <image-digest (sha256:<64 lowercase hex characters>)>" >&2
   exit 1
 fi
@@ -33,7 +33,7 @@ for required_var in DB_ADMIN_PASSWORD DATABASE_URL NEXTAUTH_SECRET AUTH_AZURE_CL
 done
 
 # The app and the worker read DATABASE_URL as given, while the migrate job derives the host from the env name (Bicep postgresName), so a mismatch only fails late.
-expected_db_host="lifetracker${environment//-/}pg.postgres.database.azure.com"
+expected_db_host="lifetracker${environment}pg.postgres.database.azure.com"
 db_host=$(printf '%s' "$DATABASE_URL" | sed -E 's#^[a-z]+://([^@/]*@)?([^:/?]+).*#\2#')
 if [[ "$db_host" != "$expected_db_host" ]]; then
   echo "DATABASE_URL must point to the host $expected_db_host for environment $environment." >&2
@@ -74,7 +74,7 @@ az group create \
   --output none
 
 # A rerun cannot change the Postgres major version (a major upgrade is not done by redeploying).
-existing_pg_version=$(az postgres flexible-server show --name "lifetracker${environment//-/}pg" --resource-group "$resource_group" --query version -o tsv 2>/dev/null || true)
+existing_pg_version=$(az postgres flexible-server show --name "lifetracker${environment}pg" --resource-group "$resource_group" --query version -o tsv 2>/dev/null || true)
 if [[ -n "$existing_pg_version" && "$existing_pg_version" != "17" ]]; then
   echo "The Postgres server of $environment runs version $existing_pg_version, not 17. Tear the environment down first: ./scripts/azure-teardown.sh $environment DELETE" >&2
   exit 1

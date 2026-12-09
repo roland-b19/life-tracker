@@ -17,6 +17,7 @@ import { startSession } from "@/server/sessions";
 import { getExercises, getUserSplitWithDays } from "@/lib/gym";
 import { seedUpperLowerSplit } from "./split-fixture";
 import { getShoppingCategories } from "@/lib/food";
+import { renameCategory, reorderCategories, revertCategory } from "@/lib/categories";
 
 const DAYS = 730; // about two years of history for one user
 
@@ -99,5 +100,29 @@ describe("a page view with two years of data stays cheap", () => {
     const actions = import.meta.glob("../src/actions/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(Object.keys(actions).length).toBeGreaterThan(0);
     for (const [file, text] of Object.entries(actions)) expect(text, file).not.toContain("revalidatePath");
+  });
+});
+
+// A category change is a few statements however many tasks or categories it holds: it keeps the user's lock and its transaction short.
+describe("a category rename, its Undo and a reorder send the same statements for 3 or 40 items", () => {
+  it("renames, undoes and reorders in a constant number of statements", async () => {
+    const counts: number[][] = [];
+    for (const n of [3, 40]) {
+      const name = `bulk${n}`;
+      await db.execute(sql`INSERT INTO item_categories (user_id, scope, name, sort_order) SELECT ${userId}, 'personal', ${name} || '-' || g, g FROM generate_series(1, ${n}) g`);
+      await db.execute(sql`INSERT INTO todos (user_id, space, title, is_recurring, recurrence_pattern, due_date, is_completed, created_at, category)
+        SELECT ${userId}, 'personal', 'Bulk ' || g, true, 'daily', current_date, false, now(), ${name} || '-1' FROM generate_series(1, ${n}) g`);
+      const { result: change, queries: renamed } = await measure(() => renameCategory(userId, "personal", `${name}-1`, `${name}-renamed`));
+      expect(change?.itemIds).toHaveLength(n);
+      const undo = { name: `${name}-1`, current: `${name}-renamed`, sortOrder: change!.sortOrder, itemIds: change!.itemIds, dropCurrent: !change!.merged, before: change!.before };
+      const { result: undone, queries: undoneQueries } = await measure(() => revertCategory(userId, "personal", undo));
+      expect(undone).toEqual({ keptCurrent: false });
+      const names = Array.from({ length: n }, (_, i) => `${name}-${n - i}`);
+      const { queries: reordered } = await measure(async () => (await reorderCategories(userId, "personal", names), null));
+      counts.push([renamed, undoneQueries, reordered]);
+      await db.execute(sql`DELETE FROM todos WHERE user_id = ${userId} AND title LIKE 'Bulk %'`);
+      await db.execute(sql`DELETE FROM item_categories WHERE user_id = ${userId} AND name LIKE ${name + "-%"}`);
+    }
+    expect(counts[1], `statements for [rename, Undo, reorder] with 3 items ${counts[0]} and with 40 ${counts[1]}`).toEqual(counts[0]);
   });
 });
