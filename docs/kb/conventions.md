@@ -1,6 +1,6 @@
 ---
 summary: How we work together, the project's one way to do each job, checks and gotchas.
-last_verified: 2026-12-09
+last_verified: 2026-12-21
 ---
 
 # Conventions
@@ -46,7 +46,7 @@ last_verified: 2026-12-09
 - **Dependency versions:** caret ranges (`^x.y.z`) in `package.json` and `worker/package.json`; the lockfile pins what is installed. No new exact pin. The one deliberate exception is root `three` and `@types/three` (kept exact, `0.187.0`): 0.x libraries ship breaking changes in minor releases and a caret on 0.x does not allow a minor bump anyway, so the owner moves them by hand. Chosen by the owner on 2026-11-18.
 - **Migrations:** additive Drizzle migrations with explicit GRANTs; the owner runs them on the live database before the dependent code merges. A migration that drops and adds constraints is not additive: say so in its PR and in the status page, and note whether old code keeps working with it (0034, D-068).
 - **Composite owner key (D-068):** a new child table that keeps a `user_id` next to a user-owned parent references the parent with a composite foreign key `(parent_id, user_id)`, `ON DELETE CASCADE`, named `<table>_<parent>_owner_fk` (Postgres cuts names at 63 characters), and the parent gets `UNIQUE (id, user_id)`. Never a single-column parent key plus a loose `user_id`.
-- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and `/code-review medium` has run on the branch; the PR body's Review section lists every finding as fixed or with a reason.
+- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and, unless the change touches only documentation, `/code-review medium` has run on the branch (plus `/security-review` when the diff touches auth, permissions, secrets, payments or user data); the PR body's Review section lists every finding as fixed or with a reason.
   - **Fast checks** (the one check command): `npm run check` (lint, typecheck, tests, KB check). Tests need Postgres, see Gotchas.
   - **The owner's routine in tests:** a new account has an empty routine (D-051); give a test user the Upper / Lower split with `seedUpperLowerSplit` from `scripts/upper-lower-split.cjs` (typed for the specs by `tests/split-fixture.ts`; `seed:dev` uses the same file), after the exercise catalog exists. In `tests/gym.test.ts` and `tests/query-count.test.ts` it runs in the setup; `tests/e2e/gym.spec.ts` does it in `openGym`. Never rebuild the split in another place.
   - **Unit tests:** unit tests reset the database with `resetDb` (`tests/db.ts`); `tests/result.test.ts` fails on a `TRUNCATE` anywhere else under `tests/` (D-047).
@@ -56,7 +56,7 @@ last_verified: 2026-12-09
   - **Targets:** a phone-width browser (375px) and desktop Chrome, in dark and light mode. The e2e projects are `desktop` (Desktop Chrome) and `phone` (Chromium at 375×812, no touch emulation) in the dark scheme, and `desktop-light` and `phone-light`, the same two in the light scheme (Playwright's default scheme is light, so the dark ones set it). Run count: 311 tests (275 on `desktop`, the 12 `@a11y` ones again on each of `phone`, `desktop-light` and `phone-light`).
 - **Merge on green:** on (D-072). The repo allows GitHub auto-merge; merge-branch arms it once the PR is open, and GitHub merges when `checks` passes and the branch is up to date with `main`.
 
-Deprecated patterns: none.
+Deprecated patterns: none. When migrating a pattern would touch more than 20 files, ask the user whether to migrate now or track it: mark the old pattern deprecated here ("don't use in new code; use X"), list its remaining usages on the status page, and never use it in new code.
 
 ## Gotchas
 - **Next.js 16:** has breaking changes against older versions. Read the guide in `node_modules/next/dist/docs/` before changing framework-level code.
@@ -84,7 +84,7 @@ Deprecated patterns: none.
 - **A note across a round trip in a spec:** an Undo toast and a warning have no timer (D-066), so a spec checks or taps them without holding the clock; a note lasts 5 s of the page's clock, and under load one refresh or another device's load can take longer (7-8 s seen), so a spec that checks a note after a refresh or another device's steps holds that page's clock (`pauseClock`, `installStoppedClock`) and moves it only as far as needed (`runFor`, `refreshesDone(page, { tick })`, `refreshOnStoppedClock` in `tests/e2e/gym.spec.ts`), never `clock.resume()`, which runs in real time. Likewise, before a reload wait for the answer of the last write sent, not the first: actions go one at a time, and a reload aborts the one on its way.
 - **Back online in a spec:** Chromium's offline emulation (`Network.emulateNetworkConditions`, what DevTools' Offline does) can tell the page "online" before the page's requests get through: a request its "online" handler sends at once can still fail as disconnected (a probe: 3 of 480, 2 of them the first time back online), and the app then waits for the next focus, minute or "online" (D-034), past the spec's timeout. A spec that checks what the page does once back online uses `backOnline` in `tests/e2e/app-shell.spec.ts`: it stops the page's clock, goes online, waits until a request of the page's own gets through, then lets the clock go on.
 - **WebKit and `page.route`:** Playwright's WebKit sends a request of a page that has a service worker past `page.route`, and the app registers one in dev too (`/sw.js?dev`). A one-off WebKit run of the specs therefore sets `use.serviceWorkers: "block"`; without it the held, lost and changed writes of `tests/e2e/helpers.ts` do nothing. The committed projects are Chromium only (D-005).
-- **Agent worktrees:** an agent run with `isolation: worktree` may branch from `main`, not the feature branch; its brief starts with `git merge --ff-only <branch>` (or `git reset --hard <branch>` in a fresh worktree) and checks the commit.
+- **Agent worktrees:** an agent run with `isolation: worktree` may branch from `main`, not the feature branch; its brief starts with `git merge --ff-only <branch>` and checks the commit (`git reset --hard` is denied in `.claude/settings.json`).
 - **`.env` in worktrees:** the main folder's `.env` may point at the live database, so nothing copies it into a worktree (D-045; `.worktreeinclude` was removed, and a workflow update must not bring it back). A worktree that needs one copies `.env.example`.
 - **Other worktrees:** `.claude/worktrees/**` carry their own test copies, so Vitest excludes `.claude/worktrees/**`; lint, typecheck and the Docker context exclude all of `.claude/`.
 - **Language server:** the `typescript-lsp` plugin needs the global npm packages `typescript-language-server` and `typescript` (`npm install -g --ignore-scripts typescript-language-server typescript`). Installed on the owner's Mac on 2026-11-18.
