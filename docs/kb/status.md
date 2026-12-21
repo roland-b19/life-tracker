@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-12-10
+last_verified: 2026-12-21
 ---
 
 # Status
@@ -46,7 +46,8 @@ last_verified: 2026-12-10
 | Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
 | Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes | done 2026-12-09 (PR #225, no migration) |
 | The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (PR #226, no migration) |
-| Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (branch `fix/small-leftovers`; no migration) |
+| Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (PR #227; no migration) |
+| Workflow update to 0fd52f7: shorter golden rules, the 20-file migration rule moved to the conventions page, `/security-review` on auth, secrets or user data diffs, no `/code-review` for docs-only changes, the main session runs the one check command and its own KB update, deny rules for `.env` reads and git commands that discard work | done 2026-12-21 (branch `chore/workflow-update-dec21`) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
@@ -66,7 +67,7 @@ A new feature among them starts with a plan (golden rule 6) when the owner picks
 None. The last one is closed (2026-12-10): migration 0036 renamed two shared default exercises before #202's code was deployed, so the old seed could have inserted the old names ("Seated/lying hamstring curl", "Barbell squat / Leg press") again as extra shared rows. The owner wants to be able to add exercises like these, so they stay and no data migration is written unless the owner asks.
 
 ## Tracked migrations
-Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
+Deprecated patterns still in use (the conventions page). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
 No migration is pending; 0033 to 0037 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30, 0036 and 0037 on 2026-11-30).

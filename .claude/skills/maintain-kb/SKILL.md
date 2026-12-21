@@ -1,6 +1,6 @@
 ---
 name: maintain-kb
-description: Builds and maintains the project's knowledge base in docs/kb: product and domain knowledge, decisions, architecture, conventions and status. Use when the user says "update the knowledge base", "build the knowledge base" or "lint the kb", and right after a change alters a fact, decision, rule or convention.
+description: Builds and maintains the project's knowledge base in docs/kb: product and domain knowledge, decisions, architecture, conventions and status. Use when the user says, in any language, "update the knowledge base", "build the knowledge base" or "lint the kb", and right after a change alters a fact, decision, rule or convention.
 ---
 
 # Maintain the knowledge base

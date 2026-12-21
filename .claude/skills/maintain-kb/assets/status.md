@@ -20,4 +20,4 @@ last_verified: <YYYY-MM-DD>
 <Questions for the user, each with what it blocks.>
 
 ## Tracked migrations
-<Deprecated patterns still in use (golden rule 1): the pattern, what replaces it, and the remaining usages. "None." when there are none.>
+<Deprecated patterns still in use (the conventions page): the pattern, what replaces it, and the remaining usages. "None." when there are none.>

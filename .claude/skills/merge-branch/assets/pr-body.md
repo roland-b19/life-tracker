@@ -7,6 +7,6 @@
 | <each command run, such as the one check command> | <its exact result, such as "124 tests OK"> |
 
 ## Review
-<One line per finding of `/code-review medium`: what is wrong, where (file:line), and "fixed in <commit>" or why it was left. "No findings." when it found none.>
+<One line per finding of `/code-review medium` (and `/security-review`, if it ran): what is wrong, where (file:line), and "fixed in <commit>" or why it was left. "No findings." when it found none; "Not run: documentation only." when the change touches only documentation.>
 
 <The attribution lines the session was given for pull requests.>
