@@ -97,7 +97,7 @@ jobs:
         run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
       # Caches the browser download only. The install step below still runs, so the system libraries are installed on a
       # cache hit too (--with-deps), and it re-downloads nothing that the cache already holds.
-      - name: Cache Playwright browsers v4
+      - name: Cache Playwright browsers v6
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/.cache/ms-playwright
