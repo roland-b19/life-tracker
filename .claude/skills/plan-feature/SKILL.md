@@ -35,7 +35,7 @@ A feature needs a plan when it adds or changes what the product or workflow does
 
 ## 6. Review the plan when the user asks
 1. Run the review-plan agent only when the user asks for a review, giving it the plan page's path. It reads only the plan, the checklist and the KB.
-2. Fix every gap it lists, then run the check script again. Take every question it raises that only the user can answer back to step 3.
+2. Check each gap it lists against the plan, the KB or the code, fix the real ones, then run the check script again. Take every question it raises that only the user can answer back to step 3.
 3. If the fixes changed the steps or the decisions, run the review once more. After two reviews, list any findings still open to the user instead of running a third.
 
 ## 7. Get the user's approval
@@ -49,4 +49,4 @@ A feature needs a plan when it adds or changes what the product or workflow does
 ## 9. Finish
 1. When every step and done criterion is ticked, set `Status: done <today>`.
 2. Delete the plan page (maintain-kb rule 4) and update the feature's line on the KB status page to the present, without the plan link.
-3. Run the checks on the KB conventions page, then merge-branch.
+3. Run merge-branch, which runs the checks on the KB conventions page.

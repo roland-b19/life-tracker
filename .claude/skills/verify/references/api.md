@@ -6,4 +6,4 @@
   - Schemathesis generates requests from the spec and finds inputs that crash the server.
   - Pact, only when services of other teams consume this API and need consumer-driven contracts.
 - **Throwaway database:** a temporary SQLite file or an in-memory database when the code supports it; otherwise a separate test database created and dropped by the test setup. Never point tests at a shared or production database.
-- **Stable tests:** each test creates its own data; nothing depends on test order or on the clock (pass time in, or freeze it); external services the project doesn't own are replaced by a local fake server, never called for real.
+- **Stable tests:** external services the project doesn't own are replaced by a local fake server, never called for real.

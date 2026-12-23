@@ -14,7 +14,7 @@ last_verified: <YYYY-MM-DD>
 - **Planning a feature:** the plan-feature skill, before any building.
 - **Finding code:** plain search (Grep, Glob, reads) for ideas and areas, starting from the KB architecture page. Where a language server plugin is installed, use the LSP tool only when an exact location is needed: a definition, every caller or reference before changing or removing something, or the exact line to edit; never to browse. Its automatic error reports stay on. No stored code indexes.
 - **Finding KB facts:** INDEX first; when it names no page, grep `docs/kb/`, then read the sections it points to.
-- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and, unless the change touches only documentation, `/code-review medium` has run on the branch (plus `/security-review` when the diff touches auth, permissions, secrets, payments or user data); the PR body's Review section lists every finding as fixed or with a reason.
+- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and, unless the change touches only documentation, `/code-review medium` has run on the branch, and once more on the fixes if a real bug was fixed (plus `/security-review` when the diff touches auth, permissions, secrets, payments or user data); the PR body's Review section lists every finding as fixed or with a reason.
   - **Fast checks** (the one check command): <command, in backticks>
   - **One end-to-end spec:** <command, in backticks>
   - **Targets:** <browsers or devices>

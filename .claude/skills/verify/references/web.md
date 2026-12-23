@@ -13,7 +13,6 @@
 - **Stable specs:**
   - find elements by role, label or text (`getByRole('button', { name: 'Pay' })`), never by CSS classes or DOM paths
   - use Playwright's auto-waiting assertions (`await expect(locator).toBeVisible()`); never `waitForTimeout`, except inside the one helper the KB conventions name for a human tap's rhythm
-  - each test creates the data it needs and depends on no other test
   - keep `retries: 0`, so a flaky test shows up instead of hiding
   - set `trace: 'retain-on-failure'`, so a failure leaves a trace to read instead of a re-run
 - **Screenshot tests (opt-in):** `await expect(page).toHaveScreenshot()`. Baseline images are committed and named per browser and OS, and CI runs Linux, so the committed baselines are the Linux ones: generate them in CI or in Playwright's Docker image (Docker is an install, so it needs the user's yes). After an intended UI change, show the user the diff image from `test-results/`, and run `npx playwright test --update-snapshots` only on their yes.
