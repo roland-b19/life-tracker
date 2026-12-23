@@ -11,7 +11,7 @@ last_verified: 2026-12-23
 | Wishlist, Tasks, Gym, Food and health, Settings | done, live on Vercel + Neon |
 | Azure course setup (infra, worker, push) | done, torn down, kept for demos |
 | Azure iteration: course requirements checked live (D-092) | done 2026-11-30: env `demo` in polandcentral, every check passed, torn down |
-| Azure open questions: owner-only sign-in, Postgres 17, resumable deploy (D-093) | done in code 2026-11-30; verified at the next Azure iteration |
+| Azure open questions: owner-only sign-in, Postgres 17, resumable deploy (D-093) | done 2026-11-30; checked live 2026-12-23 (env `demo` in belgiumcentral, sign-in, refused account and a reminder through the queue included), torn down |
 | Live history cleared before 2026-11-30 with `scripts/purge-history.cjs` (D-091) | done 2026-11-30 by the owner, after a backup and a `--dry-run`: only the owner's account existed and was kept (no test account on live); history on live starts on 2026-11-30 |
 | Weekly encrypted backup | done |
 | Workflow install (KB, skills, checks, CI job, branch protection on `main`) | done (PR #133) |
