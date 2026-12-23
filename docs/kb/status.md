@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-12-21
+last_verified: 2026-12-23
 ---
 
 # Status
@@ -47,7 +47,8 @@ last_verified: 2026-12-21
 | Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes | done 2026-12-09 (PR #225, no migration) |
 | The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (PR #226, no migration) |
 | Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (PR #227; no migration) |
-| Workflow update to 0fd52f7: shorter golden rules, the 20-file migration rule moved to the conventions page, `/security-review` on auth, secrets or user data diffs, no `/code-review` for docs-only changes, the main session runs the one check command and its own KB update, deny rules for `.env` reads and git commands that discard work | done 2026-12-21 (branch `chore/workflow-update-dec21`) |
+| Workflow update to 0fd52f7: shorter golden rules, the 20-file migration rule moved to the conventions page, `/security-review` on auth, secrets or user data diffs, no `/code-review` for docs-only changes, the main session runs the one check command and its own KB update, deny rules for `.env` reads and git commands that discard work | done 2026-12-21 (PR #229) |
+| Workflow update to 3625319: golden rules 7 (stay on the task) and 8 (test what another agent says), when to run which check (rule 4), reviews in their own subagents with findings reproduced first and a second `/code-review` round only after a real bug, the session says when its own effort should change | done 2026-12-23 (branch `chore/workflow-update-dec23`) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
