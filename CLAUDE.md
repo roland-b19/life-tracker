@@ -5,30 +5,28 @@ Personal life-tracking app (wishlist, tasks, gym, food, health). Started as a un
 Stack: Next.js 16 (App Router), TypeScript, Drizzle ORM, Postgres, NextAuth, Vitest. A separate `worker/` (Node, Docker) sends push reminders from an Azure Storage Queue. Node version: `.nvmrc`.
 
 ## Golden rules
-1. **One way to do each thing.** Before writing code, find how this project already does it (KB conventions first, then the code) and do it the same way. If you find two or more ways, ask the user which one wins before writing the code. To change a pattern, propose it to the user first, then migrate every usage in the same change. If that would touch more than 20 files, ask whether to migrate now or track it: mark the old pattern deprecated in the KB conventions, list its remaining usages in the KB status, and never use it in new code.
-2. **Leave nothing dead.** Every change removes the code, files, dependencies, config, comments and docs it made unused, proven by searching every kind of reference (string lookups, reflection, config, routes, templates, build and CI scripts, public APIs), not only imports.
-3. **Never stop at "I can't".** When the tools or access at hand can't do something, find a tool that can (an MCP server, CLI, plugin or skill) and propose it; install only on the user's yes.
-4. **Done means hand-off ready.** The checks on the KB conventions page pass and a new agent with no chat history could continue from the repo alone. Then open the pull request with merge-branch, without asking, and get CI green. Never commit to or push the default branch, never force-push without the user's OK, and merge only on the user's word.
+1. **One way to do each thing.** Before writing code, find how this project already does it (KB conventions first, then the code) and do it the same way. If you find two or more ways, ask the user which one wins before writing the code. To change a pattern, propose it to the user first, then migrate every usage in the same change (the KB conventions page says what to do when that is too large).
+2. **Leave nothing dead.** Every change removes the code, files, dependencies, config, comments and docs it made unused, proven by searching every kind of reference, not only imports.
+3. **Never stop at "I can't".** When the tools at hand can't do something, find one that can (MCP server, CLI, plugin, skill) and propose it; install only on the user's yes.
+4. **Done means hand-off ready.** The checks on the KB conventions page pass and a new agent with no chat history could continue from the repo alone. While you work, run the tests for what you changed; run the one check command once, before the PR. Run a check that passed again only when something it covers changed or the user asks. Check more than the conventions page asks only for a risky change (such as a data migration) or a bug that is hard to reproduce. Then open the pull request with merge-branch, without asking, and get CI green. Never commit to or push the default branch, never force-push without the user's OK, and merge only on the user's word.
 5. **Update as you go, never later.** When a change makes a rule, skill, KB page, convention, test or doc wrong or incomplete, update it right away, in the same change. Changing a rule or a convention needs the user's OK first.
-6. **New features start with a plan.** A new feature adds or changes what the product or workflow does and needs a design choice the user hasn't made. Plan it with the user using plan-feature, in this session, and build only once the user approves the plan. Bug fixes, small tweaks and follow-ups are not features.
+6. **New features start with a plan.** A change that needs a design choice the user hasn't made is planned with the user using plan-feature, in this session, and built only once the user approves the plan. A bug fix, a small tweak or a follow-up to current work needs no plan.
+7. **Stay on the task.** Do what was asked, plus what rules 2 and 5 require for it. List other work you notice at the end and leave it alone.
+8. **Test what another agent tells you.** Its finding or claim is a lead, not a fact: reproduce it or check it at the source before you act on it or report it.
 
 ## Model and effort
-- Set `model` and `effort` on every subagent and every new session, by its task, from the table below.
-- Our agents set both in their frontmatter. A built-in agent (Explore, general-purpose, Plan) gets both as Agent tool parameters. `start_session` gets the model's current id (the one this session knows from its environment, never a literal id written in a skill) and `effort`.
-- When the table asks for more than the main session has, use the main session's model or effort and say so in one line.
-- The model and effort of the session the user opened are the user's.
-- Every session, the user's too, does itself only the work the table puts on its model: talking with the user, decisions, judging results, commits and PRs. Every other step goes to a subagent on that step's row (build steps of an approved plan, running the checks, reviews), briefed from the plan page or exact instructions.
-- This holds inside skills too: when a skill, bundled ones such as `/simplify`, `/code-review` and `/security-review` included, launches agents, each gets `model` and `effort` from the table.
+- Give every subagent and new session a `model` and `effort` from the table, by its task. That includes agents a skill launches, bundled skills too (`/simplify`, `/code-review`, `/security-review`). Our own agents have both in their frontmatter.
+- `start_session` takes the current model id from this session's environment and can't go above this session's model or effort. When the table asks for more, use this session's and say so in one line.
+- Whatever your model, do yourself: talking and planning with the user, decisions, judging results, small changes and bug fixes the user asks for, commits and PRs, and any step that takes longer to brief than to do, such as the one check command or the KB update for your own change. Give every other step to a subagent on that step's row, briefed from the plan page or exact instructions.
+- The user picks the model and effort of the session they open; medium fits routine work. Unless you are a subagent or another session started you: when your own work ahead needs another effort than `echo $CLAUDE_EFFORT` prints, tell the user in one line, offer to switch it if you have a tool for that (only on their yes), and go on without waiting: high for planning a feature, a design decision, a hard bug, security, payments or a data migration, or when your first try at a problem on medium was wrong; back to medium when what is left for you is routine, such as after the plan is approved and subagents build it.
 
 | Model | low | medium | high |
 |---|---|---|---|
 | Haiku | find files, simple searches, list or summarize logs, read-only sessions (status, PR lists, run the tests and report) | read many files and summarize what matters (a broad Explore) | read-only research that must reach a conclusion (docs, how a tool behaves) |
-| Sonnet | mechanical edits from exact instructions (renames, moving text, a list of changes already decided) | build steps of an approved plan, small bug fixes, KB and docs, routine refactors | write tests, plan review, independent review, a bug whose cause is unknown but contained |
-| Opus | short calls that need judgment but little thinking (triage, choosing an approach) | routine main-session work (small changes the user asks for, commits, PRs) | planning with the user, design decisions, hard debugging, security |
+| Sonnet | mechanical edits from exact instructions (renames, moving text, a list of changes already decided) | build steps of an approved plan, KB and docs, routine refactors | write tests, plan review, independent review, a bug whose cause is unknown but contained |
+| Opus | short calls that need judgment but little thinking (triage, choosing an approach) | routine main-session work (small changes and bug fixes the user asks for, commits, PRs) | planning with the user, design decisions, hard debugging, security |
 
-- An agent that writes code uses Sonnet or Opus.
-- A review never uses Haiku.
-- Retry a wrong or failed result once on the next model at the same effort (Haiku, then Sonnet, then Opus). If Opus fails, ask the user.
+- Retry a subagent's or started session's wrong or failed result once on the next model at the same effort (Haiku, then Sonnet, then Opus). If Opus fails, ask the user.
 - Never Fable, xhigh or max.
 
 ## Commands

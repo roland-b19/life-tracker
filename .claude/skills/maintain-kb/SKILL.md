@@ -1,6 +1,6 @@
 ---
 name: maintain-kb
-description: Builds and maintains the project's knowledge base in docs/kb: product and domain knowledge, decisions, architecture, conventions and status. Use when the user says "update the knowledge base", "build the knowledge base" or "lint the kb", and right after a change alters a fact, decision, rule or convention.
+description: Builds and maintains the project's knowledge base in docs/kb: product and domain knowledge, decisions, architecture, conventions and status. Use when the user says, in any language, "update the knowledge base", "build the knowledge base" or "lint the kb", and right after a change alters a fact, decision, rule or convention.
 ---
 
 # Maintain the knowledge base
@@ -20,7 +20,6 @@ Pick the operation:
 4. **Delete what is obsolete.** A superseded or obsolete decision, a finished plan page and a removed fact are deleted; the decision that replaces one names it; git history keeps the text. Rewriting a state page to the present (rule 3) is not removal.
 5. **Code wins.** If the KB contradicts the code, the KB is wrong. Fix it whenever you notice, not only during updates.
 6. **Stay small.** Keep `INDEX.md` to 60 lines or fewer and each page to 250 lines or fewer. Split a page that grows past the cap by subtopic and index the parts. When INDEX passes 55 lines, group its entries under section index pages, so it stays under its cap.
-7. **Edit, don't rewrite.** Change only the affected lines with Edit. Never regenerate a whole page to change one section.
 
 ## Layout
 
@@ -39,7 +38,7 @@ Every page except INDEX starts with frontmatter (`summary`, optional `covers`, `
 
 ## Update
 
-1. **Collect.** From this conversation, list everything durable that happened: decisions and the alternatives rejected, product and domain facts the user explained (features, specs, business rules, terms, config values and their reasons), changes to how the system works, new conventions or gotchas, user preferences, finished work and open threads. In a git repo, also run `git status --short` and `git diff --stat` to catch changes the conversation doesn't mention. Drop anything transient, such as chat, or debugging dead ends that don't teach a gotcha.
+1. **Collect.** From this conversation, list everything durable that happened: decisions and the alternatives rejected, product and domain facts the user explained (features, specs, business rules, terms, config values and their reasons), changes to how the system works, new conventions or gotchas, user preferences, finished work and open threads. In a git repo, also run `git status --short` and `git diff --stat` to catch changes the conversation doesn't mention.
 2. **Route** each item to its one home. Grep `docs/kb/` for the item first and update the page that already holds it, so no fact gets a second home:
    - product, spec, domain rule, term, or a config value and its reason → `domain.md`
    - decision → a new `D-NNN` entry, the next number after the highest `D-NNN` any decisions page names, at the bottom of the `decisions/<area>.md` page for its area (if it replaces an older decision, apply rule 4). A new area gets a page from `.claude/skills/maintain-kb/assets/decisions.md`, plus an INDEX entry
@@ -56,4 +55,4 @@ Every page except INDEX starts with frontmatter (`summary`, optional `covers`, `
    Fix every ERROR. For each WARN:
    - **Covered code changed:** if this session changed that code, re-read the page against the code, fix what's wrong and set its `last_verified` to today. If it didn't, list the warning in the report.
    - **Any other WARN:** list it in the report.
-6. **Report** once, at the end of the task, not after every Update: in 3–5 lines, the pages changed, decisions recorded and warnings left open. Don't paste KB content into the chat.
+6. **Report** once, at the end of the task, not after every Update: in 3–5 lines, the pages changed, decisions recorded and warnings left open.
