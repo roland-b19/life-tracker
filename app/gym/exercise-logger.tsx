@@ -138,7 +138,7 @@ export function ExerciseLogger({
   const exerciseSets = session.sets.filter((s) => s.exerciseId === exercise.exerciseId);
   const input = edit?.input ?? newInput;
   const problem = inputProblem(input);
-  // A set far above the best (D-038) is logged on a second tap; a change of value or unit asks again.
+  // A set far above the best (D-038) is logged on a second tap; a change of form, value or unit, or a log, asks again.
   const [armed, setArmed] = useState("");
   // Swap's picker (D-080): the exercises not in today's workout, the slot's muscle group first.
   const [picking, setPicking] = useState(false);
@@ -149,7 +149,7 @@ export function ExerciseLogger({
   const once = useOnce();
   // The button last tapped in a set row, set before its own handler runs.
   const tappedButton = useRef<Element | null>(null);
-  const asked = `${input.loadType}:${input.loadValue}`;
+  const asked = `${edit?.set.id ?? "new"}:${input.loadType}:${input.loadValue}`;
   const known = [
     ...history.flatMap((h) => h.exercises.find((e) => e.id === exercise.exerciseId)?.sets ?? []),
     ...exerciseSets.filter((s) => s.id !== edit?.set.id).map((s) => ({ loadType: s.loadType, load: setLoad(s.loadType, s.loadValue, s.extraKg) })),
@@ -298,7 +298,10 @@ export function ExerciseLogger({
             className="log-set"
             disabled={busy || !canLog(input)}
             onClick={(e) => {
-              if (best === null || armed === asked) return onLog(e.currentTarget);
+              if (best === null || armed === asked) {
+                setArmed("");
+                return onLog(e.currentTarget);
+              }
               // The first tap only asks; the rest of its double tap is swallowed, so it cannot confirm by itself (D-043).
               setArmed(asked);
               once("ask", () => undefined, e.currentTarget);

@@ -11,7 +11,8 @@ import {
   ROUTINE_RANGE,
   visible,
 } from "@/lib/rules";
-import { MUSCLE_GROUP_KEYS, MUSCLE_GROUP_LABEL, muscleLabel, type MuscleGroupKey } from "@/lib/gym-muscles";
+import { EQUIPMENT_OPTIONS, type EquipmentType } from "@/lib/gym-equipment";
+import { MUSCLE_GROUP_OPTIONS, muscleLabel, type MuscleGroupKey } from "@/lib/gym-muscles";
 import { useRef, useState } from "react";
 import { DeleteButton, DragHandle, ListBox, useDragSort } from "../components/lists";
 import { EmptyNote, Field, FieldPair, FormActions, FormModal, Label, SelectField, Toggle, type FormOpening } from "../components/blocks";
@@ -125,7 +126,7 @@ export function DayEditor({
   const [showCustom, setShowCustom] = useState(false);
   const [customName, setCustomName] = useState("");
   const [customMuscle, setCustomMuscle] = useState<MuscleGroupKey | "other">("chest");
-  const [customEquipment, setCustomEquipment] = useState<"barbell" | "dumbbell" | "cable" | "machine" | "bodyweight">("barbell");
+  const [customEquipment, setCustomEquipment] = useState<EquipmentType>("barbell");
   // "Create and add" acts once per tap burst (D-043); the tapped button is set before its own handler runs.
   const once = useOnce();
   const tappedButton = useRef<Element | null>(null);
@@ -405,20 +406,14 @@ export function DayEditor({
                         disabled={creating}
                         value={customMuscle}
                         onChange={(e) => setCustomMuscle(e.target.value as MuscleGroupKey | "other")}
-                        options={[...MUSCLE_GROUP_KEYS.map((g) => ({ value: g, label: MUSCLE_GROUP_LABEL[g] })), { value: "other", label: "Other" }]}
+                        options={MUSCLE_GROUP_OPTIONS}
                       />
                       <SelectField
                         label="Equipment"
                         disabled={creating}
                         value={customEquipment}
                         onChange={(e) => setCustomEquipment(e.target.value as typeof customEquipment)}
-                        options={[
-                          { value: "barbell", label: "Barbell" },
-                          { value: "dumbbell", label: "Dumbbell" },
-                          { value: "cable", label: "Cable" },
-                          { value: "machine", label: "Machine" },
-                          { value: "bodyweight", label: "Bodyweight" },
-                        ]}
+                        options={EQUIPMENT_OPTIONS}
                       />
                     </FieldPair>
                     <FormActions

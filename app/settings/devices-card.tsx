@@ -81,19 +81,17 @@ export function DevicesCard({ initialDevices, currentId }: { initialDevices: Dev
     >
       <ListBox className="entries">
         {devices.map((d) => (
-          <div key={d.id} className="entry-row item-row" onClickCapture={(e) => (tappedButton.current = (e.target as Element).closest("button"))}>
-            <strong className="item-name">
-              {name(d)} {d.id === currentId && <Badge kind="info">This device</Badge>}
-            </strong>
-            <div className="item-meta">
-              <span className="muted number-tabular">
+          <div key={d.id} className="entry-row" onClickCapture={(e) => (tappedButton.current = (e.target as Element).closest("button"))}>
+            <div className="entry-main entry-stack">
+              <strong>
+                {name(d)} {d.id === currentId && <Badge kind="info">This device</Badge>}
+              </strong>
+              <span className="muted number-tabular entry-detail">
                 Signed in {day(d.createdAt)} · Last used {day(d.lastSeenAt)}
               </span>
             </div>
             {d.id !== currentId && (
-              <div className="item-actions">
-                <DeleteButton label={`Sign out ${name(d)}`} title="Sign out" onClick={() => once(d.id, () => signOut([d.id]), tappedButton.current)} />
-              </div>
+              <DeleteButton label={`Sign out ${name(d)}`} title="Sign out" onClick={() => once(d.id, () => signOut([d.id]), tappedButton.current)} />
             )}
           </div>
         ))}

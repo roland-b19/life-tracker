@@ -27,11 +27,15 @@ export function HistoryCard({ history, records }: { history: HistoryEntry[]; rec
           onClick={() => setOpenId(open ? null : h.id)}
         >
           <span className="history-entry-head">
-            <strong>{h.dayName ?? "Workout"}</strong>
-            {h.isDeload && <Badge kind="rest">Deload</Badge>}
-            {records.has(h.id) && <Badge kind="info">PR</Badge>}
-            <span className="muted number-tabular history-entry-side">{formatDMY(h.date)}</span>
-            <ChevronRightIcon size={14} className="history-chevron" aria-hidden />
+            <span className="history-entry-title">
+              <strong>{h.dayName ?? "Workout"}</strong>
+              {h.isDeload && <Badge kind="rest">Deload</Badge>}
+              {records.has(h.id) && <Badge kind="info">PR</Badge>}
+            </span>
+            <span className="history-entry-side">
+              <span className="muted number-tabular">{formatDMY(h.date)}</span>
+              <ChevronRightIcon size={14} className="history-chevron" aria-hidden />
+            </span>
           </span>
           <span className="muted number-tabular history-progress">
             {h.deloadWeek

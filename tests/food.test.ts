@@ -1181,6 +1181,24 @@ describe("Food & Nutrition module: Data Access, Analytics & Authorization", () =
       expect((await getNutritionTargets(userB)).calories).toBe(2000);
     });
 
+    it("saves water and steps for the signed-in user only: another user's save writes their own day, never the owner's", async () => {
+      const today = toISODate();
+      authState.id = userA;
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 250 } }));
+      succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 7000 } }));
+
+      // Another user, still showing the owner's totals, finds an empty day of their own: refused, and nothing of the owner's moves.
+      authState.id = userB;
+      expect(await setWaterAction({ date: today, waterMl: { from: 250, to: 500 } })).toEqual(refused(CHANGED_ELSEWHERE));
+      expect(await updateStepsAction({ date: today, steps: { from: 7000, to: 9000 } })).toEqual(refused(CHANGED_ELSEWHERE));
+      succeeded(await setWaterAction({ date: today, waterMl: { from: 0, to: 100 } }));
+      succeeded(await updateStepsAction({ date: today, steps: { from: 0, to: 300 } }));
+
+      const mine = (userId: string) => db.select().from(dailyMetrics).where(and(eq(dailyMetrics.userId, userId), eq(dailyMetrics.date, today)));
+      expect(await mine(userA)).toMatchObject([{ waterMl: 250, steps: 7000 }]);
+      expect(await mine(userB)).toMatchObject([{ waterMl: 100, steps: 300 }]);
+    });
+
     it("writes meals for today and yesterday only", async () => {
       authState.id = userA;
       const today = toISODate();

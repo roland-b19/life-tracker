@@ -303,7 +303,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .pane .item-total{font-size:clamp(2rem,9vw,2.7rem);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
 .pane .item-currency{color:var(--tint)}
 .pane .item-link{color:var(--text);font-weight:600;text-decoration:none}
-.pane .export-link{font-size:.875rem;padding-block:.7rem;margin-block:-.7rem;padding-inline:.5rem;margin-inline:-.5rem}
+.pane .export-link{font-size:.875rem;display:inline-flex;align-items:center;min-height:44px;padding-block:.7rem;margin-block:-.7rem;padding-inline:.5rem;margin-inline:-.5rem}
 .pane .dot{width:7px;height:7px;border-radius:50%;background:var(--tint);display:inline-block}
 .pane .error{margin:.75rem 0 0;color:var(--text);font-size:.875rem;font-weight:400}
 .pane .signin-card{max-width:22rem;margin:0 auto;text-align:center;display:grid;gap:.9rem}
@@ -810,7 +810,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
     <li><span class="rid">R5</span><span>Long lists: 10 rows, then a centred More button under the last row; it opens the full list in a modal (<code>useMoreDialog</code>; Health meals, Gym history).</span></li>
     <li><span class="rid">R6</span><span>Empty list: <code>.empty-note</code>, <code>--secondary</code> 0.9375rem, centred, padding 1.5rem 0, keeping one row height (<code>--row-h</code>, 3.75rem).</span></li>
     <li><span class="rid">R7</span><span>Group label: 0.75rem/700, 0.06em, uppercase, <code>--secondary</code>, 0.25rem above its rows.</span></li>
-    <li><span class="rid">R8</span><span>A download link (the Export card, D-087) is <code>.item-link</code> (600, <code>--text</code>, no underline, 0.875rem) in a row's right side, labelled "Download" with the full name in its <code>aria-label</code>. <code>.export-link</code> pads it 0.7rem above and below and 0.5rem aside with the same negative margin, so the hit area reaches 44pt and the row stays as tall.</span></li>
+    <li><span class="rid">R8</span><span>A download link (the Export card, D-087) is <code>.item-link</code> (600, <code>--text</code>, no underline, 0.875rem) in a row's right side, labelled "Download" with the full name in its <code>aria-label</code>. <code>.export-link</code> is an inline flex box at least 44px tall, padded 0.7rem above and below and 0.5rem aside with the same negative margin, so the hit area reaches 44pt and the row stays as tall.</span></li>
   </ul>
   <div class="duo"><div class="pane">
     <div class="surface">
@@ -839,7 +839,7 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
 <section id="fold">
   <h2>Category boxes and fold arrows</h2>
   <ul class="rules">
-    <li><span class="rid">W1</span><span>A category title of a grouped list (Wishlist, Tasks Daily, shopping groups; <code>GroupToggle</code>) is a box: <code>--surface-secondary</code>, <code>--card-edge</code>, radius 0.6rem, <code>--card-shadow</code>, <code>--text</code> label, the arrow inside after the text; min-height 1.875rem, padding 0.25rem 0.55rem 0.25rem 0.7rem, gap 0.35rem (D-029).</span></li>
+    <li><span class="rid">W1</span><span>A category title of a grouped list (Wishlist, Tasks Daily, shopping groups; <code>GroupToggle</code>) is a box: <code>--surface-secondary</code>, <code>--card-edge</code>, radius 0.6rem, <code>--card-shadow</code>, <code>--text</code> label, the arrow inside after the text; min-height 1.875rem, padding 0.25rem 0.55rem 0.25rem 0.7rem, gap 0.35rem (D-029). Every title of one list is as wide as the widest, open or folded, its text centred in that width and the arrow on the right: the title's cell also holds a hidden generated copy (<code>::after</code> from <code>data-names</code>) of every title's text.</span></li>
     <li><span class="rid">W2</span><span>A fold arrow alone in its box (a card's, a workout exercise's) has even side padding 0.625rem, so it sits centred pointing right and down; <code>vertical-align: middle</code> (D-033).</span></li>
     <li><span class="rid">W3</span><span>The arrow points right when closed and turns 90° down when open (<code>[aria-expanded="true"] svg { transform: rotate(90deg) }</code>), instantly. Hover: the 8% step.</span></li>
     <li><span class="rid">W4</span><span>In a started workout the exercise name is plain text; only the arrow box beside it folds the exercise (D-033).</span></li>
@@ -888,9 +888,9 @@ button.danger    { color: var(--text); background: var(--danger-subtle); }
   <h2>Progress and charts</h2>
   <ul class="rules">
     <li><span class="rid">Q1</span><span>Progress bar: track 0.45rem <code>--separator</code>, radius 1rem; fill <code>--tint</code>; over target <code>.over</code> → <code>--danger</code>, always with a word.</span></li>
-    <li><span class="rid">Q2</span><span>Ring: track <code>--separator</code>, fill <code>--tint</code> with a round cap, value 1.75rem/800 in <code>--text</code>; on Tasks the ring is centred on the whole card, the title top left and the count under it; it shrinks below 132px on a narrow card (D-030). The ring counts up from 0 (900ms).</span></li>
+    <li><span class="rid">Q2</span><span>Ring: track <code>--separator</code>, fill <code>--tint</code> with a round cap, value 1.75rem/800 in <code>--text</code>; on Tasks the ring is centred on the whole card, the title top left and the count under it; it shrinks below 132px on a narrow card (D-030). The ring counts up from 0 (900ms). At 0% the fill is a dash of no length, so its round caps leave a dot at the top, with no fade.</span></li>
     <li><span class="rid">Q3</span><span>Bars (<code>.hbars</code>): track 0.6rem <code>--separator</code>, fill <code>--tint</code>, value <code>--secondary</code> 600.</span></li>
-    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). A second line (Weight's trend) is drawn over the first in <code>--text</code> (<code>.line-path-second</code>); a goal is a dashed <code>--secondary</code> line, stroke 1.5 (<code>.line-goal</code>, D-083). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
+    <li><span class="rid">Q4</span><span>Line chart: line <code>--tint</code>, stroke 2.5; grid <code>--separator</code>; axis labels 0.6875rem <code>--secondary</code>; an empty chart keeps its height (<code>.chart-note</code>, 140px + 1.375rem). A second line (Weight's trend) is drawn over the first in <code>--text</code> (<code>.line-path-second</code>); a goal is a dashed <code>--secondary</code> line, stroke 1.5 (<code>.line-goal</code>, D-083). Days with no value join across (Weight, Health, Gym), except on Tasks History, where they stay empty and a lone day is a dot (D-074). Gym's progress chart has a trimmed left gutter (D-031).</span></li>
     <li><span class="rid">Q5</span><span>The muscle map keeps its own group colors (not the palette) (D-022).</span></li>
   </ul>
   <div class="duo"><div class="pane">

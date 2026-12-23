@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { GYM_LIMITS, visible } from "@/lib/rules";
-import { MUSCLE_GROUP_KEYS, MUSCLE_GROUP_LABEL } from "@/lib/gym-muscles";
+import { EQUIPMENT_OPTIONS, equipmentLabel } from "@/lib/gym-equipment";
+import { MUSCLE_GROUP_OPTIONS } from "@/lib/gym-muscles";
 import { Card, EmptyNote, Field, FieldPair, FormModal, SelectField, type FormOpening } from "../components/blocks";
 import { refusal } from "../components/forms";
 import { ListBox, RowActions } from "../components/lists";
@@ -17,9 +18,6 @@ export interface CustomExercise {
   muscleGroup: string;
   equipmentType: string;
 }
-
-const EQUIPMENT = ["barbell", "dumbbell", "cable", "machine", "bodyweight"] as const;
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** The user's own exercises: rename or re-file one, or delete it while no routine or workout uses it. Both have an Undo. */
 export function CustomExercises({ exercises, fold }: { exercises: CustomExercise[]; fold: { folded: boolean; onToggle: () => void } }) {
@@ -108,7 +106,7 @@ export function CustomExercises({ exercises, fold }: { exercises: CustomExercise
               <div className="entry-main entry-stack">
                 <strong>{e.name}</strong>
                 <MuscleTag group={e.muscleGroup} />
-                <span className="muted entry-detail">{cap(e.equipmentType)}</span>
+                <span className="muted entry-detail">{equipmentLabel(e.equipmentType)}</span>
               </div>
               <RowActions onEdit={() => setEditing(e)} onDelete={() => once(e.id, () => remove(e), tappedButton.current)} editLabel={`Edit ${e.name}`} deleteLabel={`Delete ${e.name}`} />
             </div>
@@ -139,13 +137,13 @@ export function CustomExercises({ exercises, fold }: { exercises: CustomExercise
             label="Muscle group"
             value={form.muscleGroup}
             onChange={(e) => setForm({ ...form, muscleGroup: e.target.value })}
-            options={[...MUSCLE_GROUP_KEYS.map((g) => ({ value: g, label: MUSCLE_GROUP_LABEL[g] })), { value: "other", label: "Other" }]}
+            options={MUSCLE_GROUP_OPTIONS}
           />
           <SelectField
             label="Equipment"
             value={form.equipmentType}
             onChange={(e) => setForm({ ...form, equipmentType: e.target.value })}
-            options={EQUIPMENT.map((q) => ({ value: q, label: cap(q) }))}
+            options={EQUIPMENT_OPTIONS}
           />
         </FieldPair>
       </FormModal>

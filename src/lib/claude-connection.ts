@@ -23,13 +23,26 @@ export function encryptToken(token: string, userId: string): string {
   return [CURRENT, iv, cipher.getAuthTag(), data].map((p) => (typeof p === "string" ? p : p.toString("base64"))).join(":");
 }
 
+/** A stored token that cannot be read: an unknown format, or one that does not open (another key or user). A missing or malformed key is not this. */
+export class UnreadableToken extends Error {
+  constructor() {
+    super("The stored token cannot be read.");
+    this.name = "UnreadableToken";
+  }
+}
+
 function open(stored: string, userId: string, versions: string[]): string {
   const [version, iv, tag, data] = stored.split(":");
-  if (!versions.includes(version) || !iv || !tag || !data) throw new Error("Unknown token format.");
-  const decipher = createDecipheriv("aes-256-gcm", key(), Buffer.from(iv, "base64"));
-  if (version === CURRENT) decipher.setAAD(Buffer.from(userId, "utf8"));
-  decipher.setAuthTag(Buffer.from(tag, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+  if (!versions.includes(version) || !iv || !tag || !data) throw new UnreadableToken();
+  const k = key(); // outside the try: a bad key is a setup error, not an unreadable token
+  try {
+    const decipher = createDecipheriv("aes-256-gcm", k, Buffer.from(iv, "base64"));
+    if (version === CURRENT) decipher.setAAD(Buffer.from(userId, "utf8"));
+    decipher.setAuthTag(Buffer.from(tag, "base64"));
+    return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
+  } catch {
+    throw new UnreadableToken();
+  }
 }
 
 /** The token a stored value holds for this user: a "v2" value of another user throws. */

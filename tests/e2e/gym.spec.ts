@@ -2468,6 +2468,51 @@ test("a set far above the exercise's best asks for a second tap before it is log
   await expect(page.getByText(/Set 3: 5 × 150 kg/)).toBeVisible();
 });
 
+// GYMC-09 (D-038): the second tap belongs to one form and one log, not to a value typed somewhere else.
+test("an outlier's second tap is not carried to another form or past a log", async ({ signedInPage: page }) => {
+  await openGym(page);
+  await startWorkout(page, DAY);
+  await logSet(page);
+  await page.getByLabel("Value").fill("70");
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.getByText(/Set 2: 5 × 70 kg/)).toBeVisible();
+  const userId = await signedInUserId(page);
+  const ask = page.getByText(/Much more than your best/);
+
+  // Armed on the new set's form, the edit form of set 1 still asks.
+  await page.getByLabel("Value").fill("150");
+  await page.getByRole("button", { name: "Log set" }).click();
+  await expect(ask).toBeVisible();
+  await page.getByRole("button", { name: `Edit set 1 of ${EXERCISE}` }).click();
+  await page.getByLabel("Value").fill("150");
+  await expect(ask).toBeHidden();
+  await page.keyboard.press("Shift");
+  await page.getByRole("button", { name: "Save set 1" }).click();
+  await expect(ask).toBeVisible();
+  await settled(page);
+  await expect(page.getByText(SET_LINE)).toBeVisible();
+  await page.getByRole("button", { name: "Cancel edit" }).click();
+
+  // Logged on the second tap and deleted, the same value asks again.
+  await page.getByLabel("Value").fill("120");
+  await page.keyboard.press("Shift");
+  await page.getByRole("button", { name: "Log set" }).click();
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => page.getByRole("button", { name: "Log set" }).click());
+  await expect(page.getByText(/Set 3: 5 × 120 kg/)).toBeVisible();
+  await page.keyboard.press("Shift");
+  await andSettle(page, () => page.getByRole("button", { name: `Delete set 3 of ${EXERCISE}` }).click());
+  await expect(page.getByText(/Set 3:/)).toBeHidden();
+  await page.getByLabel("Value").fill("120");
+  await page.keyboard.press("Shift");
+  await page.getByRole("button", { name: "Log set" }).click();
+  await expect(ask).toBeVisible();
+  await settled(page);
+  expect(await setCount(userId)).toBe(2);
+});
+
 // GYMB-04 (D-043): Log set and a set's Delete act once per tap burst.
 test("a double tap on Log set or on a set's Delete writes once", async ({ signedInPage: page }) => {
   await page.clock.install();

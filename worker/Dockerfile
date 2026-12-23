@@ -8,7 +8,9 @@ RUN npm ci --omit=dev --ignore-scripts
 FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-RUN addgroup --system --gid 1001 nodejs \
+# The base image can lag Alpine's security fixes (CI's image scan fails on them): take the patched packages.
+RUN apk upgrade --no-cache \
+  && addgroup --system --gid 1001 nodejs \
   && adduser --system --uid 1001 --ingroup nodejs worker \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=dependencies --chown=worker:nodejs /app/node_modules ./node_modules

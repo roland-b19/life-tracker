@@ -1,6 +1,6 @@
 ---
 name: merge-branch
-description: Takes a finished change into the default branch through a GitHub pull request, then removes its branch and worktree. Use as soon as a change is done and its checks pass, when the user says "open a PR" or "merge this branch", or to bring in a subagent's worktree branch.
+description: Takes a finished change into the default branch through a GitHub pull request, then removes its branch and worktree. Use as soon as a change is done and its checks pass, when the user says, in any language, "open a PR" or "merge this branch", or to bring in a subagent's worktree branch.
 ---
 
 # Merge a branch
@@ -19,9 +19,17 @@ Every change reaches the default branch through a GitHub pull request: CI runs t
 ## Part A: open or update the PR
 
 ## 2. Finish the work
-1. Run the checks listed on the KB conventions page, each in a subagent: the one check command (Haiku, low effort), then `/code-review medium` on the branch (Sonnet, high effort; it runs the skill, gives any agent the skill launches that model and effort, and reports the findings). Fix what fails and each finding the review confirms. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
-2. Run the maintain-kb Update for this work if it hasn't run since the last change (golden rule 5).
+1. Run the maintain-kb Update for this work if it hasn't run since the last change (golden rule 5).
+2. Run the checks listed on the KB conventions page, except the reviews. Run the one check command yourself, with its quietest reporter. Fix what fails.
 3. Commit everything with a message that says what the change does and why. The commit message ends with the attribution lines the session was given. If `git status --porcelain` shows files you don't recognise as this work, ask the user before committing them.
+4. Run the reviews, each in its own subagent, which reports the findings:
+   - `/code-review medium` on the branch (Sonnet, high effort), unless the change touches only documentation (KB pages, READMEs, docs folders). Skills, agents, `CLAUDE.md`, scripts and config are not documentation: they change what Claude or the product does.
+   - `/security-review` too (Opus, high effort), when the diff touches authentication, permissions, secrets or credentials, payments, or user data handling.
+
+   Reproduce each finding before you fix it: a failing test, a command, or the exact input and the code path it takes. List one you can't reproduce in the PR body with the reason, and don't fix it. After the fixes, do steps 2.1 to 2.3 again for them.
+
+   **Second round, only after a real bug:** if you fixed at least one bug (wrong behaviour, not wording, naming, style or docs), run `/code-review medium` once more, the same way, on `<commit before the fixes>..HEAD`. Fix what you reproduce, do steps 2.1 to 2.3 again, then stop: never a third round. If this round finds another bug of the same kind in the same code, don't patch it: tell the user and propose a different design.
+5. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
 
 ## 3. Bring the branch up to date
 The branch must already contain the target, merged locally, before the PR merges, so conflicts are resolved here and CI tests the merged result.
@@ -32,7 +40,7 @@ The branch must already contain the target, merged locally, before the PR merges
    - **Other KB pages and code:** combine both intents. When the two intents contradict each other (one side removes what the other extends, or both change one behaviour in different ways), stop and ask the user, showing both sides.
 
    Then run `git status`, check that no file is still unmerged, and finish with `git commit --no-edit`.
-3. **Check the merged result:** run the one check command again, as in step 2.1. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If the merge needed conflicts resolved by hand, run `/code-review medium`, as in step 2.1, on `<branch's commit before the merge>..HEAD`, the range that holds the resolutions, fix what it confirms, and add its findings to the PR body's Review section.
+3. **Check the merged result:** run the one check command again. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If the merge needed conflicts resolved by hand in files step 2.4 reviews, run `/code-review medium`, as in step 2.4, on `<branch's commit before the merge>..HEAD`, the range that holds the resolutions, fix what you reproduce, and add its findings to the PR body's Review section.
 
 ## 4. Push and open the PR
 1. Push: `git push -u origin <branch>`.

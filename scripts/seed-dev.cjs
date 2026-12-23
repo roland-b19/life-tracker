@@ -30,7 +30,6 @@ const addDays = (iso, n) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const weekday = (iso) => ((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7) + 1; // 1 = Monday, as the app
 
 // Same numbers on every run.
 let state = 42;
@@ -145,12 +144,12 @@ const HABITS = {
     { title: "Read 20 pages", pattern: "daily", odds: 0.7, category: "mind" },
     { title: "Meditate 5 minutes", pattern: "daily", odds: 0.5, category: "mind" },
     { title: "Stretch 10 minutes", pattern: "daily", odds: 0.55, category: "health" },
-    { title: "Gym", pattern: "days:1,3,5", odds: 0.85, category: "health" },
-    { title: "Water the plants", pattern: "days:2,6", odds: 0.8 },
+    { title: "Gym", pattern: "daily", odds: 0.85, category: "health" },
+    { title: "Water the plants", pattern: "daily", odds: 0.8 },
   ],
   business: [
     { title: "Inbox zero", pattern: "daily", odds: 0.6, category: "admin" },
-    { title: "Weekly review", pattern: "days:5", odds: 0.9, category: "admin" },
+    { title: "Weekly review", pattern: "daily", odds: 0.9, category: "admin" },
     { title: "Learn something new", pattern: "daily", odds: 0.5, category: "growth" },
   ],
 };
@@ -192,8 +191,7 @@ async function seedTasks(db, userId) {
     // A habit due today is already ticked by its odds, so the Daily tab shows both done and open ones.
     for (const habit of HABITS[space]) {
       const id = await insert(space, habit.title, true, habit.pattern, start, false, habit.category);
-      const dueToday = habit.pattern === "daily" || habit.pattern.slice(5).split(",").includes(String(weekday(today)));
-      if (dueToday && random() < habit.odds) await db.query("UPDATE todos SET is_completed = true, completed_at = now() WHERE id = $1", [id]);
+      if (random() < habit.odds) await db.query("UPDATE todos SET is_completed = true, completed_at = now() WHERE id = $1", [id]);
       count++;
     }
 

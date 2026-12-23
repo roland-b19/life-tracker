@@ -425,6 +425,7 @@ export function TodosClient({
                   p.percent === null ? [] : [{ date: p.day, value: p.percent }],
                 )}
                 bounds={[0, 100]}
+                gaps
                 line={(days) => {
                   const { average } = todoHistory(history[space], { done: doneCount, total: totalCount }, todayDate, days as 7 | 30 | 90);
                   return average === null ? null : <p className="muted metric-avg number-tabular">{`Average over ${days} days: ${roundTo(average, 0)}%`}</p>;

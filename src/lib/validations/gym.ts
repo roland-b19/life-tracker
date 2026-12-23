@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FUTURE_DATE, isoDate, newId, NOTHING_TO_SAVE, uuid } from "./common";
 import { weekday } from "@/lib/format-date";
+import { EQUIPMENT_TYPES } from "@/lib/gym-equipment";
 import { MUSCLE_GROUP_KEYS } from "@/lib/gym-muscles";
 import {
   AT_MOST_LOAD,
@@ -149,7 +150,7 @@ export const addCustomExerciseSchema = z.object({
   id: newId,
   name: z.string().trim().min(EXERCISE_NAME_MIN, NAME_TOO_SHORT).max(GYM_LIMITS.exerciseName).refine(visible, NAME_REQUIRED),
   muscleGroup: z.enum([...MUSCLE_GROUP_KEYS, "other"]),
-  equipmentType: z.enum(["barbell", "dumbbell", "cable", "machine", "bodyweight"]),
+  equipmentType: z.enum(EQUIPMENT_TYPES),
 });
 
 /** Edit and Undo of a delete both name the exercise by id; Undo of a delete puts the same id back. */

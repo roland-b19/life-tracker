@@ -1,6 +1,6 @@
 ---
 summary: Where the project stands: roadmap, work in progress, next steps, open questions and tracked migrations.
-last_verified: 2026-11-30
+last_verified: 2026-12-23
 ---
 
 # Status
@@ -43,6 +43,12 @@ last_verified: 2026-11-30
 | Gym: next-set suggestion, PR marks, Progress chart measures, set edit, Swap and Later, the review's small fixes (D-076 to D-080) | done 2026-11-30 (PR #202; migration 0036 ran on live 2026-11-30) |
 | Health: meal name, recent foods, copy yesterday, weight trend, History card, Shopping suggestions, one Edit goals, food-data-only assistant (D-081 to D-086) | done 2026-11-30 (PR #203; no migration) |
 | Settings: Devices card (D-088), Export card (D-087) | done 2026-11-30 (PR #204; migration 0037 ran on live 2026-11-30) |
+| Full-app audit: food assistant reads only meals, categories written in the item's transaction, gym and script fixes; the CSP trade-off recorded (D-094) | done 2026-12-09 (PR #223; no migration) |
+| Gym, Health, More menu and Settings audit: equipment and muscle lists in one place, the suggested load capped, sign-out before push removal, shopping reorder locked, phone layout fixes | done 2026-12-09 (PR #225, no migration) |
+| The Tasks progress ring keeps a dot at the top at 0%, with no fade (the owner's choice) | done 2026-12-09 (PR #226, no migration) |
+| Small leftovers: "Copy yesterday's meals" under the title on a phone, the open dependency alerts closed (lockfiles only), no pg warnings in tests (swap checks run in order, one pool error listener) | done 2026-12-10 (PR #227; no migration) |
+| Workflow update to 0fd52f7: shorter golden rules, the 20-file migration rule moved to the conventions page, `/security-review` on auth, secrets or user data diffs, no `/code-review` for docs-only changes, the main session runs the one check command and its own KB update, deny rules for `.env` reads and git commands that discard work | done 2026-12-21 (PR #229) |
+| Workflow update to 3625319: golden rules 7 (stay on the task) and 8 (test what another agent says), when to run which check (rule 4), reviews in their own subagents with findings reproduced first and a second `/code-review` round only after a real bug, the session says when its own effort should change | done 2026-12-23 (branch `chore/workflow-update-dec23`) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).
@@ -56,13 +62,13 @@ Known, tracked: under heavy local load (other sessions on the Mac) the e2e suite
 
 ## Later (noted by the owner, not started)
 A new feature among them starts with a plan (golden rule 6) when the owner picks it up.
-- Animations.
+- Animations (the owner's call on 2026-12-10: not now, maybe later).
 
 ## Open questions
-- Migration 0036 renamed two shared default exercises ("Seated/lying hamstring curl" to "Seated hamstring curl", "Barbell squat / Leg press" to "Barbell squat") before #202's code was deployed. A `/gym` request in that gap made the old seed insert the old names again as extra shared rows. The owner checks the Gym exercise picker on live; if an old name shows, a data migration that moves its references to the new row and deletes the old one is needed. It is written on the owner's word and runs from the owner's Mac, never by an agent.
+None. The last one is closed (2026-12-10): migration 0036 renamed two shared default exercises before #202's code was deployed, so the old seed could have inserted the old names ("Seated/lying hamstring curl", "Barbell squat / Leg press") again as extra shared rows. The owner wants to be able to add exercises like these, so they stay and no data migration is written unless the owner asks.
 
 ## Tracked migrations
-Deprecated patterns still in use (golden rule 1). New code never uses them; migrating is its own change.
+Deprecated patterns still in use (the conventions page). New code never uses them; migrating is its own change.
 None left: the last one, `FormModal`'s `busy` prop, is gone (D-047).
 
 No migration is pending; 0033 to 0037 ran on live (0033 and 0034 on 2026-11-29, 0035 by 2026-11-30, 0036 and 0037 on 2026-11-30).

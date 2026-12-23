@@ -19,11 +19,13 @@ const pool =
     ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : undefined,
   });
 
-// An idle client the server closed must not crash the process; the pool opens a new one on the next query.
-pool.on("error", (err) => console.error("db pool error:", err.message));
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.pool = pool;
+if (!globalForDb.pool) {
+  // An idle client the server closed must not crash the process; the pool opens a new one on the next query.
+  // Only for a new pool: the module is evaluated again per test file (and on hot reload) while the pool is shared.
+  pool.on("error", (err) => console.error("db pool error:", err.message));
+  if (process.env.NODE_ENV !== "production") {
+    globalForDb.pool = pool;
+  }
 }
 
 export const db = drizzle(pool);

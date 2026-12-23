@@ -298,8 +298,8 @@ type StartedFrom = "new" | "running" | "paused" | "finished";
 /**
  * Start a workout (D-039): one per day, on a training day of the user's own routine. Start on the day of today's workout
  * reopens it and its timer runs again; Start on another day while today has a workout is refused, naming that workout's
- * day, and so is another workout still open (an earlier day's). With the id the device made (D-040) a Start sent twice
- * is one row; an id that is another user's creates nothing and answers null. Answers the workout with its day's name.
+ * day, and so is another workout still open (an earlier day's). A Start sent twice is matched by its date (D-039): a same id
+ * on another day inserts nothing and answers null, as does an id that is another user's. Answers the workout with its day's name.
  */
 export async function addWorkoutSession(userId: string, input: AddSessionInput & { date: string }) {
   if (!input.splitDayId) throw new Refusal("Pick a training day to start a workout.");
@@ -318,7 +318,7 @@ export async function addWorkoutSession(userId: string, input: AddSessionInput &
     const [same] = await tx
       .select()
       .from(workoutSessions)
-      .where(and(eq(workoutSessions.userId, userId), or(eq(workoutSessions.date, input.date), input.id ? eq(workoutSessions.id, input.id) : undefined)))
+      .where(and(eq(workoutSessions.userId, userId), eq(workoutSessions.date, input.date)))
       .orderBy(sql`${workoutSessions.durationMinutes} is null desc`, desc(workoutSessions.createdAt))
       .limit(1);
     // One workout per date: Start on another day must not switch today's workout to it, nor show it as that day.
@@ -786,11 +786,12 @@ export async function swapExercise(userId: string, input: SwapExerciseInput) {
       .from(exercises)
       .where(and(eq(exercises.id, input.swapExerciseId), or(isNull(exercises.userId), eq(exercises.userId, userId))));
     if (!swap) throw new Refusal(EXERCISE_GONE);
-    const today = await Promise.all([
-      tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, splitDayId)),
-      tx.select({ id: workoutSessionChanges.swapExerciseId }).from(workoutSessionChanges).where(eq(workoutSessionChanges.sessionId, input.sessionId)),
-      tx.select({ id: workoutSets.exerciseId }).from(workoutSets).where(eq(workoutSets.sessionId, input.sessionId)),
-    ]);
+    // One after the other: a transaction has one connection, and it runs one query at a time.
+    const today = [
+      await tx.select({ id: workoutSplitDayExercises.exerciseId }).from(workoutSplitDayExercises).where(eq(workoutSplitDayExercises.splitDayId, splitDayId)),
+      await tx.select({ id: workoutSessionChanges.swapExerciseId }).from(workoutSessionChanges).where(eq(workoutSessionChanges.sessionId, input.sessionId)),
+      await tx.select({ id: workoutSets.exerciseId }).from(workoutSets).where(eq(workoutSets.sessionId, input.sessionId)),
+    ];
     if (today.some((rows) => rows.some((r) => r.id === input.swapExerciseId))) throw new Refusal(ALREADY_TODAY);
     // A swap again (another substitute) is a swap back first: the sets of the one in place stay deleted-by-hand only.
     const current = (await currentSwap(tx, input))?.swapExerciseId;

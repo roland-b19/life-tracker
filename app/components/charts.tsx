@@ -19,16 +19,14 @@ export function ProgressRing({ percent, label }: { percent: number; label: strin
     <div className="ring" style={{ maxWidth: size }} role="img" aria-label={`${p}% ${label}`}>
       <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} className="ring-track" strokeWidth={stroke} />
+        {/* One dash as long as the progress from the top: at 0 it has no length, so its round caps stay as a dot (the owner's choice). */}
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           className="ring-fill"
           strokeWidth={stroke}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - shown / 100)}
-          // The round cap leaves a dot of about 3% even at 0, so the last blue fades out over those few percent instead of vanishing.
-          opacity={Math.min(1, shown / 3)}
+          strokeDasharray={`${(c * shown) / 100} ${c}`}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </svg>
@@ -66,17 +64,21 @@ export function HBars({ rows }: { rows: HBarRow[] }) {
  * value axis (a percent: 0 and 100) instead of fitting it to the values. A point's `second` is a value of a second line
  * (the weight trend) over the first, with the same gaps and the same axis. `goal` draws a dashed line across at that value
  * (the value axis then reaches it when there is data; with no data there is no goal line, and with `bounds` the line stays on the plot).
+ * `gaps` leaves a day with no value empty instead of joining across it: each run of days with a value is its own line and a
+ * run of one is a dot (Tasks History, where most days have no entry).
  */
 export function LineChart({
   points,
   summary,
   bounds,
   goal,
+  gaps,
 }: {
   points: { label: string; value: number | null; second?: number | null; at?: number }[];
   summary: string;
   bounds?: [number, number];
   goal?: number;
+  gaps?: boolean;
 }) {
   if (points.length < 2) return null;
   const w = 600;
@@ -97,6 +99,22 @@ export function LineChart({
   // A goal outside `bounds` stays on the plot's edge
   const goalY = goal === undefined || !data.length ? null : Math.max(pad, Math.min(height - pad, y(goal)));
   const pathOf = (value: (p: (typeof points)[number]) => number | null | undefined) => {
+    if (gaps) {
+      // A run of consecutive known points is one subpath; a run of one is a zero-length segment, a dot with the round linecap.
+      let d = "";
+      let runLength = 0;
+      points.forEach((p, i) => {
+        const v = value(p);
+        if (v === null || v === undefined) {
+          if (runLength === 1) d += " h0";
+          runLength = 0;
+          return;
+        }
+        d += `${d ? (runLength ? " L" : " M") : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+        runLength++;
+      });
+      return runLength === 1 ? `${d} h0` : d;
+    }
     const known = points.flatMap((p, i) => {
       const v = value(p);
       return v === null || v === undefined ? [] : [{ x: x(i), y: y(v) }];

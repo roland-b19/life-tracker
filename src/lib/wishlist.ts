@@ -48,22 +48,25 @@ export async function addWishlistItem(
   userId: string,
   input: AddWishlistItemInput,
 ): Promise<{ item: WishlistItemData | null; repeated: boolean }> {
-  const [item] = await db
-    .insert(wishlistItems)
-    .values({
-      id: input.id,
-      userId,
-      name: input.name,
-      url: input.url || null,
-      estimatedPrice: String(input.estimatedPrice),
-      priority: priorityForPrice(input.estimatedPrice),
-      category: input.category,
-    })
-    .onConflictDoNothing()
-    .returning(wishlistColumns);
+  const item = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(wishlistItems)
+      .values({
+        id: input.id,
+        userId,
+        name: input.name,
+        url: input.url || null,
+        estimatedPrice: String(input.estimatedPrice),
+        priority: priorityForPrice(input.estimatedPrice),
+        category: input.category,
+      })
+      .onConflictDoNothing()
+      .returning(wishlistColumns);
+    if (row) await ensureCategory(userId, "wishlist", input.category, tx);
+    return row;
+  });
 
   if (item) {
-    await ensureCategory(userId, "wishlist", input.category);
     return { item: item as WishlistItemData, repeated: false };
   }
   if (!input.id) return { item: null, repeated: false };
@@ -88,22 +91,24 @@ export async function restoreWishlistItem(
   userId: string,
   input: RestoreWishlistItemInput,
 ): Promise<WishlistItemData | null> {
-  const [item] = await db
-    .insert(wishlistItems)
-    .values({
-      id: input.id,
-      userId,
-      name: input.name,
-      url: input.url || null,
-      estimatedPrice: String(input.estimatedPrice),
-      priority: priorityForPrice(input.estimatedPrice),
-      category: input.category,
-      createdAt: input.createdAt,
-    })
-    .onConflictDoNothing()
-    .returning(wishlistColumns);
-
-  if (item) await ensureCategory(userId, "wishlist", input.category);
+  const item = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(wishlistItems)
+      .values({
+        id: input.id,
+        userId,
+        name: input.name,
+        url: input.url || null,
+        estimatedPrice: String(input.estimatedPrice),
+        priority: priorityForPrice(input.estimatedPrice),
+        category: input.category,
+        createdAt: input.createdAt,
+      })
+      .onConflictDoNothing()
+      .returning(wishlistColumns);
+    if (row) await ensureCategory(userId, "wishlist", input.category, tx);
+    return row;
+  });
   return (item as WishlistItemData | undefined) ?? null;
 }
 
@@ -124,13 +129,15 @@ export async function updateWishlistItem(userId: string, input: UpdateWishlistIt
   };
   if (Object.keys(changes).length === 0) return findWishlistItem(userId, itemId);
 
-  const [item] = await db
-    .update(wishlistItems)
-    .set(changes)
-    .where(and(eq(wishlistItems.id, itemId), eq(wishlistItems.userId, userId)))
-    .returning(wishlistColumns);
-
-  if (item && fields.category) await ensureCategory(userId, "wishlist", fields.category);
+  const item = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(wishlistItems)
+      .set(changes)
+      .where(and(eq(wishlistItems.id, itemId), eq(wishlistItems.userId, userId)))
+      .returning(wishlistColumns);
+    if (row && fields.category) await ensureCategory(userId, "wishlist", fields.category, tx);
+    return row;
+  });
   return (item as WishlistItemData | undefined) ?? null;
 }
 

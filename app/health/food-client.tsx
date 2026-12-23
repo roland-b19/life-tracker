@@ -604,6 +604,7 @@ export function FoodClient({
               id="meals-title"
               title="Meals"
               count={summary.meals.length}
+              below
               actions={
                 yesterdayMealIds.length > 0 ? (
                   <SmallButton onClick={(e) => once("copy-meals", handleCopyYesterday, e.currentTarget)}>Copy yesterday&apos;s meals</SmallButton>
@@ -774,7 +775,7 @@ export function FoodClient({
             })()}
           </div>
         )}
-        <Field label="Name" type="text" maxLength={120} placeholder="Meal" value={mealName} onChange={(e) => setMealName(e.target.value)} />
+        <Field label="Name (optional)" type="text" maxLength={120} value={mealName} onChange={(e) => setMealName(e.target.value)} />
         <FieldPair>
           <Field
             label="Calories (kcal)"

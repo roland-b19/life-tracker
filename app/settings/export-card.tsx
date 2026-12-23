@@ -20,7 +20,7 @@ export function ExportCard() {
         {FILES.map(({ file, name, kind }) => (
           <div className="entry-row" key={file}>
             <div>
-              <strong className="item-name">{name}</strong> <span className="muted">({kind})</span>
+              <strong>{name}</strong> <span className="muted">({kind})</span>
             </div>
             <a className="item-link export-link" href={`/api/export?file=${file}`} download aria-label={`Download ${name} (${kind})`}>
               Download
