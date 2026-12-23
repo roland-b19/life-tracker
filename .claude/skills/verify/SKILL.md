@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Runs the project's committed tests at the right tier, writes the tests a change needs, and sets up testing. Use before saying a change is done or committing it, when a feature is finished, when the user says "test this", "verify" or "set up tests", and when asked to look at the running app.
+description: Runs the project's committed tests at the right tier, writes the tests a change needs, and sets up testing. Use before saying a change is done or opening its PR, when a feature is finished, when the user says, in any language, "test this", "verify" or "set up tests", and when asked to look at the running app.
 ---
 
 # Verify a change
 
-Committed tests are the "done" gate: they give the same answer on every run and stay for the next session and for CI. Each tier is one command that runs headless with no prompts, so every run, and CI for the fast checks, gives the same answer.
+Committed tests are the "done" gate: they stay for the next session and for CI, and each one runs headless with no prompts, so every run gives the same answer.
 
 ## 1. Find the project's checks
 1. Read the Checks entry on the KB conventions page. It names the commands: the fast checks and how to run one end-to-end spec.
@@ -22,11 +22,12 @@ Write them before running anything, in the project's existing test style (golden
 ## 3. Run the tier the moment calls for
 | When | Run |
 |---|---|
-| Every change, before saying it is done, and before a commit | The fast checks (the one check command). No end-to-end tests. |
+| While building, and before a commit on the way | The tests for what you changed. |
+| The change is done, before its PR | The fast checks (the one check command), once. No end-to-end tests. |
 | A feature is finished (before the PR that finishes it) | The fast checks, plus the end-to-end specs (and screenshot tests, if the project has them) for the flows this feature added or changed, on every browser engine or device the project targets, and any slow check the Checks entry moved to a feature's end. Never the whole project's end-to-end suite. |
 | A change outside a feature (a bug fix, a tweak) added or changed an end-to-end spec | That one spec, once, before its commit, so it is known to pass. |
 
-A session gives each run to a subagent (Haiku, low effort). Brief it with the commands and the reporter rule below: it only runs them and reports each command, its pass and fail counts and each failure, and it changes no file and switches no branch. The session judges the result and applies the other rules. A subagent that is building the change runs its commands itself.
+The session runs the fast checks itself. It gives an end-to-end run to a subagent (Haiku, low effort), briefed with the commands and the reporter rule below: it only runs them and reports each command, its pass and fail counts and each failure, and it changes no file and switches no branch. The session judges the result and applies the other rules. A subagent that is building the change runs its commands itself.
 
 Rules for every run:
 - Use the quietest reporter that still names each failure (for example `--reporter=line`, `-q`). Read the full output only for a failure, so passing runs cost almost no tokens.

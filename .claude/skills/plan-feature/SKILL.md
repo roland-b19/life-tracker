@@ -1,6 +1,6 @@
 ---
 name: plan-feature
-description: Plans a new feature with the user before building it: settles the design choices, writes a checklisted plan page in the KB, has it reviewed when the user asks, gets it approved, then builds from it. Use when a new feature needs a plan, or when the user says "plan this feature", "make a plan for X" or "let's design X".
+description: Plans a new feature with the user before building it: settles the design choices, writes a checklisted plan page in the KB, has it reviewed when the user asks, gets it approved, then builds from it. Use when a new feature needs a plan, or when the user says, in any language, "plan this feature", "make a plan for X" or "let's design X".
 argument-hint: "[feature name or brief]"
 ---
 
@@ -35,13 +35,12 @@ A feature needs a plan when it adds or changes what the product or workflow does
 
 ## 6. Review the plan when the user asks
 1. Run the review-plan agent only when the user asks for a review, giving it the plan page's path. It reads only the plan, the checklist and the KB.
-2. Fix every gap it lists. Take every question it raises that only the user can answer back to step 3.
+2. Check each gap it lists against the plan, the KB or the code, fix the real ones, then run the check script again. Take every question it raises that only the user can answer back to step 3.
 3. If the fixes changed the steps or the decisions, run the review once more. After two reviews, list any findings still open to the user instead of running a third.
 
 ## 7. Get the user's approval
-1. Run the check script again; it must pass.
-2. Send the user a short summary: the goal, the done criteria, one line per step, the decisions it rests on, and the review findings you fixed or left open, if a review ran. Ask them to approve.
-3. Only on the user's approval in chat, set `Status: approved <today>` on the page and commit (before that first commit, if `git branch --show-current` prints the default branch, run `git switch -c claude/<feature>`). If they ask for changes, go back to step 3 or 4.
+1. Send the user a short summary: the goal, the done criteria, one line per step, the decisions it rests on, and the review findings you fixed or left open, if a review ran. Ask them to approve.
+2. Only on the user's approval in chat, set `Status: approved <today>` on the page and commit (before that first commit, if `git branch --show-current` prints the default branch, run `git switch -c claude/<feature>`). If they ask for changes, go back to step 3 or 4.
 
 ## 8. Build from the plan
 1. Build the steps in order, each in a subagent (Sonnet, medium effort) briefed with the plan page's path and the step's number: it builds the step and writes its tests as the verify skill says, and it neither commits nor ticks the box. Judge its result, then tick the step's box (`[x]`) in the same commit as the step.
@@ -50,4 +49,4 @@ A feature needs a plan when it adds or changes what the product or workflow does
 ## 9. Finish
 1. When every step and done criterion is ticked, set `Status: done <today>`.
 2. Delete the plan page (maintain-kb rule 4) and update the feature's line on the KB status page to the present, without the plan link.
-3. Run the checks on the KB conventions page, then merge-branch.
+3. Run merge-branch, which runs the checks on the KB conventions page.
