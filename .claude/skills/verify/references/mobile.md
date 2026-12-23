@@ -20,7 +20,6 @@ Pick the end-to-end tool by how the app is built.
 - **Screenshot tests (opt-in):** snapshot testing needs a package such as swift-snapshot-testing. Record baselines on one simulator model and OS version, and name both in the test.
 
 ## Detox and Maestro
-- One test file per user flow, named after it, as for every stack.
 - Find elements by test ID (`testID` in React Native, semantics labels in Flutter), never by on-screen position.
 - Use the tool's own waiting (`waitFor(...).toBeVisible()` in Detox; Maestro waits by itself); never fixed sleeps.
 

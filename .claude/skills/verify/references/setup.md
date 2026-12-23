@@ -7,7 +7,7 @@
    - HTTP API or backend: `.claude/skills/verify/references/api.md`
    - CLI, script or library: `.claude/skills/verify/references/cli.md`
    Install a tool only on the user's yes.
-3. **Make each tier one command** that runs headless, with no prompts and no watch mode, so it gives the same answer on every run; CI runs the fast checks command exactly as written. The fast checks are the project's one check command, as `.claude/skills/merge-branch/references/setup-github.md` step 2 defines it (for example `npm run check`); if the project has none yet, make it as that step says.
+3. **Make each check one command** that runs headless, with no prompts and no watch mode, so it gives the same answer on every run; CI runs the fast checks command exactly as written. The fast checks are the project's one check command, as `.claude/skills/merge-branch/references/setup-github.md` step 2 defines it (for example `npm run check`); if the project has none yet, make it as that step says.
 4. **Write a first test per tier** and see each one pass: one fast test, and one end-to-end spec for the main user flow. With no app code yet, skip the end-to-end spec; with no stack yet, skip both. Note what was skipped on the KB status page, so the first feature adds it.
 5. **Turn off Preview auto-verify.** If the project has `.claude/launch.json`, set the top-level key `"autoVerify": false` (it is on by default there, and the desktop app then looks at the app after every edit). Don't create the file for this.
 6. **Offer screenshot tests** only for a project whose UI matters most: explain that they catch visual changes but also fail when fonts or the OS differ, and add them only on the user's yes.
