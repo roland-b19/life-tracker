@@ -36,7 +36,7 @@ Every change reaches the default branch through a GitHub pull request: CI runs t
 
    **When a problem of the same kind comes back in the same code after its fix,** don't patch it again: tell the user, propose a different design, and go on with the rounds once they choose.
 
-   **A change made after the last round** (a CI fix, a conflict resolved by hand, something the user asks for on the open PR) has not been reviewed. On a PR with auto-merge armed, disarm it before you start the change (step 4.4). Unless the change touches only documentation, commit it and run the rounds again, on the whole branch as always, before you push it. Update the PR body's Review section.
+   **A change made after the last round** (a CI fix, a conflict resolved by hand, something the user asks for on the open PR) has not been reviewed. On a PR with auto-merge armed, disarm it before you start the change, except for step 3's update and its conflicts (step 4.4). Unless the change touches only documentation, commit it and run the rounds again, on the whole branch as always, before you push it. Update the PR body's Review section.
 5. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
 
 ## 3. Bring the branch up to date
