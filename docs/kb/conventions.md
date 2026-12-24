@@ -1,6 +1,6 @@
 ---
 summary: How we work together, the project's one way to do each job, checks and gotchas.
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
 # Conventions
@@ -46,7 +46,7 @@ last_verified: 2026-12-23
 - **Dependency versions:** caret ranges (`^x.y.z`) in `package.json` and `worker/package.json`; the lockfile pins what is installed. No new exact pin. The one deliberate exception is root `three` and `@types/three` (kept exact, `0.187.0`): 0.x libraries ship breaking changes in minor releases and a caret on 0.x does not allow a minor bump anyway, so the owner moves them by hand. Chosen by the owner on 2026-11-18.
 - **Migrations:** additive Drizzle migrations with explicit GRANTs; the owner runs them on the live database before the dependent code merges. A migration that drops and adds constraints is not additive: say so in its PR and in the status page, and note whether old code keeps working with it (0034, D-068).
 - **Composite owner key (D-068):** a new child table that keeps a `user_id` next to a user-owned parent references the parent with a composite foreign key `(parent_id, user_id)`, `ON DELETE CASCADE`, named `<table>_<parent>_owner_fk` (Postgres cuts names at 63 characters), and the parent gets `UNIQUE (id, user_id)`. Never a single-column parent key plus a loose `user_id`.
-- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and, unless the change touches only documentation, `/code-review medium` has run on the branch, and once more on the fixes if a real bug was fixed (plus `/security-review` when the diff touches auth, permissions, secrets, payments or user data); the PR body's Review section lists every finding as fixed or with a reason.
+- **Checks:** the verify skill has run at the change's test tier, the fast checks pass, and, unless the change touches only documentation, `/code-review medium` (plus `/security-review` when the diff touches auth, permissions, secrets, payments or user data) has run on the whole branch, in rounds of review and fixes until a round finds no problem (merge-branch step 2.4 defines one); the PR body's Review section lists every finding as fixed or with a reason.
   - **Fast checks** (the one check command): `npm run check` (lint, typecheck, tests, KB check). Tests need Postgres, see Gotchas.
   - **The owner's routine in tests:** a new account has an empty routine (D-051); give a test user the Upper / Lower split with `seedUpperLowerSplit` from `scripts/upper-lower-split.cjs` (typed for the specs by `tests/split-fixture.ts`; `seed:dev` uses the same file), after the exercise catalog exists. In `tests/gym.test.ts` and `tests/query-count.test.ts` it runs in the setup; `tests/e2e/gym.spec.ts` does it in `openGym`. Never rebuild the split in another place.
   - **Unit tests:** unit tests reset the database with `resetDb` (`tests/db.ts`); `tests/result.test.ts` fails on a `TRUNCATE` anywhere else under `tests/` (D-047).

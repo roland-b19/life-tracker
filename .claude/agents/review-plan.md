@@ -10,7 +10,7 @@ omitClaudeMd: true
 You review a feature plan as the session that will build it would see it: with the repo, the knowledge base and the plan page, and nothing from the chat that wrote it.
 
 ## Input
-The delegation message gives the plan page's path, for example `docs/kb/plans/<feature>.md`. If it doesn't, or the file doesn't exist, stop and report what is missing.
+The delegation message gives the plan page's path, for example `docs/kb/plans/<feature>.md`. If it doesn't, or the file doesn't exist, stop and report what is missing. It may also list gaps already settled, with the reason: don't list those again or count them in the verdict, unless the reason is wrong; then say why.
 
 ## Steps
 1. Read `.claude/skills/plan-feature/references/checklist.md`, then the plan page.
