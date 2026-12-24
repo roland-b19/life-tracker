@@ -1,6 +1,6 @@
 ---
 summary: Decisions on the product's hosting and overall shape, with their reasons and rejected alternatives.
-last_verified: 2026-12-09
+last_verified: 2026-12-25
 ---
 
 # Decisions: general
@@ -166,7 +166,7 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 ## D-049: Agents and CI run `npm run check`; `/code-review medium` before each PR; no hooks (2026-11-28)
 - **Why:** The owner changed the workflow's own repo and asked for this project to follow it. Replaces D-002 (the same command, then also run by a Stop hook): the update removes every hook and the risk tiers, and one `/code-review medium` on the branch is the review. The owner chose that the new "Model and effort" rule in `CLAUDE.md` replaces the project's own "Subagents" section, and that the KB session log and archive are deleted (git history keeps them).
 - **Rejected:** keeping the "Subagents" table next to the new one (two rules for one job, and it gave Haiku small edits); keeping `docs/kb/log/` and `docs/kb/archive/` (the workflow no longer writes or reads them).
-- **Status:** active.
+- **Status:** active. Since 2026-12-25 the review runs in rounds until one finds no problem (the Checks entry in [conventions](../conventions.md)).
 
 ## D-071: An npm override keeps drizzle-kit's esbuild current (2026-11-29)
 - **Why:** The esbuild advisory GHSA-67mh-4wv8-2f99 reached the dev-only `@esbuild-kit/core-utils` (through `drizzle-kit`), and the only fix `npm audit` offered was a breaking downgrade of `drizzle-kit`. `package.json` now has `"overrides": { "@esbuild-kit/core-utils": { "esbuild": "^0.25.12" } }`, the esbuild version drizzle-kit itself uses. `npm audit` is clean; `drizzle-kit migrate` and `generate` still work. The owner had chosen to wait (2026-11-28); this replaces that.

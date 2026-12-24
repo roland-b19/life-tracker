@@ -36,7 +36,7 @@ A feature needs a plan when it adds or changes what the product or workflow does
 ## 6. Review the plan when the user asks
 1. Run the review-plan agent only when the user asks for a review, giving it the plan page's path. It reads only the plan, the checklist and the KB.
 2. Check each gap it lists against the plan, the KB or the code, fix the real ones, then run the check script again. Take every question it raises that only the user can answer back to step 3.
-3. If the fixes changed the steps or the decisions, run the review once more. After two reviews, list any findings still open to the user instead of running a third.
+3. If you fixed a gap or changed the plan after a question, run the review again in a new agent, and give it the gaps you left and why (not real, or the user leaves them open), so it doesn't list them again. Stop when a review gives you nothing to fix and no new question for the user. If a gap you fixed comes back, ask the user how to settle it instead of fixing it again.
 
 ## 7. Get the user's approval
 1. Send the user a short summary: the goal, the done criteria, one line per step, the decisions it rests on, and the review findings you fixed or left open, if a review ran. Ask them to approve.

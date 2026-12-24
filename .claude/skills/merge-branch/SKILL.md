@@ -22,13 +22,21 @@ Every change reaches the default branch through a GitHub pull request: CI runs t
 1. Run the maintain-kb Update for this work if it hasn't run since the last change (golden rule 5).
 2. Run the checks listed on the KB conventions page, except the reviews. Run the one check command yourself, with its quietest reporter. Fix what fails.
 3. Commit everything with a message that says what the change does and why. The commit message ends with the attribution lines the session was given. If `git status --porcelain` shows files you don't recognise as this work, ask the user before committing them.
-4. Run the reviews, each in its own subagent, which reports the findings:
-   - `/code-review medium` on the branch (Sonnet, high effort), unless the change touches only documentation (KB pages, READMEs, docs folders). Skills, agents, `CLAUDE.md`, scripts and config are not documentation: they change what Claude or the product does.
-   - `/security-review` too (Opus, high effort), when the diff touches authentication, permissions, secrets or credentials, payments, or user data handling.
+4. Review and fix in rounds until a round finds no problem. In each round, run these reviews, each in its own new subagent, which reports the findings:
+   - `/code-review medium <target>...HEAD`, the whole branch (Sonnet, high effort), unless the change touches only documentation (KB pages, READMEs, docs folders). Skills, agents, `CLAUDE.md`, scripts and config are not documentation: they change what Claude or the product does.
+   - `/security-review` too (Opus, high effort; it takes no range and always reads the whole branch), when the diff touches authentication, permissions, secrets or credentials, payments, or user data handling.
 
-   Reproduce each finding before you fix it: a failing test, a command, or the exact input and the code path it takes. List one you can't reproduce in the PR body with the reason, and don't fix it. After the fixes, do steps 2.1 to 2.3 again for them.
+   A finding is a **problem** when both hold:
+   - you reproduced it: a failing test, a command, the exact input and the code path it takes, or, for instructions, the two texts that contradict each other or the case the text gets wrong;
+   - this change causes it, and it has a consequence: wrong behaviour, a broken project rule, or instructions an agent would follow wrongly.
 
-   **Second round, only after a real bug:** if you fixed at least one bug (wrong behaviour, not wording, naming, style or docs), run `/code-review medium` once more, the same way, on `<commit before the fixes>..HEAD`. Fix what you reproduce, do steps 2.1 to 2.3 again, then stop: never a third round. If this round finds another bug of the same kind in the same code, don't patch it: tell the user and propose a different design.
+   Fix every problem. A finding that the task's instructions say not to fix, or that the user chose to leave, is not a problem. List every finding you don't fix (also those not reproduced, a matter of taste or older than the change) in the PR body with the reason.
+
+   **After a round with a problem,** do steps 2.1 to 2.3 again for the fixes, then run the next round on the whole branch, not only on the fixes. Give its reviewers the findings you left and why, so they don't report them again. **A round with no problem ends the loop.** There is no limit on rounds.
+
+   **When a problem of the same kind comes back in the same code after its fix,** don't patch it again: tell the user, propose a different design, and go on with the rounds once they choose.
+
+   **A change made after the last round** (a CI fix, a conflict resolved by hand, something the user asks for on the open PR) has not been reviewed. Unless that change touches only documentation, commit it and run the rounds again, on the whole branch as always, before you push it. Update the PR body's Review section.
 5. Write the PR body to `.pr-body.md` at the root of this session's folder (git ignores it), from `.claude/skills/merge-branch/assets/pr-body.md`.
 
 ## 3. Bring the branch up to date
@@ -40,12 +48,12 @@ The branch must already contain the target, merged locally, before the PR merges
    - **Other KB pages and code:** combine both intents. When the two intents contradict each other (one side removes what the other extends, or both change one behaviour in different ways), stop and ask the user, showing both sides.
 
    Then run `git status`, check that no file is still unmerged, and finish with `git commit --no-edit`.
-3. **Check the merged result:** run the one check command again. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If the merge needed conflicts resolved by hand in files step 2.4 reviews, run `/code-review medium`, as in step 2.4, on `<branch's commit before the merge>..HEAD`, the range that holds the resolutions, fix what you reproduce, and add its findings to the PR body's Review section.
+3. **Check the merged result:** run the one check command again. kb_check fails on duplicate decision numbers and leftover conflict markers, so a missed one shows up here. Fix every failure and commit. If you changed anything by hand here, a conflict or a failure, that is a change made after the last round: do what step 2.4 says for it.
 
 ## 4. Push and open the PR
 1. Push: `git push -u origin <branch>`.
 2. If the branch has no PR yet, open one: `gh pr create --base <main> --title "<what the change does>" --body-file <absolute path of .pr-body.md>`. An existing PR picks up the push by itself; when the body changed, update it with `gh pr edit <number> --body-file <absolute path of .pr-body.md>`.
-3. Wait for CI. If the app running this session watches the PR's CI for you (the Claude desktop app does), leave the waiting to it. Otherwise run `gh pr checks <number> --watch --fail-fast`, in the background when CI takes more than two minutes. When a check fails, read `gh run view <run-id> --log-failed`, fix the cause, run the checks locally, commit, and go back to step 4.1.
+3. Wait for CI. If the app running this session watches the PR's CI for you (the Claude desktop app does), leave the waiting to it. Otherwise run `gh pr checks <number> --watch --fail-fast`, in the background when CI takes more than two minutes. When a check fails, read `gh run view <run-id> --log-failed`, fix the cause, run the checks locally, commit, run the review rounds again (end of step 2.4), and go back to step 4.1.
 4. Report the PR link, and the CI result once it is in. Say the PR waits for the user's review and their word to merge. With "Merge on green: on", arm GitHub's auto-merge instead, once per PR: `gh pr merge <number> --auto --merge --match-head-commit "$(git rev-parse HEAD)"`. It stays armed through later pushes, and GitHub merges when the required checks pass; if the target moves first, GitHub waits until step 3 brings the branch up to date and it is pushed. Post `/code-review` findings on the PR (`/code-review --comment`) only when the user asks.
 
 ## Part B: merge the PR
