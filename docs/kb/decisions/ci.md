@@ -21,7 +21,7 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 ## D-072: Merge on green, through GitHub's auto-merge (2026-11-29)
 - **Why:** The owner did not want to wait for CI to say "merge". The desktop app wakes a session only when a check fails, so a session cannot merge the moment CI turns green; GitHub's auto-merge can. Branch protection on `main` still requires `checks` and an up-to-date branch, so nothing merges red or behind.
 - **Rejected:** the session waiting for green (nothing wakes it); the app's own auto-merge switch (it needs the same repo setting and only covers the PR bound to one session).
-- **Status:** active. Merge commits only, as before. Since 2026-12-25 merge-branch disarms it before a later change to an open PR: GitHub could otherwise merge the old commit while the change was still being made or reviewed.
+- **Status:** active. Merge commits only, as before. Since 2026-12-25 merge-branch disarms it before a later change to an open PR, other than bringing it up to date with `main`: GitHub could otherwise merge the old commit while the change was still being made or reviewed.
 
 ## D-073: Eight end-to-end shards instead of four (2026-11-29)
 - **Why:** It replaces D-060's shard count of four; the rest of D-060 stands. With four shards CI took about 5 minutes, set by the slowest e2e shard (299 s: 245 s of specs, about 50 s of runner setup), while `fast` took 66 s and `images` 96 s. Eight shards halve the specs on each runner and change nothing else: the same 311 tests, one worker per runner, no check removed. The repo is public, so GitHub's standard runners cost nothing extra. The owner's call.
