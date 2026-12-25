@@ -1,6 +1,6 @@
 ---
-summary: Decisions on performance (the muscle map's model and loading, the Gym history payload, the refresh cadence, zod out of client JavaScript), with their reasons and rejected alternatives.
-last_verified: 2026-11-29
+summary: Decisions on performance (the muscle map's model and loading, the Gym history payload, the refresh cadence, zod out of client JavaScript, one shared database connection, the history query), with their reasons and rejected alternatives.
+last_verified: 2026-12-25
 ---
 
 # Decisions: performance
@@ -30,4 +30,15 @@ Newest at the bottom. Entry format: `.claude/skills/maintain-kb/assets/decisions
 ## D-065: Client code imports no value from the zod validation modules (2026-11-29)
 - **Why:** Plain constants, messages and helpers that client components need (`visible`, `twoDecimals`, `GYM_LIMITS`, the `*_GONE` refusals and the gym form messages) sat in `src/lib/validations/*` next to the zod schemas, so every page shipped zod: 33.7 KB gzip of about 235 KB gzip initial JavaScript. They move to `src/lib/rules.ts`, the one zod-free home that already existed for this; the validation modules import them from there, with no re-exports. Two forms checked with a zod schema on the device (`sessionNote` in the workout notes, `mealAmounts` in the meal form) get a plain function in `rules.ts` that the schema calls too (`sessionNoteValue`; `mealAmountsProblem` for the form, with `mealAmountProblem` per field for the meal schema, so `mealAmounts` itself is gone), so the device and the server keep one rule, one set of words and one order. A client file may still `import type` from a validation module. `tests/static-rules.test.ts` fails on a value import from `@/lib/validations/` in a `"use client"` file.
 - **Rejected:** leaving zod in the client bundle.
+- **Status:** active
+
+## D-095: Queries that run at the same time share one database connection and leave together (2026-12-25)
+- **Why:** Live runs with `DB_POOL_MAX` 1-2, so a page's parallel loads queued behind one or two connections and paid a round trip each. `PipelinePool` (`src/server/db.ts`) sends them all at once on one connection with `pg`'s pipeline mode; each stays its own statement, and a transaction still takes a connection of its own. Measured on a production build with one connection and 20 ms of added network delay, together with D-096 and the split's three reads going out in one wave: `/gym` 293 to 93 ms, `/health` 415 to 115 ms, `/todos` 207 to 90 ms. With a database next door (1-2 ms) the gain is a few ms.
+- **Limits:** queries on the shared connection run one after another in the database, so a slow one holds back those behind it. With one connection a transaction waits until the page loads in flight are done, and a plain `db` query awaited inside `db.transaction` would hang (it did before too): use `tx` there.
+- **Rejected:** a larger pool on Vercel (every instance holds its own connections, and each new one costs several round trips to open); switching to `postgres.js` (a new driver for what `pg` already does).
+- **Status:** active
+
+## D-096: The workout history is read as one row per workout (2026-12-25)
+- **Why:** A flame graph of `/gym` (468 workouts, 5,990 sets) put most of the server's time in parsing a row per set, each repeating its workout, and in working out the week of every set. The sets now arrive as one JSON array per workout, and `weekStart` remembers each date it worked out. `/gym` server CPU per view: 43 to 25 ms; what the page sends is unchanged (D-063).
+- **Rejected:** caching the history between requests (per-instance memory that another device's change would make stale); rewriting the past-foods query (3.6 to 5 ms; two other forms measured the same, and a real gain needs an index and a migration).
 - **Status:** active

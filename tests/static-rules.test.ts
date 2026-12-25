@@ -174,8 +174,13 @@ const binds = (name: ts.BindingName, wanted: string): boolean =>
   ts.isIdentifier(name) ? name.text === wanted : name.elements.some((e) => !ts.isOmittedExpression(e) && binds(e.name, wanted));
 
 // The `var` declarations a function body (or the file) holds at any depth, outside nested functions: `var` is function-scoped.
+// Kept per scope: the tree never changes and every name looked up asks again.
+const varsOf = new WeakMap<ts.Node, ts.VariableDeclaration[]>();
 const varsIn = (scope: ts.Node): ts.VariableDeclaration[] => {
+  const known = varsOf.get(scope);
+  if (known) return known;
   const found: ts.VariableDeclaration[] = [];
+  varsOf.set(scope, found);
   const visit = (n: ts.Node) => {
     if (ts.isVariableDeclarationList(n) && !(n.flags & ts.NodeFlags.BlockScoped)) found.push(...n.declarations);
     if (!ts.isFunctionLike(n) && !ts.isClassLike(n)) ts.forEachChild(n, visit);

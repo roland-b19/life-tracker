@@ -56,7 +56,9 @@ export function exerciseUnit(sets: HistorySet[], exerciseId: string, deload: Set
 
 function latestSet(sets: HistorySet[], exerciseId: string, deload: Set<string>) {
   // sets arrive oldest first
-  return [...sets].reverse().find((s) => s.exerciseId === exerciseId && !inDeloadWeek(s.date, deload));
+  for (let i = sets.length - 1; i >= 0; i--) {
+    if (sets[i].exerciseId === exerciseId && !inDeloadWeek(sets[i].date, deload)) return sets[i];
+  }
 }
 
 /** What an exercise's chart shows: kg, plates (no plate weight yet), or a bodyweight exercise's reps or added kg. */
@@ -123,8 +125,9 @@ export interface WeekCounts {
 export function dayProgress(sets: HistorySet[], dayId: string, { plates, deload }: ProgressRules) {
   const perExercise = new Map<string, Map<string, number>>();
   for (const s of sets) {
+    if (s.dayId !== dayId || inDeloadWeek(s.date, deload)) continue;
     const kg = setKg(s, plates);
-    if (s.dayId !== dayId || kg === null || inDeloadWeek(s.date, deload)) continue;
+    if (kg === null) continue;
     const weeks = perExercise.get(s.exerciseId) ?? new Map();
     const w = weekStart(s.date);
     weeks.set(w, Math.max(weeks.get(w) ?? 0, kg));
@@ -177,7 +180,7 @@ export function progressSets(history: HistorySession[], open: OpenWorkout | null
       sets.push({ date, sessionId, isDeload, dayId, dayName, exerciseId, exerciseName, setOrder, reps, loadType, plateKg, isPartial, load: setLoad(loadType, x.loadValue, x.extraKg) });
     }
   }
-  return sets.sort((a, b) => a.date.localeCompare(b.date));
+  return sets.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /**
