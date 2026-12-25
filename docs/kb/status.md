@@ -50,7 +50,7 @@ last_verified: 2026-12-25
 | Workflow update to 0fd52f7: shorter golden rules, the 20-file migration rule moved to the conventions page, `/security-review` on auth, secrets or user data diffs, no `/code-review` for docs-only changes, the main session runs the one check command and its own KB update, deny rules for `.env` reads and git commands that discard work | done 2026-12-21 (PR #229) |
 | Workflow update to 3625319: golden rules 7 (stay on the task) and 8 (test what another agent says), when to run which check (rule 4), reviews in their own subagents with findings reproduced first and a second `/code-review` round only after a real bug, the session says when its own effort should change | done 2026-12-23 (PR #230) |
 | Workflow update to d0791fd: review and fixes run in rounds on the whole branch until a round finds no problem, a change after the last round is reviewed too, and a plan review repeats until it has nothing to fix | done 2026-12-25 (PR #232) |
-| Second performance pass (D-095, D-096): a page's queries leave together on one connection, a cheaper Gym history read, the static-rules tests 8.6 to 1.9 s | built 2026-12-25; to prove before the merge: Neon's pooler (PgBouncer) takes pipelined queries |
+| Second performance pass (D-095, D-096): a page's queries leave together on one connection, a cheaper Gym history read, the static-rules tests 8.6 to 1.9 s | built 2026-12-25; to check at its first live deploy: pages load through Neon's pooler (D-095) |
 
 ## In progress
 - Nothing. The page-by-page review's four plans (Tasks, Gym, Health, Settings) are done and merged; no approved plan is left to build. The app as a whole: no reminders, notifications or new pages (D-090).

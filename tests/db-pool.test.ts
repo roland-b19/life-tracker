@@ -47,6 +47,30 @@ describe("PipelinePool [D-095]", () => {
     expect(await pool.query("select 1")).toMatchObject({ rowCount: 1 });
   });
 
+  it("never hands a lost connection to a transaction or a query that waited for it", async () => {
+    const killed = pool.query("select pg_terminate_backend(pg_backend_pid())").catch(() => pool.query("select 1"));
+    const waiting = pool.connect().then(async (tx) => {
+      const { rowCount } = await tx.query("select 1");
+      tx.release();
+      return rowCount;
+    });
+    expect(await waiting).toBe(1);
+    expect(await killed).toMatchObject({ rowCount: 1 });
+  });
+
+  it("lets a waiting transaction go before the queries that came after it", async () => {
+    const order: string[] = [];
+    const first = pool.query("select pg_sleep(0.05)").then(() => order.push("first"));
+    await new Promise((done) => setTimeout(done, 20)); // the first query is on its connection
+    const transaction = pool.connect().then((tx) => {
+      order.push("transaction");
+      tx.release();
+    });
+    const later = pool.query("select pg_sleep(0.05)").then(() => order.push("later"));
+    await Promise.all([first, transaction, later]);
+    expect(order).toEqual(["first", "transaction", "later"]);
+  });
+
   it("rejects when no connection can be made, and tries again on the next query", async () => {
     const nowhere = new PipelinePool({ connectionString: "postgres://nobody@127.0.0.1:1/none", pipeline: true });
     await expect(nowhere.query("select 1")).rejects.toThrow();
