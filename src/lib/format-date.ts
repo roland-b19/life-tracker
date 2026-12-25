@@ -35,5 +35,10 @@ export const weekday = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`
 
 /** The Sunday that starts the week of an ISO date: the user's week runs Sunday to Saturday. */
 export function weekStart(iso: string): string {
-  return addDays(iso, -weekday(iso));
+  const day = iso.slice(0, 10);
+  let start = weekStarts.get(day);
+  if (!start) weekStarts.set(day, (start = addDays(day, -weekday(day))));
+  return start;
 }
+// Asked for every set of a year, on a few hundred distinct dates: each is worked out once.
+const weekStarts = new Map<string, string>();

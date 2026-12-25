@@ -168,33 +168,18 @@ export async function deleteCustomExercise(userId: string, exerciseId: string): 
  * Get the user's active split and its days with exercises
  */
 export async function getUserSplitWithDays(userId: string) {
-  const activeSplit = () =>
-    db
-      .select()
-      .from(workoutSplits)
-      .where(and(eq(workoutSplits.userId, userId), eq(workoutSplits.isActive, true)))
-      .limit(1);
-
-  // An active split means the user already has one, so the seeding check (a round trip) only runs without it.
-  let splits = await activeSplit();
-  if (splits.length === 0) {
-    await ensureUserSplit(userId);
-    splits = await activeSplit();
-  }
-
-  if (splits.length === 0) return null;
-  const split = splits[0];
-
-  const days = await db
-    .select()
-    .from(workoutSplitDays)
-    .where(and(eq(workoutSplitDays.splitId, split.id), eq(workoutSplitDays.userId, userId)))
-    .orderBy(workoutSplitDays.dayOfWeek);
-
-  // One query for every day's exercises instead of one per day.
-  const dayIds = days.map((d) => d.id);
-  const allExercises = dayIds.length
-    ? await db
+  // The three reads go out together, each finding the active split on its own, so none waits for another's answer.
+  const active = and(eq(workoutSplits.userId, userId), eq(workoutSplits.isActive, true));
+  const read = () =>
+    Promise.all([
+      db.select().from(workoutSplits).where(active).limit(1),
+      db
+        .select(getTableColumns(workoutSplitDays))
+        .from(workoutSplitDays)
+        .innerJoin(workoutSplits, eq(workoutSplitDays.splitId, workoutSplits.id))
+        .where(and(active, eq(workoutSplitDays.userId, userId)))
+        .orderBy(workoutSplitDays.dayOfWeek),
+      db
         .select({
           id: workoutSplitDayExercises.id,
           splitDayId: workoutSplitDayExercises.splitDayId,
@@ -209,9 +194,19 @@ export async function getUserSplitWithDays(userId: string) {
         })
         .from(workoutSplitDayExercises)
         .innerJoin(exercises, eq(workoutSplitDayExercises.exerciseId, exercises.id))
-        .where(inArray(workoutSplitDayExercises.splitDayId, dayIds))
-        .orderBy(workoutSplitDayExercises.orderIndex)
-    : [];
+        .innerJoin(workoutSplitDays, eq(workoutSplitDayExercises.splitDayId, workoutSplitDays.id))
+        .innerJoin(workoutSplits, eq(workoutSplitDays.splitId, workoutSplits.id))
+        .where(and(active, eq(workoutSplitDays.userId, userId)))
+        .orderBy(workoutSplitDayExercises.orderIndex),
+    ]);
+
+  // An active split means the user already has one, so the seeding check (a round trip) only runs without it.
+  let [[split], days, allExercises] = await read();
+  if (!split) {
+    await ensureUserSplit(userId);
+    [[split], days, allExercises] = await read();
+  }
+  if (!split) return null;
 
   const daysWithExercises = days.map((day) => ({
     ...day,
@@ -1061,6 +1056,9 @@ export interface HistorySession {
  * dated `since` or later, so the query stays bounded however long the history grows.
  */
 export async function getWorkoutHistory(userId: string, since: string): Promise<HistorySession[]> {
+  // One row per workout with its sets as one JSON array: a row per set repeats the workout on each of thousands of rows,
+  // which costs more to read than the sets themselves (D-096).
+  type SetRow = [exerciseId: string, name: string, reps: number, loadType: string, load: number, extra: number, plateKg: number | null, isPartial: boolean];
   const rows = await db
     .select({
       id: workoutSessions.id,
@@ -1069,14 +1067,7 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
       dayName: workoutSplitDays.name,
       durationMinutes: workoutSessions.durationMinutes,
       isDeload: workoutSessions.isDeload,
-      exerciseId: workoutSets.exerciseId,
-      exerciseName: exercises.name,
-      reps: workoutSets.reps,
-      loadType: workoutSets.loadType,
-      plateKg: workoutSets.plateKg,
-      isPartial: workoutSets.isPartial,
-      loadValue: workoutSets.loadValue,
-      extraKg: workoutSets.extraKg,
+      sets: sql<SetRow[]>`json_agg(json_build_array(${workoutSets.exerciseId}, ${exercises.name}, ${workoutSets.reps}, ${workoutSets.loadType}, ${workoutSets.loadValue}, ${workoutSets.extraKg}, ${workoutSets.plateKg}, ${workoutSets.isPartial}) order by ${workoutSets.createdAt})`,
     })
     .from(workoutSets)
     .innerJoin(workoutSessions, eq(workoutSets.sessionId, workoutSessions.id))
@@ -1090,18 +1081,17 @@ export async function getWorkoutHistory(userId: string, since: string): Promise<
         isNotNull(workoutSessions.durationMinutes),
       ),
     )
-    .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt), workoutSessions.id, workoutSets.createdAt);
-  const sessions = new Map<string, HistorySession>();
-  for (const r of rows) {
-    const s =
-      sessions.get(r.id) ??
-      { id: r.id, date: r.date, dayId: r.dayId, dayName: r.dayName, durationMinutes: r.durationMinutes, isDeload: r.isDeload, exercises: [] };
-    sessions.set(r.id, s);
-    let ex = s.exercises.find((e) => e.id === r.exerciseId);
-    if (!ex) s.exercises.push((ex = { id: r.exerciseId, name: r.exerciseName, sets: [] }));
-    ex.sets.push({ reps: r.reps, loadType: r.loadType, load: setLoad(r.loadType, r.loadValue, r.extraKg), plateKg: r.plateKg === null ? null : Number(r.plateKg), isPartial: r.isPartial });
-  }
-  return [...sessions.values()];
+    .groupBy(workoutSessions.id, workoutSplitDays.id)
+    .orderBy(desc(workoutSessions.date), desc(workoutSessions.createdAt), workoutSessions.id);
+  return rows.map(({ sets, ...session }) => {
+    const byId = new Map<string, HistorySession["exercises"][number]>();
+    for (const [id, name, reps, loadType, load, extra, plateKg, isPartial] of sets) {
+      let ex = byId.get(id);
+      if (!ex) byId.set(id, (ex = { id, name, sets: [] }));
+      ex.sets.push({ reps, loadType, load: setLoad(loadType, load, extra), plateKg, isPartial });
+    }
+    return { ...session, exercises: [...byId.values()] };
+  });
 }
 
 export interface HistorySet {

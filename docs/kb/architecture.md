@@ -1,7 +1,7 @@
 ---
 summary: How Life Tracker is built: folders, request flow, auth, data model, feature flags, push and PWA, deploy variants, backups, CI and tests.
 covers: app/**, src/**, drizzle/**, drizzle.config.ts, next.config.ts, public/sw.js, worker/**, infra/**, Dockerfile, docker-compose.yml, docker/**, scripts/**, tests/**, playwright.config.ts, .github/workflows/**
-last_verified: 2026-12-23
+last_verified: 2026-12-25
 ---
 
 # Architecture
@@ -41,7 +41,7 @@ Next.js 16 (App Router) + TypeScript + Drizzle on Postgres, NextAuth v4, Vitest.
 - Child rows keep their parent's user by a composite key `(parent_id, user_id)` on `todo_completions`, `workout_sets` and `workout_split_days` (D-068).
 - Hard deletes, except two marks: `todos.deleted_on` (a daily task with a past, D-075) and Shopping's `cleared_at`. Undo goes through `restore*` actions that re-insert under the old id (a marked task: clear the mark). The history rows are never hard-deleted by the app: `todo_completions` (they go with a task deleted for good, that is a one-off or a daily task created today, or on an untick: that day's row of a repeating task, every row of a one-off; a marked daily task keeps them), `todo_day_stats` (no DELETE for the app role), `shopping_items` with `is_history`, and `workout_sets.plate_kg` (a column). Exceptions: `shopping_items.cleared_at` (a cleared row that is not history is deleted at the next Clear bought), and `meals.forgotten`, which is read only: nothing sets it now, and past foods (the assistant's context) still skip the meals it hid before c23e0cb, so they stay hidden.
 - Migrations: `npm run db:migrate` (drizzle-kit, reads `DATABASE_URL_MIGRATE`, falls back to `DATABASE_URL`). On the live deploy the owner runs them from their Mac before merging code that needs them; they stay additive.
-- DB client: `pg` Pool through Drizzle. `DB_POOL_MAX` defaults to 5 (set 1-2 on Vercel), `DB_IDLE_TIMEOUT_MS` defaults to 10 s because Neon suspends idle computes.
+- DB client: `PipelinePool` (a `pg` Pool) through Drizzle: queries that run at the same time share one connection and leave together, transactions take their own (D-095). `DB_POOL_MAX` defaults to 5 (set 1-2 on Vercel), `DB_IDLE_TIMEOUT_MS` defaults to 10 s because Neon suspends idle computes.
 
 ## Flags, Claude, push, PWA
 - `src/lib/features.ts`: `NEXT_PUBLIC_CLAUDE_ENABLED` and `NEXT_PUBLIC_PUSH_ENABLED`, off unless `"true"`, inlined at build time (Dockerfile ARGs). Claude is on only for a local run with the `claude` CLI; push is on for Azure only.
