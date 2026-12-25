@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, describe, expect, it } from "vitest";
 import { PipelinePool } from "@/server/db";
 
@@ -56,6 +58,34 @@ describe("PipelinePool [D-095]", () => {
     });
     expect(await waiting).toBe(1);
     expect(await killed).toMatchObject({ rowCount: 1 });
+  });
+
+  // Drizzle's own transaction, on the only connection: were it not given back, the next query would wait forever.
+  it.each([
+    ["between two queries", async (lose: () => Promise<void>) => lose()],
+    ["during a query", async (lose: () => Promise<void>, run: () => Promise<unknown>) => Promise.all([run(), lose()])],
+  ])("survives a connection lost in a transaction, %s", async (_when, step) => {
+    const other = new PipelinePool({ connectionString: process.env.DATABASE_URL, pipeline: true, max: 1 });
+    const lost = drizzle(pool).transaction(async (tx) => {
+      const backend = (await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`)).rows[0].pid;
+      const lose = async () => {
+        await other.query("select pg_terminate_backend($1)", [backend]);
+        await new Promise((done) => setTimeout(done, 50)); // the news reaches this side
+      };
+      await step(lose, () => tx.execute(sql`select pg_sleep(5)`));
+      await tx.execute(sql`select 1`);
+    });
+    await expect(lost).rejects.toThrow();
+    expect(await pool.query("select 1")).toMatchObject({ rowCount: 1 });
+    expect(pool.totalCount).toBe(1);
+    await other.end();
+  });
+
+  it("gives back a connection lost before the transaction's begin", async () => {
+    await pool.query("select 1");
+    pool.once("acquire", (client) => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy());
+    await expect(drizzle(pool).transaction(async (tx) => tx.execute(sql`select 1`))).rejects.toThrow();
+    expect(await pool.query("select 1")).toMatchObject({ rowCount: 1 });
   });
 
   it("lets a waiting transaction go before the queries that came after it", async () => {

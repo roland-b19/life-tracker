@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool, type PoolClient, type QueryResult } from "pg";
+import { Pool, type PoolClient, type PoolConfig, type QueryResult } from "pg";
 
 const connectionString = process.env.DATABASE_URL;
 
@@ -17,6 +17,15 @@ type Batch = { client: Promise<PoolClient>; ready: boolean; inFlight: number; fa
  */
 export class PipelinePool extends Pool {
   private batch: Batch | undefined;
+
+  constructor(config: PoolConfig) {
+    super(config);
+    // pg-pool listens only to idle connections. One lost while in use already fails its queries, but its "error"
+    // event would end the process without a listener.
+    this.on("connect", (client) => client.on("error", ignore));
+    this.on("acquire", (client) => client.on("error", giveBack));
+    this.on("release", (_error, client) => client.off("error", giveBack));
+  }
 
   // Only the promise form: Drizzle uses no callbacks.
   override async query(...args: unknown[]): Promise<never> {
@@ -36,22 +45,27 @@ export class PipelinePool extends Pool {
       // The last one out gives the connection back.
       if (--batch.inFlight === 0) {
         if (this.batch === batch) this.batch = undefined;
-        batch.client.then((client) => client.off("error", ignore).release(batch.failed), ignore);
+        batch.client.then((client) => client.release(batch.failed), ignore);
       }
     }
   }
 
   private newBatch() {
     const batch: Batch = { client: this.connect(), ready: false, inFlight: 0 };
-    batch.client.then((client) => {
-      batch.ready = true;
-      // A lost connection already fails its queries; without a listener its "error" event would end the process.
-      client.on("error", ignore);
-    }, ignore);
+    batch.client.then(() => (batch.ready = true), ignore);
     return batch;
   }
 }
 const ignore = () => {};
+/**
+ * Frees a lost connection's place in the pool at once. Its user's own release() then does nothing: Drizzle never
+ * calls it when a transaction's `begin` fails, and with a full pool every later query would wait forever.
+ */
+function giveBack(this: PoolClient, error: Error) {
+  const release = this.release;
+  this.release = ignore;
+  release(error);
+}
 
 const globalForDb = globalThis as unknown as { pool?: Pool };
 const pool =
