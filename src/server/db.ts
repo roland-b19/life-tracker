@@ -20,9 +20,7 @@ export class PipelinePool extends Pool {
 
   constructor(config: PoolConfig) {
     super(config);
-    // pg-pool listens only to idle connections. One lost while in use already fails its queries, but its "error"
-    // event would end the process without a listener.
-    this.on("connect", (client) => client.on("error", ignore));
+    // pg-pool listens only to idle connections: one lost while in use would end the process.
     this.on("acquire", (client) => client.on("error", giveBack));
     this.on("release", (_error, client) => client.off("error", giveBack));
   }
