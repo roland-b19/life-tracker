@@ -3,8 +3,8 @@
 Steps 1–4 are in the merge-branch skill. `<target>`, `<main>`, `<branch>` and the main folder are as its step 1 found them.
 
 ## 5. Merge
-1. Run step 3, "Bring the branch up to date", again; it stops at its first item when the target hasn't moved. If it committed anything, run step 4, "Push and open the PR" (push and wait for green CI), before going on. If it needed a conflict resolved by hand, show the user what was resolved (each file, with a line on how) and ask again before merging: their word to merge covered the change they saw, not the resolution.
-2. Run `gh pr merge <number> --merge --match-head-commit "$(git rev-parse HEAD)"`. Merge commits only: they keep the branch's commit hashes.
+1. Run step 3, "Bring the branch up to date", again; it stops at its first item when the target hasn't moved. If it committed anything, run step 4, "Push and open the PR" (push and wait for green CI), before going on. On a held PR (step 4.1's command prints something), go on only with a commit the user was shown and said yes to (step 4.4). Then wait for CI yourself with `gh pr checks <number> --watch --fail-fast`, in the background, in the desktop app too: it wakes the session only when a check fails.
+2. Run `gh pr merge <number> --merge --match-head-commit "$(git rev-parse HEAD)"`; on a held PR, put the commit they said yes to after `--match-head-commit`. Merge commits only: they keep the branch's commit hashes.
 3. If GitHub refuses because the branch is behind, go back to step 5.1. If it refuses because checks are pending or failing, go back to the CI wait in "Push and open the PR" (step 4.3). Any other refusal: report it to the user.
 
 ## 6. Update local main
